@@ -117,6 +117,7 @@ understand with its row number — a typo in one row never spoils the rest.
 
 | Path | What |
 |---|---|
+| [docs/admin-guide.md](docs/admin-guide.md) | **Running the back office** — checking the data, adding programs and teachers, what deletes silently, what not to do. The handover document for whoever looks after the data |
 | [CONTEXT.md](CONTEXT.md) | The vocabulary. Read this first — it defines Ishanga, Training, Program, Session, and the rest |
 | [docs/schema.md](docs/schema.md) | The database design and why it is shaped this way |
 | [docs/sheet-analysis.md](docs/sheet-analysis.md) | What the region's workbook contains and every data problem found in it |

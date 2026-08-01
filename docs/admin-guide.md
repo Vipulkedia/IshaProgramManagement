@@ -1,0 +1,362 @@
+# The back office — a guide for the data steward
+
+For the volunteer who looks after the data: checking that what is in the system is
+right, correcting it when it is not, and adding new programs, teachers, centres and
+venues as the region's work goes on.
+
+You do not need to be a programmer. You do need to be careful, because this is the
+region's only copy of its schedule now that the workbook is frozen.
+
+Read [CONTEXT.md](../CONTEXT.md) first — it defines Ishanga, Training, Program, Session
+and the rest. This guide assumes those words mean what that file says they mean.
+
+---
+
+## 1. What you are responsible for
+
+| | |
+|---|---|
+| **Correctness** | The data matches reality. Where it does not, you fix it or find out who knows |
+| **Additions** | New programs, teachers, centres, venues, program types go in — and go in completely |
+| **The clean-up list** | The migration decisions nobody has made yet ([migration-todo.md](migration-todo.md)) |
+| **Not losing it** | Backups happen, and personal data does not leak |
+
+You are **not** responsible for deciding *which* programs run or *who* teaches them.
+That is the regional coordinators' call. You make sure the system reflects what they
+decided.
+
+---
+
+## 2. Getting set up
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows;  source .venv/bin/activate on Mac/Linux
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver
+```
+
+Then http://127.0.0.1:8000/. You need a login — ask whoever set the system up to run
+`python manage.py createsuperuser`, or to create you an account with **staff** ticked.
+Staff sees only the models it has been given permissions for; **superuser** sees
+everything, which is what this role needs.
+
+`python manage.py seed_reference` creates the region, languages, trainings, program
+categories, process stages, deadline rules, facilities and settings. It never duplicates
+rows, so it is safe to run when reference data looks missing.
+
+> ⚠️ **It is not safe to run after you have tuned anything.** Trainings, categories,
+> stages, **deadline rules** and **settings** are written with update-or-create, so a
+> re-run silently resets them to the seeded defaults. If you change a stage's
+> `weeks_before` — say Satsang venue confirmation from 3 weeks to 4 — that edit is
+> undone the next time anyone seeds. Change the values in `seed_reference.py` as well,
+> or do not re-run it. Languages, facilities and the region are safe either way.
+
+---
+
+## 3. The two front doors
+
+**The coordinator screens** (`/`, `/programs/`, `/teachers/`) are read-and-tick: see
+what is due, mark milestones done, browse. They are what everyone else uses.
+
+**The back office** (`/admin/`) is where you live. Everything is editable there, which
+is exactly why it is the part that needs care.
+
+A useful habit: **make the change in the back office, then check it looks right on the
+coordinator screens.** They are the same data seen two ways, and the second view catches
+mistakes the first one hides.
+
+---
+
+## 4. How the pieces fit
+
+The shape you need to hold in your head:
+
+```
+Region ── Centre ── Venue
+              │
+              └── Program ── Session (one per day)
+                     │           └── SessionAttendance (a headcount)
+                     ├── TeacherSlot ── Assignment ── Teacher ── Person
+                     ├── ProgramStageStatus (the milestones)
+                     └── ProgramRegistration (Foundation's counts)
+
+ProgramCategory ── ProgramType ── SlotTemplate
+```
+
+Three things that trip people up:
+
+- **A Centre is not a place a program happens.** Programs happen at **Venues**. A Centre
+  is an organisational base; Sadhguru Sannidhi alone has several venues.
+- **A Person is not a Teacher.** `Person` holds the name and contact details. `Teacher`
+  is a role attached to a Person. To add a teacher you create both — see §6.2.
+- **Ishanga and Hatha Yoga Teacher are not separate lists.** They are one roster. An HYT
+  is a teacher holding the HY training; an Ishanga is one holding a progression rung.
+  A person can be both.
+
+---
+
+## 5. Job one: check what is already there
+
+The workbook import brought in 592 programs, 80 teachers and 34 centres. It was verified
+at the time, but re-check after any import or bulk edit:
+
+```bash
+python manage.py check_import "Program Schedule - Delhi-UP Apr'26-Apr'27.xlsx"
+```
+
+It changes nothing and can be run as often as you like. It prints three sections, and
+**they mean very different things**:
+
+| Section | What it means | What to do |
+|---|---|---|
+| **Losses** | A workbook row with no database record | A bug. Do not carry on — raise it |
+| **Waiting for a human decision** | The importer refused to guess | Yours to resolve. See below |
+| **Missing in the workbook itself** | The source never had this data | Nothing to fix in the import |
+
+Add `--sample 10` to print database records beside their raw workbook rows. **Do this
+occasionally and read them.** The count check proves nothing was *lost*; it cannot prove
+everything was *understood*, because it reads the workbook with the importer's own code.
+A column read wrongly would be read wrongly twice. Only your eye catches that.
+
+### The outstanding clean-up
+
+[migration-todo.md](migration-todo.md) lists what still needs deciding — duplicate centre
+spellings, six unmatched teacher names, venues that must be created rather than migrated.
+Each item has a fill-in worksheet so the job can be handed to someone who knows the
+region:
+
+```bash
+python manage.py make_worksheets            # writes migration-worksheets/*.csv
+# open in Excel, fill in, save as CSV
+python manage.py load_worksheets --dry-run  # validates, changes nothing
+python manage.py load_worksheets            # applies
+```
+
+Always dry-run first. The loader validates every value and reports anything it cannot
+understand with its row number, so one typo never spoils the rest.
+
+---
+
+## 6. The routine jobs
+
+### 6.1 Add a program
+
+**Admin → Core → Programs → Add program.**
+
+Fill in: program type, centre, dates, language. Venue can wait until the centre confirms
+a hall. Then **Save**.
+
+The system then does three things for you and tells you so in the green bar:
+
+- **Days** — one Session per day between the start and end dates
+- **Teacher slots** — copied from the program type's slot template
+- **Milestones** — one per process stage, with due dates counted backwards from the
+  start date using that category's rules
+
+That last one matters most: **the "What's due" board is a query over milestones.** A
+program with no milestones is invisible on it, and nobody gets reminded about anything.
+If the green bar says the category has no deadline rules, that is deliberate for
+Holiday — and a problem for anything else.
+
+> **If you change the dates later**, save again and the system adds any new days and
+> moves every milestone that is still outstanding. Milestones already marked **done**
+> keep their original date, because they record when work actually happened. Days are
+> never deleted — one may already carry an attendance headcount. If the program got
+> shorter, delete the surplus days yourself from the Sessions list.
+
+### 6.2 Add a teacher
+
+Two steps, because contact details live in one place and roles attach to them.
+
+1. **Admin → Core → People → Add person.** Name, email, WhatsApp number in
+   `+919876543210` form.
+2. **Admin → Core → Teachers → Add teacher.** Pick the person, set the home centre, tick
+   the languages, and add their trainings in the **Teacher trainings** rows below.
+
+**Get the trainings right — they decide what the person is allowed to teach.**
+
+- The **progression** SPS → Satsang Ishanga → IE Ishanga **cascades**. Record only the
+  highest rung reached. An IE Ishanga is automatically qualified for Satsang and SPS work
+- **IE formats** (IEC, 4D, 7D, 8D, IEO, IEW), **add-ons** (Guru Pooja, Shoonya) and
+  **HY certification** are checked **exactly** and never cascade. If someone can teach a
+  7-day IE, the 7D training must be recorded explicitly
+- Add-ons are only open to IE Ishangas
+
+A teacher with **no email cannot be invited** when Phase 4 lands. The roster flags these;
+chasing them is worthwhile work.
+
+### 6.3 Add a centre or venue
+
+**Centre** is the organisational base — name, city, region.
+
+**Venue** is a bookable hall. Set its **ownership** (Property = we own it, Hired), whether
+it is **paid**, its **hall capacity**, and its **facilities**. Capacity and facilities are
+what let the system judge whether a venue suits a program type, so a venue without them is
+half-entered.
+
+Venue data mostly does not exist yet — the old workbook's "Venue" column held a booking
+status, not a place. Building it out with centre representatives is the single biggest
+outstanding job.
+
+### 6.4 Put a teacher on a program
+
+Today, in the back office: **Admin → Core → Assignments → Add assignment**, pick the
+teacher slot and the teacher.
+
+Only **one active assignment per slot** is allowed. To swap someone out, set the existing
+assignment's **withdrawn at** to now — do not delete it. Withdrawal is a fact worth
+keeping, and the teacher's page stops counting the program against them either way.
+
+The shortlist-and-invitation workflow that replaces this arrives in Phase 4.
+
+### 6.5 Mark a milestone done
+
+Easiest on the coordinator screens: open the program from `/programs/`, click **Mark
+done** on the milestone. It records who did it and when. It can be undone.
+
+### 6.6 Record attendance and registration counts
+
+**Attendance** is a headcount per day, not a roll call — the region never receives
+participant names. Admin → Core → Session attendance, or the Sessions list inside a
+program.
+
+**Registration counts** come from the Foundation: Admin → Programs → open one → the
+Registration section at the bottom.
+
+### 6.7 Add a program type or change its default slots
+
+**Admin → Core → Program types.** A program type belongs to a category, and its
+**Slot templates** decide what teacher slots every new program of that type gets — role
+plus required training.
+
+Setting these once per type is worth an hour of anyone's time: it is why adding a program
+takes thirty seconds rather than five minutes.
+
+### 6.8 Set the stage owners
+
+**Admin → Core → Stage owners.** One row per category + stage + person. This is what
+makes the "Owner" column on the board say a name instead of "not set". Currently unset
+for most stages, which is why the board looks anonymous.
+
+---
+
+## 7. What the system will not let you do
+
+These are enforced, not advisory. If you hit one, the system is telling you something
+real:
+
+- A program's **end date cannot precede its start date**
+- A program's **venue must belong to its centre**
+- **A teacher cannot also be a program coordinator** — an organisational rule, deliberate
+- Only **one active assignment per teacher slot**
+- Only **one pending invitation per slot**
+- **One session per program per day**; a teacher cannot hold the same training twice
+- Progression rungs must have a rank; nothing else may have one
+
+---
+
+## 8. Things that are easy to get wrong
+
+**Creating a second Person for someone who already exists.** Always search first. Two
+Person rows for one human splits their history and their contact details. Names come in
+variants — search for part of the name, not the whole thing.
+
+**Recording every rung of the progression.** Only the highest. Recording SPS *and*
+Satsang *and* IE is not wrong exactly, but it is noise, and it hides which rung they
+actually reached.
+
+**Assuming a training cascades when it does not.** Only the progression cascades. IE
+formats, add-ons and HY certification are exact.
+
+**Editing dates and expecting nothing else to move.** It does move things now — read the
+green bar after you save, and check the Sessions list if the program got shorter.
+
+**Confusing centre and venue.** "SS - Aroopa Hall" is a *venue* at the *centre* Sadhguru
+Sannidhi. The old workbook mixed the two in one column, which is where several of the
+duplicate-centre problems came from.
+
+**Marking a program Weblisted before it is staffed.** The system warns rather than blocks
+— deliberately, because reality sometimes runs that way. But it is worth a second look.
+
+**Re-running `seed_reference` after tuning a deadline rule.** It overwrites your change
+without saying so (see §2). This is the one command that can quietly undo your work.
+
+---
+
+## 9. Before you delete anything
+
+**Deleting is the one action with no undo.** There are no backups of individual rows.
+
+The system protects some deletions and silently cascades others, and the difference is
+not obvious:
+
+**Refused** — the system blocks you if the thing is in use:
+program types, centres, venues and languages used by any program; trainings held by any
+teacher; teachers who have any assignment or invitation; a centre that is someone's home
+centre.
+
+**Silently takes other things with it** — this is the dangerous set:
+
+| Deleting this | Also deletes |
+|---|---|
+| A **Program** | Its days *and their attendance figures*, its teacher slots *and their assignments*, its milestones, its registration counts |
+| A **Teacher slot** | Its assignments, invitations and shortlist |
+| A **Person** | Their teacher record, trainings, blackout dates |
+| A **Centre** | Its coordinator and volunteer records |
+
+**Prefer marking things inactive over deleting them.** Person, Teacher, Centre, Venue,
+Training, Program type and Program category all carry an **is active** tick. Unticking it
+takes the thing out of use while keeping its history. A cancelled program should get
+status **Cancelled**, not the delete button.
+
+If you genuinely must delete a program, note what it was somewhere first.
+
+---
+
+## 10. Personal data and backups
+
+**This system holds real people's names, email addresses and phone numbers** — around
+113 people today. Treat it accordingly:
+
+- Do not share your login
+- Do not export the teacher roster to somewhere it does not need to be
+- Do not commit `db.sqlite3`, the workbook, or the filled worksheets to version control.
+  `.gitignore` already blocks these, and the reason is written into that file. Leave it
+- If you copy the database somewhere for safe keeping, that copy holds the same data
+
+**Backups are somebody's job and currently manual.** The code is on GitHub; the database
+and the workbook are not, and cannot be. Confirm with Praful where the data copies live
+and how often they are taken before you rely on there being any.
+
+---
+
+## 11. When something looks wrong
+
+1. **Re-run `check_import`.** If it reports losses, stop and raise it
+2. **Check the coordinator screens too** — the same data seen a second way
+3. **Read the docs**: [CONTEXT.md](../CONTEXT.md) for what a word means,
+   [schema.md](schema.md) for why the database is shaped this way,
+   [interview-notes.md](interview-notes.md) for why a rule exists at all
+4. **Do not edit `db.sqlite3` directly** with a SQLite tool. The validation rules in §7
+   live in the application, not the database, and a direct edit walks straight past them
+
+Everything the system does to your data is covered by tests: `python manage.py test`
+should report **48 tests, OK**. If it does not, something is broken — that is worth
+raising before you trust the data.
+
+---
+
+## 12. What is not built yet
+
+So you know where the edges are ([roadmap.md](roadmap.md) has the full plan):
+
+- **No email or WhatsApp** goes out yet. Reminders are Phase 3
+- **No invitation workflow.** Assignments are entered by hand; the shortlist, invitations
+  and accept/decline links are Phase 4
+- **No create-program form** on the coordinator screens — the back office is how programs
+  get added, which is why §6.1 is your job
+- **Programs have no language set** from the import, because the workbook never recorded
+  one. It matters from Phase 4, when language becomes a hard filter on who can teach
+- **Google sign-in** is not wired up; logins are username and password

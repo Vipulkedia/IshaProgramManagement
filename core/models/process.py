@@ -143,3 +143,29 @@ def create_stage_statuses(program):
         )
         created.append(status)
     return created
+
+
+def refresh_stage_due_dates(program):
+    """Re-point milestones at a start date that has moved. Returns how many changed.
+
+    Only pending milestones move. A stage already marked done happened on the day it
+    happened; rewriting its deadline would misrepresent the record, and the dashboard
+    ignores completed stages anyway. Stages whose category has no rule are left alone
+    rather than cleared, since someone may have set that date by hand.
+    """
+    weeks_by_stage = dict(
+        StageDeadlineRule.objects.filter(
+            program_category=program.program_type.category
+        ).values_list("process_stage_id", "weeks_before")
+    )
+    changed = 0
+    for status in program.stage_statuses.filter(status=ProgramStageStatus.Status.PENDING):
+        weeks = weeks_by_stage.get(status.process_stage_id)
+        if weeks is None:
+            continue
+        due = program.start_date - timedelta(weeks=weeks)
+        if status.due_date != due:
+            status.due_date = due
+            status.save(update_fields=["due_date"])
+            changed += 1
+    return changed

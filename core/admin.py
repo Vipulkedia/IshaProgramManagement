@@ -265,6 +265,45 @@ class ProgramAdmin(admin.ModelAdmin):
     def staffing(self, obj):
         return obj.staffing_summary
 
+    def save_model(self, request, obj, form, change):
+        """Give a hand-entered program everything the importer gives an imported one.
+
+        A Program is not self-sufficient: its days, its teacher slots and its milestones
+        are built by three separate calls. ``import_sheet`` makes them; the admin did
+        not, so a program added here had no milestones — and since the board is a query
+        over milestones, it never appeared on it. That is invisible until someone
+        notices a program nobody was reminded about.
+
+        On a later edit the start date may have moved. Missing days are added, and
+        milestones still outstanding are re-pointed at the new date. Nothing is deleted:
+        a session may already carry an attendance headcount, and a milestone already
+        marked done is a record of what happened.
+        """
+        super().save_model(request, obj, form, change)
+
+        if not change:
+            slots = obj.create_slots_from_template()
+            sessions = obj.create_sessions()
+            stages = models.create_stage_statuses(obj)
+            self.message_user(
+                request,
+                f"Set up {len(sessions)} day(s), {len(slots)} teacher slot(s) and "
+                f"{len(stages)} milestone(s) for this program."
+                + ("" if stages else " This category has no deadline rules, so it will "
+                                     "not appear on the What's due board."),
+            )
+            return
+
+        if "start_date" in form.changed_data or "end_date" in form.changed_data:
+            obj.create_sessions()
+            moved = models.refresh_stage_due_dates(obj)
+            self.message_user(
+                request,
+                f"Dates changed: {moved} outstanding milestone(s) moved with them. "
+                "Days already recorded were kept — check the Sessions below if the "
+                "program got shorter.",
+            )
+
 
 @admin.register(models.Session)
 class SessionAdmin(admin.ModelAdmin):

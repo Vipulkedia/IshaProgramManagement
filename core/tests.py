@@ -549,3 +549,119 @@ class TeacherDetailTests(TestCase):
         self.assertContains(
             response, reverse("teacher_detail", args=[self.teacher.pk])
         )
+
+
+class AdminProgramCreationTests(TestCase):
+    """A program added by hand must end up the same shape as an imported one.
+
+    Days, teacher slots and milestones are three separate calls. Miss the milestones
+    and the program is invisible on the board, because the board is a query over them.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_reference", verbosity=0)
+        region = models.Region.objects.get(name="Delhi/UP")
+        cls.centre = models.Centre.objects.create(region=region, name="Noida")
+        cls.program_type = models.ProgramType.objects.create(
+            category=models.ProgramCategory.objects.get(code="IE"), name="IEW - Hindi"
+        )
+        models.SlotTemplate.objects.create(
+            program_type=cls.program_type,
+            role=models.TeacherSlot.Role.CONDUCTING,
+            required_training=models.Training.objects.get(code="IE"),
+        )
+        cls.user = User.objects.create_superuser("steward", "s@example.org", "x")
+
+    def add_program(self, start, days=2):
+        """Create a program the way the back office does — through the admin form."""
+        end = start + timedelta(days=days - 1)
+        return self.client.post(
+            reverse("admin:core_program_add"),
+            {
+                "program_type": self.program_type.pk,
+                "centre": self.centre.pk,
+                "start_date": start.isoformat(),
+                "end_date": end.isoformat(),
+                "status": models.Program.Status.PLANNED,
+                "asaan_status": models.Program.AsaanStatus.NOT_SCHEDULED,
+                # empty inline management forms
+                "teacher_slots-TOTAL_FORMS": "0", "teacher_slots-INITIAL_FORMS": "0",
+                "sessions-TOTAL_FORMS": "0", "sessions-INITIAL_FORMS": "0",
+                "coordinators-TOTAL_FORMS": "0", "coordinators-INITIAL_FORMS": "0",
+                "stage_statuses-TOTAL_FORMS": "0", "stage_statuses-INITIAL_FORMS": "0",
+                "registration-TOTAL_FORMS": "0", "registration-INITIAL_FORMS": "0",
+            },
+        )
+
+    def test_a_program_added_in_the_admin_gets_days_slots_and_milestones(self):
+        self.client.force_login(self.user)
+        start = timezone.localdate() + timedelta(days=120)
+        self.add_program(start, days=3)
+
+        program = models.Program.objects.get(start_date=start)
+        self.assertEqual(program.sessions.count(), 3)
+        self.assertEqual(program.teacher_slots.count(), 1)
+        self.assertGreater(program.stage_statuses.count(), 0)
+
+    def test_a_program_added_in_the_admin_reaches_the_board(self):
+        self.client.force_login(self.user)
+        start = timezone.localdate() + timedelta(days=1)
+        self.add_program(start)
+
+        response = self.client.get(reverse("dashboard"))
+        rows = response.context["overdue"] + response.context["soon"]
+        self.assertIn(
+            models.Program.objects.get(start_date=start).pk,
+            [row.program_id for row in rows],
+        )
+
+    def test_moving_the_start_date_moves_outstanding_milestones(self):
+        self.client.force_login(self.user)
+        start = timezone.localdate() + timedelta(days=200)
+        self.add_program(start)
+        program = models.Program.objects.get(start_date=start)
+        stage = program.stage_statuses.get(process_stage__code="venue_confirmation")
+        original_due = stage.due_date
+
+        moved_start = start + timedelta(days=14)
+        self.client.post(
+            reverse("admin:core_program_change", args=[program.pk]),
+            {
+                "program_type": self.program_type.pk,
+                "centre": self.centre.pk,
+                "start_date": moved_start.isoformat(),
+                "end_date": moved_start.isoformat(),
+                "status": models.Program.Status.PLANNED,
+                "asaan_status": models.Program.AsaanStatus.NOT_SCHEDULED,
+                "teacher_slots-TOTAL_FORMS": "0", "teacher_slots-INITIAL_FORMS": "1",
+                "sessions-TOTAL_FORMS": "0", "sessions-INITIAL_FORMS": "1",
+                "coordinators-TOTAL_FORMS": "0", "coordinators-INITIAL_FORMS": "0",
+                "stage_statuses-TOTAL_FORMS": "0",
+                "stage_statuses-INITIAL_FORMS": str(program.stage_statuses.count()),
+                "registration-TOTAL_FORMS": "0", "registration-INITIAL_FORMS": "0",
+            },
+        )
+        stage.refresh_from_db()
+        self.assertEqual(stage.due_date, original_due + timedelta(days=14))
+
+    def test_a_completed_milestone_keeps_the_date_it_was_done_against(self):
+        """Rewriting history would misrepresent when the work actually happened."""
+        start = timezone.localdate() + timedelta(days=200)
+        program = models.Program.objects.create(
+            program_type=self.program_type,
+            centre=self.centre,
+            start_date=start,
+            end_date=start,
+        )
+        models.create_stage_statuses(program)
+        stage = program.stage_statuses.get(process_stage__code="venue_confirmation")
+        stage.mark_done()
+        settled_due = stage.due_date
+
+        program.start_date = start + timedelta(days=30)
+        program.save(update_fields=["start_date"])
+        models.refresh_stage_due_dates(program)
+
+        stage.refresh_from_db()
+        self.assertEqual(stage.due_date, settled_due)

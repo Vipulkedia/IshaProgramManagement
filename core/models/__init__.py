@@ -21,6 +21,7 @@ from .process import (
     StageDeadlineRule,
     StageOwner,
     create_stage_statuses,
+    refresh_stage_due_dates,
 )
 from .programs import (
     Program,
@@ -66,4 +67,5 @@ __all__ = [
     "Venue",
     "Volunteer",
     "create_stage_statuses",
+    "refresh_stage_due_dates",
 ]

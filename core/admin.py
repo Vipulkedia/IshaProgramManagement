@@ -359,6 +359,8 @@ class SettingAdmin(admin.ModelAdmin):
     search_fields = ["key", "description"]
 
 
-admin.site.site_header = "Yoga Program Management"
+# site_header is not rendered — templates/admin/base_site.html draws the logo lockup
+# instead — but it is still used as the fallback page title, so keep it accurate.
+admin.site.site_header = "Isha Program Management"
 admin.site.site_title = "Program Management"
-admin.site.index_title = "Delhi/UP Region"
+admin.site.index_title = "Delhi / UP Region"

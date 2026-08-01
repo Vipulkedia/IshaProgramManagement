@@ -8,6 +8,13 @@ staticfiles/
 # Secrets.
 .env
 
+# Reference material, not source. A saved copy of isha.sadhguru.org's Inner Engineering
+# page, kept locally while designing. It is Isha's own content plus third-party scripts
+# and photographs of named individuals — none of which belongs in this repository. The
+# design decisions it informed are recorded in README.md and in static/css/app.css.
+Inner Engineering - Offered by Sadhguru.html
+Inner Engineering - Offered by Sadhguru_files/
+
 # ---------------------------------------------------------------------------
 # Personal data. Nothing below this line may ever be committed.
 #

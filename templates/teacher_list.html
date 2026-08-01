@@ -84,8 +84,8 @@
     </div>
 
     {% if page.has_other_pages %}
-      <div class="card-head" style="border-top:1px solid var(--line);border-bottom:0">
-        <span class="note" style="margin-left:0">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      <div class="card-foot">
+        <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
         <span class="right inline">
           {% if page.has_previous %}<a class="btn btn-small" href="?{{ request.GET.urlencode }}&page={{ page.previous_page_number }}">Previous</a>{% endif %}
           {% if page.has_next %}<a class="btn btn-small" href="?{{ request.GET.urlencode }}&page={{ page.next_page_number }}">Next</a>{% endif %}

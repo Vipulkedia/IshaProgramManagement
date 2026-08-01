@@ -33,9 +33,37 @@ Then open http://127.0.0.1:8000/ and sign in. The admin back office is at `/admi
 | `/programs/<id>/` | One program: milestones, teacher slots, day-wise attendance, registration figures |
 | `/teachers/` | The roster, filterable by training and home centre; flags teachers with no email |
 
-Theme colours and fonts are all defined at the top of [static/css/app.css](static/css/app.css) —
-approximated from isha.sadhguru.org and easy to replace with official brand values.
 The interface is English only; Hindi appears solely as program data.
+
+## The look
+
+Modelled on the [Inner Engineering programme page](https://isha.sadhguru.org/in/en/inner-engineering-pc),
+since that is the flagship programme and the clearest statement of Isha's visual language.
+
+**Colours are taken, not guessed.** Every hex in the theme block at the top of
+[static/css/app.css](static/css/app.css) appears in isha.sadhguru.org's own stylesheets —
+saffron `#cf4520`, warm paper `#faf7f0`, stone `#e4ded4`, sand `#d4c9b4`, gold `#cca146`,
+ink `#28231e`. The palette is entirely warm; there is no cool grey anywhere in it, which is
+what gives Isha's pages their particular calm. Change a value there and it changes everywhere.
+
+| Asset | Where it lives | Used by |
+|---|---|---|
+| `static/img/isha-logo.svg` | vector, from the official logo pack | tab icon, masthead, footer |
+| `static/img/isha-logo-light.svg` | same file, white fill for dark panels | login panel, admin header |
+| `static/img/sadhguru.png` | transparent cut-out | login panel, dashboard hero |
+
+One logo file throughout — the light variant is the same artwork with the fill inverted, not a
+different mark. `fill` is inherited in SVG, so setting it on the root recolours every path
+except the orange accent, which carries its own.
+
+**Fonts are deliberately still system defaults.** Isha uses the Fedra family, licensed from
+Typotheque; those files cannot be copied into this project, and a web-font licence is normally
+tied to named domains. Swapping `--sans` and `--serif` in the theme block is the only change
+needed once a licensed or substitute face is chosen.
+
+The back office is themed to match. Django 5 publishes its whole admin palette as CSS
+variables, so [static/css/admin.css](static/css/admin.css) rebrands it by redefining them
+rather than by fighting its stylesheet. Dark mode is recoloured warm rather than switched off.
 
 ## Loading the region's workbook
 

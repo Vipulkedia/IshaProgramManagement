@@ -4,20 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Program Management{% endblock %}</title>
+  <meta name="theme-color" content="#cf4520">
+  <meta name="robots" content="noindex, nofollow">
+  {# One logo file for everything: tab icon, masthead, login panel, footer. #}
+  <link rel="icon" href="{% static 'img/isha-logo.svg' %}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{% static 'img/isha-logo.svg' %}">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body>
+{% block shell %}
   <header class="masthead">
     <div class="masthead-inner">
       <a class="brand" href="{% url 'dashboard' %}">
-        {# Placeholder mark — replace with the Foundation's official logo file. #}
-        <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
-          <circle cx="20" cy="20" r="18" fill="none" stroke="var(--saffron)" stroke-width="2"/>
-          <circle cx="20" cy="20" r="7" fill="var(--saffron)"/>
-        </svg>
+        <img class="brand-mark" src="{% static 'img/isha-logo.svg' %}" alt="Isha Foundation">
         <span class="brand-text">
-          <span class="brand-name">Program Management</span><br>
-          <span class="brand-region">{{ region_name|default:"Delhi / UP" }}</span>
+          <span class="brand-name">Program Management</span>
+          <span class="brand-region">{{ region_name|default:"Delhi / UP Region" }}</span>
         </span>
       </a>
 
@@ -45,5 +47,20 @@
     {% endif %}
     {% block content %}{% endblock %}
   </main>
+
+  <footer class="site-foot">
+    <div class="site-foot-inner">
+      <img src="{% static 'img/isha-logo.svg' %}" alt="">
+      <span>
+        <strong>Isha Foundation</strong>
+        Delhi / UP regional program management
+      </span>
+      <span class="foot-right">
+        Internal tool &middot; not for public distribution<br>
+        Contact details held here are personal data — handle accordingly.
+      </span>
+    </div>
+  </footer>
+{% endblock %}
 </body>
 </html>

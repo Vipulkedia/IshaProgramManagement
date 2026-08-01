@@ -1,16 +1,35 @@
 {% extends "base.html" %}
-{% block title %}Sign in — Program Management{% endblock %}
+{% load static %}
+{% block title %}Sign in — Isha Program Management{% endblock %}
 
-{% block content %}
-<div class="login-shell">
-  <div class="card">
-    <div class="card-head"><h2>Sign in</h2></div>
-    <div class="card-body">
+{# The sign-in page replaces the whole shell: no masthead or footer before you are in. #}
+{% block shell %}
+<div class="login-page">
+
+  <div class="login-art">
+    <img class="brand-mark" src="{% static 'img/isha-logo-light.svg' %}" alt="Isha Foundation">
+
+    {# Cut-out with a transparent background, so it sits straight on the gradient. #}
+    <div class="login-art-figure">
+      <img src="{% static 'img/sadhguru.png' %}" alt="Sadhguru">
+    </div>
+
+    <div class="login-art-words">
+      {# Replace this line if the region would rather show something else. #}
+      <blockquote>The only way out is in.</blockquote>
+      <cite>Sadhguru</cite>
+    </div>
+  </div>
+
+  <div class="login-form-side">
+    <div class="login-shell">
+      <h1>Sign in</h1>
+      <p class="lead">Program management for the Delhi&nbsp;/&nbsp;UP region.</p>
+
       {% if form.errors %}
-        <p class="pill pill-danger" style="display:block;padding:10px 12px;border-radius:var(--radius)">
-          That username and password did not match. Please try again.
-        </p>
+        <p class="login-error">That username and password did not match. Please try again.</p>
       {% endif %}
+
       <form method="post">
         {% csrf_token %}
         <div class="field">
@@ -24,8 +43,13 @@
         <button class="btn btn-primary" type="submit">Sign in</button>
         <input type="hidden" name="next" value="{{ next }}">
       </form>
+
+      <p class="login-foot">
+        This system holds teachers' and coordinators' personal contact details.
+        Do not share your login.
+      </p>
     </div>
   </div>
-  <p class="muted" style="text-align:center;font-size:13px">Delhi / UP regional program management</p>
+
 </div>
 {% endblock %}

@@ -653,27 +653,6 @@ td .sub {
 
 .login-art .brand-mark { width: 46px; height: 46px; }
 
-.login-art-words { max-width: 22ch; }
-
-.login-art-words blockquote {
-  margin: 0;
-  font-family: var(--serif);
-  font-size: 27px;
-  line-height: 1.35;
-  color: #fff;
-}
-
-.login-art-words cite {
-  display: block;
-  margin-top: 14px;
-  font-style: normal;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.18em;
-  color: var(--gold);
-  font-weight: 600;
-}
-
 /* Right: the form itself. */
 .login-form-side {
   display: flex;
@@ -721,7 +700,6 @@ td .sub {
 @media (max-width: 900px) {
   .login-page { grid-template-columns: minmax(0, 1fr); }
   .login-art { min-height: 260px; padding: 28px; }
-  .login-art-words blockquote { font-size: 21px; }
   .login-art-figure { width: 58%; right: -4%; }
   .login-form-side { padding: 36px 20px; }
 }

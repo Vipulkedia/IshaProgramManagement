@@ -61,7 +61,7 @@
           {% for teacher in page.object_list %}
             <tr>
               <td>
-                <a class="row-link" href="/admin/core/teacher/{{ teacher.pk }}/change/">{{ teacher.person.full_name }}</a>
+                <a class="row-link" href="{% url 'teacher_detail' teacher.pk %}">{{ teacher.person.full_name }}</a>
                 {% if not teacher.is_active %}<span class="sub">inactive</span>{% endif %}
               </td>
               <td>

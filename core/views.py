@@ -27,6 +27,10 @@ HORIZON_DAYS = 28
 # anyone acts on today, and the rest are still counted in the totals.
 ROWS_PER_STAGE = 20
 
+# A teacher's page is about what they have coming up. History is kept for context —
+# "have they taught this before?" — but it is not the reason anyone opens the page.
+PAST_PROGRAMS_SHOWN = 15
+
 
 def live_programs():
     """Programs still ahead of us — the only ones whose milestones are actionable."""
@@ -309,5 +313,58 @@ def teacher_list(request):
             "centres": models.Centre.objects.filter(is_active=True).order_by("name"),
             "selected": {"training": training, "centre": centre, "q": search},
             "missing_email": models.Teacher.objects.filter(person__email="").count(),
+        },
+    )
+
+
+@login_required
+def teacher_detail(request, pk):
+    """One teacher: what they are qualified for, and what they are committed to.
+
+    Withdrawn assignments are left out entirely — a slot someone stepped away from is
+    not their program any more, and showing it would overstate their load. Past
+    programs are kept for context but sit below the upcoming ones and are capped,
+    because the question this page exists to answer is "what have they got coming up".
+    """
+    teacher = get_object_or_404(
+        models.Teacher.objects.select_related("person", "home_centre").prefetch_related(
+            "trainings", "languages"
+        ),
+        pk=pk,
+    )
+    today = timezone.localdate()
+
+    assignments = models.Assignment.objects.filter(
+        teacher=teacher, withdrawn_at__isnull=True
+    ).select_related(
+        "teacher_slot",
+        "teacher_slot__program",
+        "teacher_slot__program__program_type",
+        "teacher_slot__program__program_type__category",
+        "teacher_slot__program__centre",
+        "teacher_slot__program__venue",
+    )
+
+    # Split in Python rather than with two queries: the set is small, and one pass
+    # keeps "upcoming" and "past" defined by the same date in the same place.
+    upcoming, past = [], []
+    for assignment in assignments:
+        program = assignment.teacher_slot.program
+        bucket = upcoming if program.start_date >= today else past
+        bucket.append(assignment)
+    upcoming.sort(key=lambda a: a.teacher_slot.program.start_date)
+    past.sort(key=lambda a: a.teacher_slot.program.start_date, reverse=True)
+
+    return render(
+        request,
+        "teacher_detail.html",
+        {
+            "nav": "teachers",
+            "teacher": teacher,
+            "today": today,
+            "upcoming": upcoming,
+            "past": past[:PAST_PROGRAMS_SHOWN],
+            "past_total": len(past),
+            "blackouts": teacher.blackouts.filter(end_date__gte=today).order_by("start_date"),
         },
     )

@@ -111,7 +111,7 @@
                 <td>{{ slot.required_training.name|default:"—" }}</td>
                 <td>
                   {% for assignment in slot.live_assignments %}
-                    {{ assignment.teacher.person.full_name }}
+                    <a class="row-link" href="{% url 'teacher_detail' assignment.teacher.pk %}">{{ assignment.teacher.person.full_name }}</a>
                   {% empty %}
                     {% if slot.unresolved_teacher_name %}
                       <span class="pill pill-warn">{{ slot.unresolved_teacher_name }}</span>

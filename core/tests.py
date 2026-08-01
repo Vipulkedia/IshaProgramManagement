@@ -462,3 +462,90 @@ class DashboardTests(TestCase):
         self.client.force_login(self.user)
         response = self.client.get(reverse("teacher_list"))
         self.assertEqual(response.status_code, 200)
+
+
+class TeacherDetailTests(TestCase):
+    """A teacher's page answers "what have they got coming up", and only that."""
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_reference", verbosity=0)
+        region = models.Region.objects.get(name="Delhi/UP")
+        cls.centre = models.Centre.objects.create(region=region, name="Noida")
+        cls.program_type = models.ProgramType.objects.create(
+            category=models.ProgramCategory.objects.get(code="IE"), name="IEW - Hindi"
+        )
+        cls.user = User.objects.create_user("coordinator", password="x", is_staff=True)
+        person = models.Person.objects.create(full_name="Asha Verma")
+        cls.teacher = models.Teacher.objects.create(person=person, home_centre=cls.centre)
+
+    def assign(self, start, withdrawn=False):
+        """Put the teacher on a program starting on ``start``."""
+        program = models.Program.objects.create(
+            program_type=self.program_type,
+            centre=self.centre,
+            start_date=start,
+            end_date=start,
+        )
+        slot = models.TeacherSlot.objects.create(
+            program=program, role=models.TeacherSlot.Role.CONDUCTING
+        )
+        models.Assignment.objects.create(
+            teacher_slot=slot,
+            teacher=self.teacher,
+            withdrawn_at=timezone.now() if withdrawn else None,
+        )
+        return program
+
+    def test_signed_out_visitors_are_sent_to_sign_in(self):
+        response = self.client.get(reverse("teacher_detail", args=[self.teacher.pk]))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login/", response.headers["Location"])
+
+    def test_upcoming_and_past_are_separated(self):
+        self.client.force_login(self.user)
+        future = self.assign(timezone.localdate() + timedelta(days=30))
+        history = self.assign(timezone.localdate() - timedelta(days=30))
+
+        response = self.client.get(reverse("teacher_detail", args=[self.teacher.pk]))
+        self.assertEqual(response.status_code, 200)
+        upcoming = [a.teacher_slot.program_id for a in response.context["upcoming"]]
+        past = [a.teacher_slot.program_id for a in response.context["past"]]
+        self.assertEqual(upcoming, [future.pk])
+        self.assertEqual(past, [history.pk])
+
+    def test_a_program_starting_today_still_counts_as_upcoming(self):
+        self.client.force_login(self.user)
+        today = self.assign(timezone.localdate())
+        response = self.client.get(reverse("teacher_detail", args=[self.teacher.pk]))
+        upcoming = [a.teacher_slot.program_id for a in response.context["upcoming"]]
+        self.assertEqual(upcoming, [today.pk])
+
+    def test_withdrawn_assignments_are_not_their_programs_any_more(self):
+        self.client.force_login(self.user)
+        self.assign(timezone.localdate() + timedelta(days=30), withdrawn=True)
+        response = self.client.get(reverse("teacher_detail", args=[self.teacher.pk]))
+        self.assertEqual(response.context["upcoming"], [])
+        self.assertEqual(response.context["past_total"], 0)
+
+    def test_upcoming_programs_are_listed_soonest_first(self):
+        self.client.force_login(self.user)
+        later = self.assign(timezone.localdate() + timedelta(days=60))
+        sooner = self.assign(timezone.localdate() + timedelta(days=10))
+        response = self.client.get(reverse("teacher_detail", args=[self.teacher.pk]))
+        order = [a.teacher_slot.program_id for a in response.context["upcoming"]]
+        self.assertEqual(order, [sooner.pk, later.pk])
+
+    def test_a_teacher_with_nothing_booked_still_renders(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("teacher_detail", args=[self.teacher.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Asha Verma")
+        self.assertContains(response, "Nothing coming up")
+
+    def test_the_roster_links_to_the_page_rather_than_the_admin(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("teacher_list"))
+        self.assertContains(
+            response, reverse("teacher_detail", args=[self.teacher.pk])
+        )

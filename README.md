@@ -32,6 +32,7 @@ Then open http://127.0.0.1:8000/ and sign in. The admin back office is at `/admi
 | `/programs/` | Every program, filterable by status, category, centre, and free text |
 | `/programs/<id>/` | One program: milestones, teacher slots, day-wise attendance, registration figures |
 | `/teachers/` | The roster, filterable by training and home centre; flags teachers with no email |
+| `/teachers/<id>/` | One teacher: what they have coming up, what they have already taught, their trainings, languages and contact details, and any dates they have declared unavailable |
 
 The interface is English only; Hindi appears solely as program data.
 

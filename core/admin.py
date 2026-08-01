@@ -1,0 +1,364 @@
+"""Admin screens.
+
+These are the working screens for Phase 1 — reference data, the roster, and the
+program schedule. Purpose-built coordinator pages come in later phases; the admin
+stays as the back office.
+"""
+
+from django.contrib import admin
+
+from . import models
+
+
+# --------------------------------------------------------------------------- people
+
+
+class TeacherTrainingInline(admin.TabularInline):
+    model = models.TeacherTraining
+    extra = 1
+    autocomplete_fields = ["training"]
+
+
+class BlackoutDateInline(admin.TabularInline):
+    model = models.BlackoutDate
+    extra = 0
+
+
+@admin.register(models.Person)
+class PersonAdmin(admin.ModelAdmin):
+    list_display = ["full_name", "email", "whatsapp_number", "roles", "is_active"]
+    list_filter = ["is_active"]
+    search_fields = ["full_name", "email", "whatsapp_number"]
+
+    @admin.display(description="Roles")
+    def roles(self, obj):
+        found = []
+        if hasattr(obj, "teacher"):
+            found.append("Teacher")
+        if obj.centre_roles.exists():
+            found.append("Centre coordinator")
+        if obj.regional_roles.exists():
+            found.append("Regional coordinator")
+        if obj.volunteer_roles.exists():
+            found.append("Volunteer")
+        if obj.program_coordinator_roles.exists():
+            found.append("Program coordinator")
+        return ", ".join(found) or "—"
+
+
+@admin.register(models.Training)
+class TrainingAdmin(admin.ModelAdmin):
+    list_display = ["name", "code", "kind", "rank", "prerequisite", "holder_count", "is_active"]
+    list_filter = ["kind", "is_active"]
+    search_fields = ["name", "code"]
+
+    @admin.display(description="Teachers")
+    def holder_count(self, obj):
+        return obj.holders.count()
+
+
+@admin.register(models.Teacher)
+class TeacherAdmin(admin.ModelAdmin):
+    list_display = ["person", "home_centre", "qualifications", "language_list", "is_active"]
+    list_filter = ["is_active", "home_centre", "trainings", "languages"]
+    search_fields = ["person__full_name", "person__email"]
+    autocomplete_fields = ["person", "home_centre"]
+    filter_horizontal = ["languages"]
+    inlines = [TeacherTrainingInline, BlackoutDateInline]
+    list_select_related = ["person", "home_centre"]
+
+    @admin.display(description="Trainings")
+    def qualifications(self, obj):
+        return ", ".join(t.name for t in obj.trainings.all()) or "—"
+
+    @admin.display(description="Languages")
+    def language_list(self, obj):
+        return ", ".join(lang.name for lang in obj.languages.all()) or "—"
+
+
+@admin.register(models.Language)
+class LanguageAdmin(admin.ModelAdmin):
+    list_display = ["name", "teacher_count"]
+    search_fields = ["name"]
+
+    @admin.display(description="Teachers")
+    def teacher_count(self, obj):
+        return obj.teachers.count()
+
+
+@admin.register(models.RegionalCoordinator)
+class RegionalCoordinatorAdmin(admin.ModelAdmin):
+    list_display = ["person", "region"]
+    autocomplete_fields = ["person"]
+
+
+@admin.register(models.CentreCoordinator)
+class CentreCoordinatorAdmin(admin.ModelAdmin):
+    list_display = ["person", "centre", "kind"]
+    list_filter = ["kind", "centre"]
+    autocomplete_fields = ["person", "centre"]
+
+
+@admin.register(models.Volunteer)
+class VolunteerAdmin(admin.ModelAdmin):
+    list_display = ["person", "centre"]
+    list_filter = ["centre"]
+    autocomplete_fields = ["person", "centre"]
+
+
+# --------------------------------------------------------------------------- places
+
+
+@admin.register(models.Region)
+class RegionAdmin(admin.ModelAdmin):
+    list_display = ["name", "centre_count"]
+    search_fields = ["name"]
+
+    @admin.display(description="Centres")
+    def centre_count(self, obj):
+        return obj.centres.count()
+
+
+@admin.register(models.Centre)
+class CentreAdmin(admin.ModelAdmin):
+    list_display = ["name", "region", "city", "venue_count", "is_active"]
+    list_filter = ["region", "is_active"]
+    search_fields = ["name", "city"]
+
+    @admin.display(description="Venues")
+    def venue_count(self, obj):
+        return obj.venues.count()
+
+
+@admin.register(models.Facility)
+class FacilityAdmin(admin.ModelAdmin):
+    list_display = ["name", "description"]
+    search_fields = ["name"]
+
+
+@admin.register(models.Venue)
+class VenueAdmin(admin.ModelAdmin):
+    list_display = [
+        "name",
+        "centre",
+        "ownership",
+        "is_paid",
+        "hall_capacity",
+        "facility_list",
+        "is_active",
+    ]
+    list_filter = ["ownership", "is_paid", "centre", "is_active", "facilities"]
+    search_fields = ["name", "address"]
+    autocomplete_fields = ["centre"]
+    filter_horizontal = ["facilities"]
+    list_select_related = ["centre"]
+
+    @admin.display(description="Facilities")
+    def facility_list(self, obj):
+        return ", ".join(f.name for f in obj.facilities.all()) or "—"
+
+
+# -------------------------------------------------------------------------- catalog
+
+
+class SlotTemplateInline(admin.TabularInline):
+    model = models.SlotTemplate
+    extra = 1
+    autocomplete_fields = ["required_training"]
+
+
+@admin.register(models.ProgramCategory)
+class ProgramCategoryAdmin(admin.ModelAdmin):
+    list_display = ["name", "code", "program_type_count", "is_active"]
+    search_fields = ["name", "code"]
+
+    @admin.display(description="Program types")
+    def program_type_count(self, obj):
+        return obj.program_types.count()
+
+
+@admin.register(models.ProgramType)
+class ProgramTypeAdmin(admin.ModelAdmin):
+    list_display = ["name", "category", "typical_duration_days", "slot_summary", "is_active"]
+    list_filter = ["category", "is_active"]
+    search_fields = ["name"]
+    filter_horizontal = ["required_facilities"]
+    inlines = [SlotTemplateInline]
+    list_select_related = ["category"]
+
+    @admin.display(description="Default slots")
+    def slot_summary(self, obj):
+        slots = obj.slot_templates.all()
+        if not slots:
+            return "—"
+        return ", ".join(
+            s.get_role_display()
+            + (f" ({s.required_training.name})" if s.required_training else "")
+            for s in slots
+        )
+
+
+# ------------------------------------------------------------------------- programs
+
+
+class SessionInline(admin.TabularInline):
+    model = models.Session
+    extra = 0
+
+
+class TeacherSlotInline(admin.TabularInline):
+    model = models.TeacherSlot
+    extra = 0
+    autocomplete_fields = ["required_training"]
+
+
+class ProgramCoordinatorInline(admin.TabularInline):
+    model = models.ProgramCoordinator
+    extra = 0
+    autocomplete_fields = ["person"]
+
+
+class ProgramStageStatusInline(admin.TabularInline):
+    model = models.ProgramStageStatus
+    extra = 0
+    readonly_fields = ["completed_at", "completed_by"]
+
+
+class ProgramRegistrationInline(admin.StackedInline):
+    model = models.ProgramRegistration
+    extra = 0
+
+
+@admin.register(models.Program)
+class ProgramAdmin(admin.ModelAdmin):
+    list_display = [
+        "program_type",
+        "start_date",
+        "end_date",
+        "centre",
+        "venue",
+        "language",
+        "status",
+        "staffing",
+    ]
+    list_filter = [
+        "status",
+        "program_type__category",
+        "centre",
+        "language",
+        "asaan_status",
+        "start_date",
+    ]
+    search_fields = ["program_type__name", "centre__name", "venue__name", "notes"]
+    date_hierarchy = "start_date"
+    autocomplete_fields = ["program_type", "centre", "venue"]
+    inlines = [
+        TeacherSlotInline,
+        SessionInline,
+        ProgramCoordinatorInline,
+        ProgramStageStatusInline,
+        ProgramRegistrationInline,
+    ]
+    list_select_related = ["program_type", "centre", "venue", "language"]
+
+    @admin.display(description="Teachers")
+    def staffing(self, obj):
+        return obj.staffing_summary
+
+
+@admin.register(models.Session)
+class SessionAdmin(admin.ModelAdmin):
+    list_display = ["program", "session_date", "start_time", "end_time", "headcount"]
+    date_hierarchy = "session_date"
+    list_select_related = ["program", "program__program_type"]
+
+    @admin.display(description="Attended")
+    def headcount(self, obj):
+        attendance = getattr(obj, "attendance", None)
+        return attendance.attendee_count if attendance else "—"
+
+
+@admin.register(models.SessionAttendance)
+class SessionAttendanceAdmin(admin.ModelAdmin):
+    list_display = ["session", "attendee_count", "marked_by", "marked_at"]
+    autocomplete_fields = ["marked_by"]
+
+
+# ------------------------------------------------------------------------- workflow
+
+
+@admin.register(models.ShortlistEntry)
+class ShortlistEntryAdmin(admin.ModelAdmin):
+    list_display = ["teacher_slot", "rank", "teacher", "added_at"]
+    autocomplete_fields = ["teacher", "added_by"]
+
+
+@admin.register(models.Invitation)
+class InvitationAdmin(admin.ModelAdmin):
+    list_display = ["teacher", "teacher_slot", "status", "sent_at", "deadline_at", "responded_at"]
+    list_filter = ["status", "response_channel"]
+    autocomplete_fields = ["teacher"]
+    readonly_fields = ["token"]
+
+
+@admin.register(models.Assignment)
+class AssignmentAdmin(admin.ModelAdmin):
+    list_display = ["teacher", "teacher_slot", "created_at", "withdrawn_at"]
+    autocomplete_fields = ["teacher"]
+
+
+# -------------------------------------------------------------------------- process
+
+
+@admin.register(models.ProcessStage)
+class ProcessStageAdmin(admin.ModelAdmin):
+    list_display = ["name", "code", "sort_order"]
+    search_fields = ["name", "code"]
+
+
+@admin.register(models.StageDeadlineRule)
+class StageDeadlineRuleAdmin(admin.ModelAdmin):
+    list_display = ["program_category", "process_stage", "weeks_before"]
+    list_filter = ["program_category", "process_stage"]
+
+
+@admin.register(models.StageOwner)
+class StageOwnerAdmin(admin.ModelAdmin):
+    list_display = ["program_category", "process_stage", "person"]
+    list_filter = ["program_category", "process_stage"]
+    autocomplete_fields = ["person"]
+
+
+@admin.register(models.ProgramStageStatus)
+class ProgramStageStatusAdmin(admin.ModelAdmin):
+    list_display = ["program", "process_stage", "status", "due_date", "overdue"]
+    list_filter = ["status", "process_stage", "program__program_type__category"]
+    date_hierarchy = "due_date"
+    list_select_related = ["program", "process_stage", "program__program_type"]
+
+    @admin.display(description="Overdue", boolean=True)
+    def overdue(self, obj):
+        return obj.is_overdue
+
+
+# -------------------------------------------------------------------- notifications
+
+
+@admin.register(models.Notification)
+class NotificationAdmin(admin.ModelAdmin):
+    list_display = ["person", "kind", "channel", "scheduled_for", "status", "sent_at"]
+    list_filter = ["kind", "channel", "status"]
+    search_fields = ["person__full_name", "subject"]
+    date_hierarchy = "scheduled_for"
+    list_select_related = ["person"]
+
+
+@admin.register(models.Setting)
+class SettingAdmin(admin.ModelAdmin):
+    list_display = ["key", "value", "description"]
+    search_fields = ["key", "description"]
+
+
+admin.site.site_header = "Yoga Program Management"
+admin.site.site_title = "Program Management"
+admin.site.index_title = "Delhi/UP Region"

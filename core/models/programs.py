@@ -1,0 +1,254 @@
+"""Scheduled Programs, their days, their teacher slots, and their headcounts."""
+
+from django.core.exceptions import ValidationError
+from django.db import models
+
+
+class Program(models.Model):
+    """One scheduled run of a Program Type."""
+
+    class Status(models.TextChoices):
+        PLANNED = "planned", "Planned"
+        VENUE_CONFIRMED = "venue_confirmed", "Venue confirmed"
+        STAFFED = "staffed", "Staffed"
+        WEBLISTED = "weblisted", "Weblisted"
+        COMPLETED = "completed", "Completed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    class AsaanStatus(models.TextChoices):
+        SCHEDULED = "scheduled", "Scheduled"
+        NOT_SCHEDULED = "not_scheduled", "Not scheduled"
+        NA = "na", "Not applicable"
+
+    program_type = models.ForeignKey(
+        "core.ProgramType", on_delete=models.PROTECT, related_name="programs"
+    )
+    centre = models.ForeignKey(
+        "core.Centre",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="programs",
+        help_text="Empty for region-wide or online programs.",
+    )
+    venue = models.ForeignKey(
+        "core.Venue",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="programs",
+        help_text="Empty until the centre confirms a hall.",
+    )
+    language = models.ForeignKey(
+        "core.Language", null=True, blank=True, on_delete=models.PROTECT, related_name="programs"
+    )
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PLANNED)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    expected_participants = models.PositiveIntegerField(null=True, blank=True)
+    event_link = models.URLField(blank=True, help_text="Public isha.co URL, set at weblisting.")
+    asaan_status = models.CharField(
+        max_length=20, choices=AsaanStatus.choices, default=AsaanStatus.NOT_SCHEDULED
+    )
+    foundation_event_id = models.CharField(max_length=30, blank=True)
+    weblisted_at = models.DateTimeField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["start_date", "centre__name"]
+
+    def __str__(self):
+        return f"{self.program_type} @ {self.centre} on {self.start_date}"
+
+    def clean(self):
+        if self.end_date < self.start_date:
+            raise ValidationError({"end_date": "End date cannot precede the start date."})
+        if self.venue_id and self.centre_id and self.venue.centre_id != self.centre_id:
+            raise ValidationError({"venue": "That venue belongs to a different centre."})
+
+    @property
+    def duration_days(self):
+        return (self.end_date - self.start_date).days + 1
+
+    @property
+    def filled_slot_count(self):
+        """Slots holding a live assignment.
+
+        ``assignments__isnull=False`` is load-bearing: without it the left join makes
+        ``withdrawn_at`` null for slots that have no assignment at all, and empty slots
+        would count as filled.
+        """
+        return (
+            self.teacher_slots.filter(
+                assignments__isnull=False, assignments__withdrawn_at__isnull=True
+            )
+            .distinct()
+            .count()
+        )
+
+    @property
+    def is_fully_staffed(self):
+        total = self.teacher_slots.count()
+        return total > 0 and self.filled_slot_count == total
+
+    @property
+    def staffing_summary(self):
+        """The familiar program-level roll-up, alongside the per-slot detail."""
+        return f"{self.filled_slot_count}/{self.teacher_slots.count()}"
+
+    def create_slots_from_template(self):
+        """Copy the program type's default slots. Coordinators may then adjust them."""
+        from .catalog import SlotTemplate
+
+        created = []
+        for template in SlotTemplate.objects.filter(program_type=self.program_type):
+            created.append(
+                TeacherSlot.objects.create(
+                    program=self,
+                    role=template.role,
+                    required_training=template.required_training,
+                    sort_order=template.sort_order,
+                )
+            )
+        return created
+
+    def create_sessions(self):
+        """One Session per day of the program."""
+        from datetime import timedelta
+
+        created = []
+        day = self.start_date
+        while day <= self.end_date:
+            session, _ = Session.objects.get_or_create(program=self, session_date=day)
+            created.append(session)
+            day += timedelta(days=1)
+        return created
+
+
+class Session(models.Model):
+    """A single day of a Program. Times are local to the venue's centre."""
+
+    program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name="sessions")
+    session_date = models.DateField()
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["session_date"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["program", "session_date"], name="unique_session_per_day"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.program} — day {self.session_date}"
+
+
+class TeacherSlot(models.Model):
+    """One teacher position on a Program, with its own required training."""
+
+    class Role(models.TextChoices):
+        CONDUCTING = "conducting", "Conducting"
+        SUPPORTING = "supporting", "Supporting"
+
+    program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name="teacher_slots")
+    role = models.CharField(max_length=20, choices=Role.choices)
+    required_training = models.ForeignKey(
+        "core.Training", null=True, blank=True, on_delete=models.PROTECT, related_name="slots"
+    )
+    sort_order = models.PositiveSmallIntegerField(default=0)
+    unresolved_teacher_name = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text="Name the old workbook gave for this slot when it matched no one in the roster.",
+    )
+
+    class Meta:
+        ordering = ["program", "sort_order"]
+
+    def __str__(self):
+        return f"{self.program} — {self.get_role_display()}"
+
+    @property
+    def assigned_teacher(self):
+        assignment = self.assignments.filter(withdrawn_at__isnull=True).first()
+        return assignment.teacher if assignment else None
+
+    def eligible_teachers(self):
+        """Teachers passing both hard gates: training and language.
+
+        Geography is deliberately not a filter — teachers travel — but callers sort
+        home-centre matches first.
+        """
+        from .people import Teacher
+
+        candidates = Teacher.objects.filter(is_active=True)
+        if self.program.language_id:
+            candidates = candidates.filter(languages=self.program.language_id)
+        if self.required_training is None:
+            return candidates.distinct()
+        return [t for t in candidates.distinct() if t.qualifies_for(self.required_training)]
+
+
+class ProgramCoordinator(models.Model):
+    """A per-Program appointment, not a standing title."""
+
+    person = models.ForeignKey(
+        "core.Person", on_delete=models.CASCADE, related_name="program_coordinator_roles"
+    )
+    program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name="coordinators")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "program"], name="unique_program_coordinator"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.person} — {self.program}"
+
+    def clean(self):
+        if hasattr(self.person, "teacher"):
+            raise ValidationError(
+                {"person": "A teacher cannot also be a program coordinator."}
+            )
+
+
+class SessionAttendance(models.Model):
+    """The region's own day-wise headcount. Not a roll call — participant names never arrive."""
+
+    session = models.OneToOneField(
+        Session, on_delete=models.CASCADE, related_name="attendance"
+    )
+    attendee_count = models.PositiveIntegerField()
+    marked_by = models.ForeignKey(
+        "core.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="attendance_marks"
+    )
+    marked_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "session attendance"
+
+    def __str__(self):
+        return f"{self.session}: {self.attendee_count}"
+
+
+class ProgramRegistration(models.Model):
+    """Counts supplied by the Foundation. Never names."""
+
+    program = models.OneToOneField(
+        Program, on_delete=models.CASCADE, related_name="registration"
+    )
+    registered = models.PositiveIntegerField(null=True, blank=True)
+    confirmed = models.PositiveIntegerField(null=True, blank=True)
+    dropout = models.PositiveIntegerField(null=True, blank=True)
+    no_show = models.PositiveIntegerField(null=True, blank=True)
+    attended = models.PositiveIntegerField(null=True, blank=True)
+    capacity = models.PositiveIntegerField(null=True, blank=True)
+    synced_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.program}: {self.confirmed or 0} confirmed"

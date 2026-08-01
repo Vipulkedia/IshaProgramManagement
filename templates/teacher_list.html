@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Teachers — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Teachers</h1>
+  <p>{{ total }} matching. Ishangas and Hatha Yoga Teachers share one roster — a person can be both.</p>
+</div>
+
+{% if missing_email %}
+  <div class="stats">
+    <div class="stat is-warn">
+      <div class="n">{{ missing_email }}</div>
+      <div class="k">Without an email address</div>
+    </div>
+  </div>
+{% endif %}
+
+<div class="card">
+  <form class="filters" method="get">
+    <div class="field">
+      <label for="q">Search</label>
+      <input type="search" id="q" name="q" value="{{ selected.q }}" placeholder="Name">
+    </div>
+    <div class="field">
+      <label for="training">Training</label>
+      <select id="training" name="training">
+        <option value="">Any</option>
+        {% for training in trainings %}
+          <option value="{{ training.pk }}" {% if selected.training == training.pk|stringformat:"s" %}selected{% endif %}>{{ training.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="centre">Home centre</label>
+      <select id="centre" name="centre">
+        <option value="">Any</option>
+        {% for centre in centres %}
+          <option value="{{ centre.pk }}" {% if selected.centre == centre.pk|stringformat:"s" %}selected{% endif %}>{{ centre.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="btn btn-primary" type="submit">Filter</button>
+    <a class="btn" href="{% url 'teacher_list' %}">Clear</a>
+  </form>
+
+  {% if page.object_list %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Trainings</th>
+            <th>Languages</th>
+            <th>Home centre</th>
+            <th>Contact</th>
+            <th class="num">Programs</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for teacher in page.object_list %}
+            <tr>
+              <td>
+                <a class="row-link" href="/admin/core/teacher/{{ teacher.pk }}/change/">{{ teacher.person.full_name }}</a>
+                {% if not teacher.is_active %}<span class="sub">inactive</span>{% endif %}
+              </td>
+              <td>
+                {% for training in teacher.trainings.all %}
+                  <span class="pill {% if training.kind == 'hy' %}pill-teal{% elif training.kind == 'ladder' %}pill-quiet{% else %}pill-warn{% endif %}">{{ training.name }}</span>
+                {% empty %}<span class="muted">none recorded</span>{% endfor %}
+              </td>
+              <td>{% for language in teacher.languages.all %}{{ language.name }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">—</span>{% endfor %}</td>
+              <td>{{ teacher.home_centre.name|default:"&mdash;" }}</td>
+              <td>
+                {% if teacher.person.email %}{{ teacher.person.email }}
+                {% else %}<span class="pill pill-warn">no email</span>{% endif %}
+                {% if teacher.person.whatsapp_number %}<span class="sub">{{ teacher.person.whatsapp_number }}</span>{% endif %}
+              </td>
+              <td class="num">{{ teacher.n_assignments }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page.has_other_pages %}
+      <div class="card-head" style="border-top:1px solid var(--line);border-bottom:0">
+        <span class="note" style="margin-left:0">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+        <span class="right inline">
+          {% if page.has_previous %}<a class="btn btn-small" href="?{{ request.GET.urlencode }}&page={{ page.previous_page_number }}">Previous</a>{% endif %}
+          {% if page.has_next %}<a class="btn btn-small" href="?{{ request.GET.urlencode }}&page={{ page.next_page_number }}">Next</a>{% endif %}
+        </span>
+      </div>
+    {% endif %}
+  {% else %}
+    <div class="empty">No teachers match those filters.</div>
+  {% endif %}
+</div>
+{% endblock %}

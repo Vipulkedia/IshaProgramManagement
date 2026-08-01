@@ -1,0 +1,99 @@
+"""Regions, centres, and the halls programs actually run in."""
+
+from django.db import models
+
+
+class Region(models.Model):
+    """A grouping of Centres — Delhi/UP for version one."""
+
+    name = models.CharField(max_length=100, unique=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Centre(models.Model):
+    """A geographic and organizational base. Programs run at its Venues, not at the Centre."""
+
+    region = models.ForeignKey(Region, on_delete=models.PROTECT, related_name="centres")
+    name = models.CharField(max_length=100)
+    city = models.CharField(max_length=100, blank=True)
+    timezone = models.CharField(max_length=64, default="Asia/Kolkata")
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["region", "name"], name="unique_centre_per_region")
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class Facility(models.Model):
+    """A physical spec a Venue can offer: hall, kitchen area, meditation room, ..."""
+
+    name = models.CharField(max_length=100, unique=True)
+    description = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "facilities"
+
+    def __str__(self):
+        return self.name
+
+
+class Venue(models.Model):
+    """A single bookable hall, not a campus.
+
+    Sadhguru Sannidhi alone has several (Aroopa Hall, Sadhana Hall, Shrine, ...), and
+    capacity attaches to the hall, so each is its own Venue.
+    """
+
+    class Ownership(models.TextChoices):
+        PROPERTY = "property", "Our property"
+        HIRED = "hired", "Hired"
+
+    centre = models.ForeignKey(Centre, on_delete=models.PROTECT, related_name="venues")
+    name = models.CharField(max_length=150)
+    address = models.TextField(blank=True)
+    ownership = models.CharField(
+        max_length=20, choices=Ownership.choices, default=Ownership.HIRED
+    )
+    is_paid = models.BooleanField(
+        default=False, help_text="Independent of ownership — a hired venue can still be free."
+    )
+    hall_capacity = models.PositiveIntegerField(null=True, blank=True)
+    facilities = models.ManyToManyField(Facility, blank=True, related_name="venues")
+    iprs_id = models.CharField(
+        max_length=30, blank=True, help_text="Foundation hall reference, if known."
+    )
+    is_active = models.BooleanField(default=True)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["centre__name", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["centre", "name"], name="unique_venue_per_centre")
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def suits(self, program_type, expected_participants=None):
+        """Computed suitability — never stored.
+
+        A venue suits a program type when it offers every required facility and its
+        hall capacity covers the expected headcount.
+        """
+        required = set(program_type.required_facilities.values_list("pk", flat=True))
+        if required - set(self.facilities.values_list("pk", flat=True)):
+            return False
+        if expected_participants and self.hall_capacity:
+            return self.hall_capacity >= expected_participants
+        return True

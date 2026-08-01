@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}{{ program.program_type.name }} — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>{{ program.program_type.name }}</h1>
+  <p>
+    {{ program.program_type.category.name }} &middot;
+    {{ program.start_date|date:"j F Y" }}{% if program.end_date != program.start_date %} to {{ program.end_date|date:"j F Y" }}{% endif %}
+    {% if program.centre %} &middot; {{ program.centre.name }}{% endif %}
+  </p>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>Details</h2>
+    <span class="note">
+      <span class="pill status-{{ program.status }}">{{ program.get_status_display }}</span>
+      <a class="btn btn-small" href="/admin/core/program/{{ program.pk }}/change/">Edit</a>
+    </span>
+  </div>
+  <div class="card-body">
+    <div class="two-col">
+      <dl class="definition">
+        <dt>Centre</dt><dd>{{ program.centre.name|default:"Not set — region-wide or online" }}</dd>
+        <dt>Venue</dt><dd>{{ program.venue.name|default:"Not confirmed yet" }}</dd>
+        <dt>Language</dt><dd>{{ program.language.name|default:"Not set" }}</dd>
+        <dt>Days</dt><dd>{{ program.duration_days }}</dd>
+      </dl>
+      <dl class="definition">
+        <dt>Teachers</dt><dd>{{ program.staffing_summary }} slots filled</dd>
+        <dt>Expected</dt><dd>{{ program.expected_participants|default:"Not set" }}</dd>
+        <dt>Registrations</dt>
+        <dd>
+          {% if registration %}
+            {{ registration.registered|default:"—" }} registered,
+            {{ registration.attended|default:"—" }} attended
+          {% else %}No figures from the Foundation yet{% endif %}
+        </dd>
+        <dt>Event link</dt>
+        <dd>{% if program.event_link %}<a href="{{ program.event_link }}" target="_blank" rel="noopener">Open listing</a>{% else %}Not weblisted{% endif %}</dd>
+      </dl>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>Milestones</h2>
+    <span class="note">due dates counted back from {{ program.start_date|date:"j M Y" }}</span>
+  </div>
+  {% if stages %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Milestone</th>
+            <th class="nowrap">Due</th>
+            <th>Status</th>
+            <th>Owner</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for stage in stages %}
+            <tr>
+              <td>{{ stage.process_stage.name }}</td>
+              <td class="nowrap">{{ stage.due_date|date:"j M Y"|default:"—" }}</td>
+              <td>
+                {% if stage.status == 'done' %}
+                  <span class="pill pill-ok">Done</span>
+                  {% if stage.completed_at %}<span class="sub">{{ stage.completed_at|date:"j M Y" }}{% if stage.completed_by %} by {{ stage.completed_by.full_name }}{% endif %}</span>{% endif %}
+                {% elif stage.days_remaining is not None and stage.days_remaining < 0 %}
+                  <span class="pill pill-danger">{{ stage.days_remaining|cut:"-" }} days late</span>
+                {% else %}
+                  <span class="pill pill-{{ stage.urgency }}">Still to do</span>
+                {% endif %}
+              </td>
+              <td>{% if stage.owner_names %}{{ stage.owner_names|join:", " }}{% else %}<span class="muted">not set</span>{% endif %}</td>
+              <td class="num">
+                <form method="post" action="{% url 'toggle_stage' stage.pk %}">
+                  {% csrf_token %}
+                  <button class="btn btn-small" type="submit">
+                    {% if stage.status == 'done' %}Undo{% else %}Mark done{% endif %}
+                  </button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">No milestones — this category has no deadline rules.</div>
+  {% endif %}
+</div>
+
+<div class="two-col">
+  <div class="card">
+    <div class="card-head"><h2>Teachers</h2></div>
+    {% if slots %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Role</th><th>Needs</th><th>Assigned</th></tr>
+          </thead>
+          <tbody>
+            {% for slot in slots %}
+              <tr>
+                <td>{{ slot.get_role_display }}</td>
+                <td>{{ slot.required_training.name|default:"—" }}</td>
+                <td>
+                  {% for assignment in slot.live_assignments %}
+                    {{ assignment.teacher.person.full_name }}
+                  {% empty %}
+                    {% if slot.unresolved_teacher_name %}
+                      <span class="pill pill-warn">{{ slot.unresolved_teacher_name }}</span>
+                      <span class="sub">name from the old sheet, not matched</span>
+                    {% else %}
+                      <span class="muted">Nobody yet</span>
+                    {% endif %}
+                  {% endfor %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty">No teacher slots set up for this program.</div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Days</h2><span class="note">attendance headcount</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th class="num">Attended</th></tr></thead>
+        <tbody>
+          {% for session in sessions %}
+            <tr>
+              <td>{{ session.session_date|date:"D j M Y" }}</td>
+              <td class="num">
+                {% if session.attendance %}{{ session.attendance.attendee_count }}
+                {% else %}<span class="muted">not recorded</span>{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

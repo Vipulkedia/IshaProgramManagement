@@ -1,0 +1,174 @@
+﻿"""Seed the reference data the system needs before anything else can be imported.
+
+Idempotent - safe to run repeatedly. Values here are the region's starting point and
+are all editable in the admin afterwards; nothing is hard-coded in application logic.
+"""
+
+from django.core.management.base import BaseCommand
+from django.db import transaction
+
+from core import models
+
+REGION_NAME = "Delhi/UP"
+
+LANGUAGES = ["Hindi", "English"]
+
+# The progression cascades: holding a rung implies every lower rung.
+LADDER = [
+    ("SPS", "SPS", 1),
+    ("SATSANG", "Satsang Ishanga", 2),
+    ("IE", "IE Ishanga", 3),
+]
+
+# Which IE programs an IE Ishanga may conduct. Checked exactly, never cascaded.
+IE_FORMATS = [
+    ("IEC", "IE Completion"),
+    ("IE_4D", "IE 4 Day"),
+    ("IE_7D", "IE 7 Day"),
+    ("IE_8D", "IE 8 Day (Student)"),
+    ("IEO", "IE Online"),
+    ("IEW", "IE Weekend"),
+]
+
+# Open only to IE Ishangas.
+ADDONS = [
+    ("GURU_POOJA", "Guru Pooja"),
+    ("SHOONYA", "Shoonya Intensive"),
+]
+
+CATEGORIES = [
+    ("IE", "Inner Engineering"),
+    ("HY", "Hatha Yoga"),
+    ("SADHANA_SUPPORT", "Sadhana Support"),
+    ("ADV_PGM", "Advanced Programs"),
+    ("DEVI", "Devi"),
+    ("NURTURING", "Nurturing"),
+    ("OUTREACH", "Outreach"),
+    ("TRAINING", "Training"),
+    ("EVENTS", "Events"),
+    ("HOLIDAY", "Holiday"),
+]
+
+STAGES = [
+    ("dates_fixed", "Program dates fixed with centres", 1),
+    ("venue_confirmation", "Venue confirmation from centre", 2),
+    ("allocation", "Teacher allocation finalised", 3),
+    ("invitations", "Schedule emails / invitations sent", 4),
+    ("weblisting", "Weblisting", 5),
+]
+
+# Weeks before the program start, taken from the region's Process and Timelines tab.
+LONG_CYCLE = {"dates_fixed": 52, "venue_confirmation": 10, "allocation": 9, "invitations": 8, "weblisting": 8}
+SHORT_CYCLE = {"dates_fixed": 12, "venue_confirmation": 3, "allocation": 4, "invitations": 3, "weblisting": 3}
+
+CYCLE_BY_CATEGORY = {
+    "IE": LONG_CYCLE,
+    "HY": LONG_CYCLE,
+    "ADV_PGM": LONG_CYCLE,
+    "TRAINING": LONG_CYCLE,
+    "SADHANA_SUPPORT": SHORT_CYCLE,
+    "DEVI": SHORT_CYCLE,
+    "NURTURING": SHORT_CYCLE,
+    "OUTREACH": SHORT_CYCLE,
+    "EVENTS": SHORT_CYCLE,
+    # Holiday deliberately has no deadlines.
+}
+
+FACILITIES = [
+    ("Hall", "A hall large enough for the program"),
+    ("Kitchen area", "Space to prepare food for participants"),
+    ("Separate meditation room", "A quiet room apart from the main hall"),
+    ("Dining area", "Space for participants to eat"),
+    ("Accommodation", "Residential space for participants"),
+    ("Parking", "Parking for participants"),
+]
+
+SETTINGS = [
+    ("program-reminder-days", "28,14,7,3,1", "Days before a program to remind teachers and coordinators"),
+    ("invitation-response-days", "7", "Days a teacher has to answer an invitation"),
+    ("invitation-nudge-days", "3,6", "Days after sending to nudge an unanswered invitation"),
+    ("invitation-min-lead-days", "2", "An invitation deadline never falls later than this many days before the program"),
+    ("stage-alert-lead-days", "7", "Warn the stage owner this many days before a milestone falls due"),
+]
+
+
+class Command(BaseCommand):
+    help = "Seed reference data: region, languages, trainings, categories, stages, facilities, settings."
+
+    def say(self, message):
+        if not self.quiet:
+            self.stdout.write(message)
+
+    @transaction.atomic
+    def handle(self, *args, **options):
+        self.quiet = options.get("verbosity", 1) == 0
+        region, _ = models.Region.objects.get_or_create(name=REGION_NAME)
+        self.say(f"Region: {region}")
+
+        for name in LANGUAGES:
+            models.Language.objects.get_or_create(name=name)
+        self.say(f"Languages: {models.Language.objects.count()}")
+
+        for code, name, rank in LADDER:
+            models.Training.objects.update_or_create(
+                code=code,
+                defaults={"name": name, "kind": models.Training.Kind.LADDER, "rank": rank},
+            )
+        ie = models.Training.objects.get(code="IE")
+
+        for code, name in IE_FORMATS:
+            models.Training.objects.update_or_create(
+                code=code,
+                defaults={"name": name, "kind": models.Training.Kind.IE_FORMAT, "rank": None},
+            )
+        for code, name in ADDONS:
+            models.Training.objects.update_or_create(
+                code=code,
+                defaults={
+                    "name": name,
+                    "kind": models.Training.Kind.ADDON,
+                    "rank": None,
+                    "prerequisite": ie,
+                },
+            )
+        models.Training.objects.update_or_create(
+            code="HYT",
+            defaults={"name": "Hatha Yoga Teacher", "kind": models.Training.Kind.HY, "rank": None},
+        )
+        self.say(f"Trainings: {models.Training.objects.count()}")
+
+        for code, name in CATEGORIES:
+            models.ProgramCategory.objects.update_or_create(code=code, defaults={"name": name})
+        self.say(f"Program categories: {models.ProgramCategory.objects.count()}")
+
+        for code, name, order in STAGES:
+            models.ProcessStage.objects.update_or_create(
+                code=code, defaults={"name": name, "sort_order": order}
+            )
+        self.say(f"Process stages: {models.ProcessStage.objects.count()}")
+
+        rules = 0
+        for category_code, cycle in CYCLE_BY_CATEGORY.items():
+            category = models.ProgramCategory.objects.get(code=category_code)
+            for stage_code, weeks in cycle.items():
+                stage = models.ProcessStage.objects.get(code=stage_code)
+                models.StageDeadlineRule.objects.update_or_create(
+                    program_category=category,
+                    process_stage=stage,
+                    defaults={"weeks_before": weeks},
+                )
+                rules += 1
+        self.say(f"Stage deadline rules: {rules}")
+
+        for name, description in FACILITIES:
+            models.Facility.objects.get_or_create(name=name, defaults={"description": description})
+        self.say(f"Facilities: {models.Facility.objects.count()}")
+
+        for key, value, description in SETTINGS:
+            models.Setting.objects.update_or_create(
+                key=key, defaults={"value": value, "description": description}
+            )
+        self.say(f"Settings: {models.Setting.objects.count()}")
+
+        self.say(self.style.SUCCESS("Reference data seeded."))
+

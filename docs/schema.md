@@ -1,0 +1,168 @@
+# Database schema — v1
+
+The relational schema for the Delhi/UP pilot. Vocabulary follows [CONTEXT.md](../CONTEXT.md); decisions are in [interview-notes.md](interview-notes.md); the reality check against the live sheet is in [sheet-analysis.md](sheet-analysis.md). Target database: PostgreSQL.
+
+## Entity-relationship overview
+
+```mermaid
+erDiagram
+    REGION ||--o{ CENTRE : contains
+    CENTRE ||--o{ VENUE : has
+    VENUE }o--o{ FACILITY : offers
+    PROGRAM_CATEGORY ||--o{ PROGRAM_TYPE : groups
+    PROGRAM_TYPE }o--o{ FACILITY : requires
+    PROGRAM_TYPE ||--o{ SLOT_TEMPLATE : "default slots"
+    PROGRAM_TYPE ||--o{ PROGRAM : "is run as"
+    CENTRE ||--o{ PROGRAM : hosts
+    VENUE ||--o{ PROGRAM : "at"
+    PROGRAM ||--o{ SESSION : "has days"
+    PROGRAM ||--o{ TEACHER_SLOT : needs
+    PROGRAM ||--o{ PROGRAM_STAGE_STATUS : "milestones"
+    PROGRAM ||--o| PROGRAM_REGISTRATION : "counts from Foundation"
+    SESSION ||--o| SESSION_ATTENDANCE : "headcount"
+    TEACHER_SLOT ||--o{ SHORTLIST_ENTRY : "ranked candidates"
+    TEACHER_SLOT ||--o{ INVITATION : "one at a time"
+    TEACHER_SLOT ||--o| ASSIGNMENT : "filled by"
+    PERSON ||--o| TEACHER : "may be"
+    TEACHER }o--o{ TRAINING : holds
+    TRAINING ||--o{ SLOT_TEMPLATE : "required by"
+    TEACHER ||--o{ SHORTLIST_ENTRY : "candidate in"
+    TEACHER ||--o{ INVITATION : receives
+    TEACHER ||--o{ ASSIGNMENT : holds
+    TEACHER ||--o{ BLACKOUT_DATE : declares
+    TEACHER }o--o{ LANGUAGE : "trained in"
+    PROGRAM ||--o{ PROGRAM_COORDINATOR : "1–2"
+    PERSON ||--o{ PROGRAM_COORDINATOR : "appointed as"
+    PROCESS_STAGE ||--o{ STAGE_DEADLINE_RULE : "lead time per category"
+    PROCESS_STAGE ||--o{ STAGE_OWNER : "owner per category"
+```
+
+## Trainings — the qualification model
+
+One table covers Ishanga progression, IE formats, add-ons, and HY certification, because they differ only in how eligibility is checked.
+
+**training**
+| column | notes |
+|---|---|
+| id | PK |
+| code, name | e.g. `SPS`, `SATSANG`, `IE`, `IEC`, `IE_4D`, `IE_7D`, `GURU_POOJA`, `SHOONYA`, `HYT` |
+| kind | `ladder` \| `ie_format` \| `addon` \| `hy` |
+| rank | ladder only: SPS=1, Satsang=2, IE=3. Higher implies all lower. |
+| prerequisite_training_id | add-ons point at `IE` — only IE Ishangas may hold them |
+| is_active | |
+
+**teacher_training** — `teacher_id + training_id, trained_on (nullable)`. The set a person holds.
+
+**Eligibility check** — given a slot's `required_training_id`:
+- `kind = ladder` → the teacher's highest ladder rank must be ≥ the required rank (an IE Ishanga therefore qualifies for Satsang and SPS work without those rows existing).
+- `kind = ie_format | addon | hy` → the teacher must hold that exact training. "All formats" is simply holding every `ie_format` row; "completion only" is holding just `IEC`.
+
+This mirrors the roster exactly: someone recorded as `IE - 7D, 4D, IEC` holds the `IE` ladder rung plus three format rows.
+
+## People
+
+**person** — one row per human; every role points here so contact details live in one place.
+`id, full_name, email, whatsapp_number (E.164), home_timezone, is_active`
+
+**teacher** — anyone who conducts Programs. Ishanga vs Hatha Yoga Teacher is not a column: an HYT is a teacher holding the `HYT` training, an Ishanga one holding a ladder training. A person can be both.
+`person_id (PK, FK→person), home_centre_id, is_active, notes`
+
+**teacher_language** — `teacher_id + language_id` (hard eligibility gate). **language** — `id, name`.
+
+**blackout_date** — `id, teacher_id, start_date, end_date, note`.
+
+**Role tables** (roles are rows, not flags):
+- **regional_coordinator** — `person_id, region_id`
+- **centre_coordinator** — `person_id, centre_id, kind ('representative' | 'logistic')`
+- **volunteer** — `person_id, centre_id` — directory only, by design
+- **program_coordinator** — `person_id, program_id` (1–2 per program)
+
+Application rule: a person with a `teacher` row cannot also hold `program_coordinator`.
+
+## Places
+
+**region** — `id, name`. **centre** — `id, region_id, name, city, timezone`.
+
+**venue** — a single bookable hall, not a campus (Sadhguru Sannidhi has several).
+`id, centre_id, name, address, ownership ('property'|'hired'), is_paid, hall_capacity, iprs_id (Foundation ref, nullable), is_active`
+
+**facility** — `id, name`. **venue_facility** — `venue_id + facility_id`.
+
+Venue suitability is **computed**: venue's facilities ⊇ program type's required facilities, and `hall_capacity ≥ program.expected_participants`.
+
+## Catalog
+
+**program_category** — `id, code, name` — IE, HY, Sadhana Support, Adv Pgm, Devi, Nurturing, Outreach, Training, Events, Holiday.
+
+**program_type** — `id, category_id, name, typical_duration_days, is_active`.
+
+**program_type_facility** — `program_type_id + facility_id`.
+
+**slot_template** — default teacher slots copied to each new Program of this type.
+`id, program_type_id, role ('conducting'|'supporting'), required_training_id, sort_order`
+
+## Programs
+
+**program**
+| column | notes |
+|---|---|
+| id | PK |
+| program_type_id, centre_id, venue_id, language_id | venue nullable until confirmed |
+| status | `planned → venue_confirmed → staffed → weblisted → completed`; `cancelled` from any pre-completed state |
+| start_date, end_date | 1–9 days in practice |
+| expected_participants | drives capacity check |
+| event_link | the public `isha.co` URL produced by weblisting |
+| asaan_status | `scheduled` \| `not_scheduled` \| `na` |
+| foundation_event_id | links to the registration feed |
+| notes, created_by, created_at | |
+
+Status transitions live in one place in application code. Weblisting an understaffed program warns, never blocks.
+
+**session** — `id, program_id, session_date, start_time, end_time`. Times are local to the venue's centre.
+
+**teacher_slot** — copied from `slot_template` at creation, editable per run.
+`id, program_id, role, required_training_id, sort_order`
+
+## Stage deadlines — the dashboard's backbone
+
+The region works to milestones counted backwards in weeks, with different lead times and owners per Program Category. These three tables make that configurable instead of hard-coded.
+
+**process_stage** — `id, code, name, sort_order` — dates fixed, venue confirmation, allocation, invitations, weblisting.
+
+**stage_deadline_rule** — `id, program_category_id, process_stage_id, weeks_before` — e.g. IE + venue = 10; Sadhana Support + venue = 3.
+
+**stage_owner** — `id, program_category_id, process_stage_id, person_id` — who is accountable; alerts route here rather than to the whole team.
+
+**program_stage_status** — `program_id + process_stage_id, status ('pending'|'done'|'na'), due_date (computed from rule), completed_at, completed_by`.
+
+The main screen is a query over this table: *stages past or near their due date, grouped by owner.*
+
+## Registration & attendance
+
+No participant table by design — the Foundation supplies **counts only**, never names.
+
+**program_registration** — one row per program, refreshed from the Foundation feed.
+`program_id (PK), registered, confirmed, dropout, no_show, attended, capacity, synced_at`
+
+**session_attendance** — the region's own day-wise headcount, entered by a teacher or program coordinator.
+`session_id (PK), attendee_count, marked_by, marked_at`
+
+## Assignment workflow
+
+**shortlist_entry** — `id, teacher_slot_id, teacher_id, rank, added_by`.
+
+**invitation** — at most one `pending` per slot (partial unique index on `teacher_slot_id WHERE status='pending'`).
+`id, teacher_slot_id, teacher_id, status ('pending'|'accepted'|'declined'|'expired'|'withdrawn'), sent_at, deadline_at, responded_at, response_channel`
+
+Deadline = min(sent + 7 days, program start − 2 days). On decline or expiry the system *proposes* the next shortlist entry; a coordinator click creates the next invitation — never automatic.
+
+**assignment** — `id, teacher_slot_id (unique), teacher_id, invitation_id, created_at, withdrawn_at`. Withdrawal reopens the slot.
+
+## Notifications & settings
+
+**notification** — every outbound message, scheduled or sent; doubles as the audit log.
+`id, person_id, kind ('invitation'|'nudge'|'program_reminder'|'weblisted'|'stage_due'|'proposal'), program_id?, invitation_id?, channel ('email'|'whatsapp'), scheduled_for, sent_at, status`
+
+**setting** — `key, value` — reminder offsets, nudge days, deadline rules, so tuning needs no developer.
+
+**calendar_connection** — `teacher_id, google_account_email, refresh_token (encrypted), status`. Absence means "unknown", never "unavailable".

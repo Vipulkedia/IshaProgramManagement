@@ -1,0 +1,23 @@
+# Machine-generated — rebuilt by the commands in README.md, never worth saving.
+.venv/
+__pycache__/
+*.py[cod]
+staticfiles/
+.DS_Store
+
+# Secrets.
+.env
+
+# ---------------------------------------------------------------------------
+# Personal data. Nothing below this line may ever be committed.
+#
+# These files carry real names, email addresses and phone numbers of teachers
+# and centre coordinators. Version control copies files to other machines and,
+# once pushed, to a third party's servers — including private repositories.
+# Back these up separately (OneDrive, or a copy on another drive) rather than
+# here. The code that reads them is versioned; the people in them are not.
+# ---------------------------------------------------------------------------
+db.sqlite3
+*.xlsx
+*.xls
+migration-worksheets/*.csv

@@ -1,0 +1,145 @@
+"""The invitation cycle: shortlist a teacher, invite one at a time, record the assignment."""
+
+from datetime import datetime, time, timedelta
+
+from django.db import models
+from django.utils import timezone
+
+
+class ShortlistEntry(models.Model):
+    """A ranked candidate for a slot.
+
+    When an invitation is declined or expires, the system proposes the next entry and
+    waits for a coordinator's click — teacher selection is sensitive, so nothing is
+    ever invited automatically.
+    """
+
+    teacher_slot = models.ForeignKey(
+        "core.TeacherSlot", on_delete=models.CASCADE, related_name="shortlist"
+    )
+    teacher = models.ForeignKey(
+        "core.Teacher", on_delete=models.CASCADE, related_name="shortlistings"
+    )
+    rank = models.PositiveSmallIntegerField(default=1)
+    added_by = models.ForeignKey(
+        "core.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="shortlist_additions"
+    )
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["teacher_slot", "rank"]
+        verbose_name_plural = "shortlist entries"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["teacher_slot", "teacher"], name="unique_shortlist_entry"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.teacher_slot} — #{self.rank} {self.teacher}"
+
+
+class Invitation(models.Model):
+    """A request to one teacher to fill one slot. At most one is pending per slot."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ACCEPTED = "accepted", "Accepted"
+        DECLINED = "declined", "Declined"
+        EXPIRED = "expired", "Expired"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    class Channel(models.TextChoices):
+        EMAIL = "email", "Email"
+        WHATSAPP = "whatsapp", "WhatsApp"
+
+    teacher_slot = models.ForeignKey(
+        "core.TeacherSlot", on_delete=models.CASCADE, related_name="invitations"
+    )
+    teacher = models.ForeignKey(
+        "core.Teacher", on_delete=models.PROTECT, related_name="invitations"
+    )
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    deadline_at = models.DateTimeField(null=True, blank=True)
+    responded_at = models.DateTimeField(null=True, blank=True)
+    response_channel = models.CharField(max_length=20, choices=Channel.choices, blank=True)
+    token = models.CharField(
+        max_length=64, blank=True, help_text="Signs the accept/decline link so teachers need no login."
+    )
+
+    class Meta:
+        ordering = ["-sent_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["teacher_slot"],
+                condition=models.Q(status="pending"),
+                name="one_pending_invitation_per_slot",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.teacher} for {self.teacher_slot} ({self.get_status_display()})"
+
+    @staticmethod
+    def compute_deadline(program_start_date, sent_at=None, response_days=7, min_lead_days=2):
+        """Seven days to respond, but never later than two days before the program starts."""
+        sent_at = sent_at or timezone.now()
+        cutoff = datetime.combine(program_start_date - timedelta(days=min_lead_days), time.min)
+        if timezone.is_aware(sent_at):
+            cutoff = timezone.make_aware(cutoff)
+        return min(sent_at + timedelta(days=response_days), cutoff)
+
+    def accept(self, channel=Channel.EMAIL):
+        """Record acceptance and create the Assignment."""
+        self.status = self.Status.ACCEPTED
+        self.responded_at = timezone.now()
+        self.response_channel = channel
+        self.save(update_fields=["status", "responded_at", "response_channel"])
+        return Assignment.objects.create(
+            teacher_slot=self.teacher_slot, teacher=self.teacher, invitation=self
+        )
+
+    def decline(self, channel=Channel.EMAIL):
+        self.status = self.Status.DECLINED
+        self.responded_at = timezone.now()
+        self.response_channel = channel
+        self.save(update_fields=["status", "responded_at", "response_channel"])
+
+    def next_shortlist_candidate(self):
+        """The next candidate to propose — proposed to a human, never auto-invited."""
+        invited = self.teacher_slot.invitations.values_list("teacher_id", flat=True)
+        return (
+            self.teacher_slot.shortlist.exclude(teacher_id__in=invited)
+            .order_by("rank")
+            .first()
+        )
+
+
+class Assignment(models.Model):
+    """A confirmed teacher on a slot. Withdrawal reopens the slot for the shortlist cycle."""
+
+    teacher_slot = models.ForeignKey(
+        "core.TeacherSlot", on_delete=models.CASCADE, related_name="assignments"
+    )
+    teacher = models.ForeignKey(
+        "core.Teacher", on_delete=models.PROTECT, related_name="assignments"
+    )
+    invitation = models.ForeignKey(
+        Invitation, null=True, blank=True, on_delete=models.SET_NULL, related_name="assignments"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["teacher_slot"],
+                condition=models.Q(withdrawn_at__isnull=True),
+                name="one_active_assignment_per_slot",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.teacher} — {self.teacher_slot}"

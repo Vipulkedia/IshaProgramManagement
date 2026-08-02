@@ -51,8 +51,27 @@ def is_configured():
     return bool(bot_token())
 
 
-def call(method, timeout=TIMEOUT_SECONDS, **params):
-    """One Bot API call. Raises :class:`TelegramError` on anything but success."""
+def redact(text):
+    """Take the bot token out of anything on its way to a log or a screen.
+
+    The token sits in the URL of every request, and ``requests`` puts the URL into its
+    exception messages. Without this, one flaky connection writes the bot's password
+    into the server log — where it will sit for months, readable by anyone with log
+    access, long after whoever caused it has forgotten.
+    """
+    token = bot_token()
+    return str(text).replace(token, "<token>") if token else str(text)
+
+
+def call(method, _http_timeout=TIMEOUT_SECONDS, **params):
+    """One Bot API call. Raises :class:`TelegramError` on anything but success.
+
+    Every keyword becomes a Bot API parameter, which is why how long to wait for the
+    HTTP response is spelled with a leading underscore: ``getUpdates`` takes a parameter
+    of its own genuinely called ``timeout``, meaning "hold the connection open this long
+    waiting for a message". Two different clocks with one name collide, and did.
+    Telegram never names a field with a leading underscore, so this one cannot.
+    """
     if not is_configured():
         raise NotConfigured(
             "TELEGRAM_BOT_TOKEN is not set — create a bot with @BotFather and put its "
@@ -60,9 +79,9 @@ def call(method, timeout=TIMEOUT_SECONDS, **params):
         )
     url = f"{API_ROOT}/bot{bot_token()}/{method}"
     try:
-        response = requests.post(url, json=params, timeout=timeout)
+        response = requests.post(url, json=params, timeout=_http_timeout)
     except requests.RequestException as exc:
-        raise TelegramError(f"could not reach Telegram: {exc}") from exc
+        raise TelegramError(f"could not reach Telegram: {redact(exc)}") from None
 
     try:
         payload = response.json()
@@ -127,14 +146,19 @@ def answer_callback_query(callback_query_id, text=""):
     )
 
 
-def get_updates(offset=None, timeout=25):
-    """Long-poll for incoming updates. Only used by the polling runner."""
-    params = {"timeout": timeout, "allowed_updates": ["message", "callback_query"]}
+def get_updates(offset=None, wait_seconds=25):
+    """Long-poll for incoming updates. Only used by the polling runner.
+
+    ``wait_seconds`` is how long Telegram holds the connection open waiting for
+    something to happen — that is the whole point of a long poll, and it is what makes
+    the bot feel instant without hammering the API.
+    """
+    params = {"timeout": wait_seconds, "allowed_updates": ["message", "callback_query"]}
     if offset is not None:
         params["offset"] = offset
-    # The HTTP timeout must outlast the long-poll timeout or every poll looks like a
-    # network failure.
-    return call("getUpdates", timeout=timeout + 10, **params)
+    # Our own patience must outlast Telegram's, or every quiet poll looks like a
+    # network failure and the runner spends its life retrying.
+    return call("getUpdates", _http_timeout=wait_seconds + 10, **params)
 
 
 def set_webhook(url, secret_token=""):

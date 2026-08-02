@@ -13,6 +13,7 @@ someone it does not recognise.
 """
 
 import logging
+import re
 
 from django.utils import timezone
 
@@ -26,9 +27,14 @@ COMMANDS = [
     {"command": "schedule", "description": "What you have coming up"},
     {"command": "invitations", "description": "Invitations awaiting your answer"},
     {"command": "away", "description": "Tell us dates you are unavailable"},
+    {"command": "connect", "description": "Connect using the code you were sent"},
     {"command": "help", "description": "What this bot can do"},
     {"command": "stop", "description": "Stop messages on Telegram"},
 ]
+
+# A connection token is 24 random bytes in URL-safe base64, so it has no spaces and a
+# predictable length. Used to recognise a code somebody has pasted in on its own.
+TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
 
 HELP = (
     "I am the Isha Delhi/UP program scheduling bot.\n\n"
@@ -40,10 +46,16 @@ HELP = (
     "For anything else, please contact your coordinator."
 )
 
+# The commonest way to arrive here is pressing the bot's own START button, which sends a
+# bare /start carrying nothing. Someone holding a perfectly good link reads "use your
+# link", believes they just did, and gives up — so this says what to do differently, and
+# offers the code as a route that cannot go wrong.
 UNKNOWN_CHAT = (
     "Namaskaram. This chat is not connected to anyone in the program schedule yet.\n\n"
-    "Please use the personal connection link sent to you by email. If you do not have "
-    "one, ask your regional coordinator."
+    "If you were sent a connection link, tap the link itself — pressing Start here does "
+    "not carry the part that identifies you.\n\n"
+    "Or simply paste your connection code into this chat and I will connect you.\n\n"
+    "If you have neither, please ask your regional coordinator."
 )
 
 
@@ -95,12 +107,24 @@ def reply_invitations(teacher):
     ]
 
 
-AWAY_HELP = (
-    "Tell me the dates like this:\n\n"
-    "/away 12 Aug 2026 to 20 Aug 2026\n"
-    "/away 5 Sep 2026\n\n"
-    "Coordinators will see those dates and not invite you then."
-)
+def away_help():
+    """How to phrase it, shown with dates that are always still ahead.
+
+    Worked out from today rather than written into the text: people copy the example
+    verbatim, and a fixed example quietly becomes a date in the past, which the bot
+    then rejects. Being told off for following the instructions is the fastest way to
+    lose someone.
+    """
+    from datetime import timedelta
+
+    first = timezone.localdate() + timedelta(days=30)
+    second = first + timedelta(days=8)
+    return (
+        "Tell me the dates like this:\n\n"
+        f"/away {first:%d %b %Y} to {second:%d %b %Y}\n"
+        f"/away {first:%d %b %Y}\n\n"
+        "Coordinators will see those dates and not invite you then."
+    )
 
 
 def parse_away(argument):
@@ -140,7 +164,7 @@ def parse_away(argument):
 def handle_away(teacher, argument):
     start, end = parse_away(argument)
     if not start or not end:
-        return AWAY_HELP
+        return away_help()
     if end < start:
         return "The end date is before the start date — please send it the other way round."
     if end < timezone.localdate():
@@ -163,9 +187,22 @@ def handle_away(teacher, argument):
 # ------------------------------------------------------------------------------ linking
 
 
+def token_from(text):
+    """The connection token out of whatever somebody actually sent.
+
+    People paste the whole link as often as the code, so both are accepted. Anything
+    after ``start=`` is the payload; otherwise the text is the code itself.
+    """
+    text = (text or "").strip()
+    if "start=" in text:
+        text = text.split("start=", 1)[1]
+    return text.split("&")[0].strip()
+
+
 def handle_start(chat_id, argument, handle=""):
     """``/start`` with a token connects the chat; without one it can only ask for it."""
     existing = account_for(chat_id)
+    argument = token_from(argument)
     if existing and not argument:
         return (
             f"Namaskaram {existing.person.full_name}. You are already connected.\n\n{HELP}"
@@ -217,11 +254,20 @@ def handle_message(message):
     command, _, argument = text.partition(" ")
     command = command.lower().split("@")[0]
 
-    if command == "/start":
+    if command in {"/start", "/connect"}:
         return [(handle_start(chat_id, argument.strip(), handle=handle), [])]
 
     account = account_for(chat_id)
     if not account:
+        # A code — or the whole link — pasted in. Deep links are the intended route, but
+        # they travel through a browser and an app hand-off that quietly drops the
+        # payload often enough to matter across a whole roster. Anyone who can copy and
+        # paste should never be stuck, so an unrecognised chat sending something
+        # token-shaped is treated as an attempt to connect. Extract before matching, or
+        # a pasted URL is judged on the punctuation in `https://` and rejected.
+        candidate = token_from(text)
+        if TOKEN_PATTERN.match(candidate):
+            return [(handle_start(chat_id, candidate, handle=handle), [])]
         return [(UNKNOWN_CHAT, [])]
 
     if command in {"/help", "/start_help"}:
@@ -308,6 +354,28 @@ def handle_callback(callback):
     return alert, reply
 
 
+def describe(update):
+    """A one-line note of what arrived, for the log.
+
+    The command word and who sent it, never the rest of what they typed: "did the bot
+    hear me?" is the question support has to answer, and it needs no more than this.
+    `/away 12 Aug` and an invitation's dates are the person's own business, and a log
+    is the wrong place for them.
+    """
+    if "callback_query" in update:
+        chat_id = ((update["callback_query"].get("message") or {}).get("chat") or {}).get("id")
+        detail = "button press"
+    else:
+        chat_id = (update.get("message") or {}).get("chat", {}).get("id")
+        text = ((update.get("message") or {}).get("text") or "").strip()
+        word = text.split(" ", 1)[0].lower()
+        detail = word if word.startswith("/") else "a message"
+
+    account = account_for(chat_id) if chat_id is not None else None
+    who = account.person.full_name if account else f"unknown chat {chat_id}"
+    return f"{detail} from {who}"
+
+
 def handle_update(update):
     """One Telegram update, from either the poller or the webhook. Sends the replies.
 
@@ -315,6 +383,11 @@ def handle_update(update):
     re-fetch the same update for ever, and would make the webhook return an error that
     Telegram retries. One bad message must not stop the bot.
     """
+    try:
+        logger.info("Telegram: %s", describe(update))
+    except Exception:  # noqa: BLE001 — logging must never be the thing that breaks
+        pass
+
     try:
         if "message" in update:
             chat_id = update["message"].get("chat", {}).get("id")

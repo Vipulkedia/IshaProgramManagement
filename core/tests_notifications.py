@@ -9,6 +9,7 @@ patches it, so the whole bot is exercised without a network or a token.
 from datetime import date, timedelta
 from unittest import mock
 
+import requests
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.management import call_command
@@ -27,6 +28,16 @@ FAKE_TELEGRAM = {
 }
 
 
+@override_settings(
+    # Neutral by default, and never whatever happens to be in the developer's .env.
+    # Once a real bot exists, its token is loaded into settings at import, and without
+    # this the suite would quietly behave one way on the maintainer's laptop and another
+    # on a fresh clone. Classes that want a bot merge FAKE_TELEGRAM over the top.
+    TELEGRAM_BOT_TOKEN="",
+    TELEGRAM_BOT_USERNAME="",
+    TELEGRAM_WEBHOOK_SECRET="",
+    SITE_BASE_URL="https://programs.example.org",
+)
 class ChannelFixture(TestCase):
     """One program, one slot needing an IE Ishanga, two qualified Hindi teachers."""
 
@@ -579,6 +590,49 @@ class TelegramBotTests(ChannelFixture):
         self.assertEqual(account.link_token, "", "the token must be single use")
         self.assertIn(self.teacher.person.full_name, self.sent_texts()[0])
 
+    def test_a_pasted_code_connects_just_as_a_link_does(self):
+        """Deep links pass through a browser and an app hand-off that can drop the
+        payload. Anyone who can copy and paste must not be stuck because of it."""
+        account = models.ChatAccount.objects.create(person=self.teacher.person)
+        token = account.new_link_token()
+
+        telegram_bot.handle_update(self.message(777, token))
+
+        account.refresh_from_db()
+        self.assertTrue(account.is_linked)
+        self.assertEqual(account.address, "777")
+
+    def test_a_pasted_whole_link_connects_too(self):
+        account = models.ChatAccount.objects.create(person=self.teacher.person)
+        token = account.new_link_token()
+
+        telegram_bot.handle_update(
+            self.message(777, f"https://t.me/isha_delhi_up_bot?start={token}")
+        )
+
+        account.refresh_from_db()
+        self.assertTrue(account.is_linked)
+
+    def test_the_connect_command_works_when_typed_by_hand(self):
+        account = models.ChatAccount.objects.create(person=self.teacher.person)
+        token = account.new_link_token()
+        telegram_bot.handle_update(self.message(777, f"/connect {token}"))
+        account.refresh_from_db()
+        self.assertTrue(account.is_linked)
+
+    def test_ordinary_chatter_from_a_stranger_is_not_mistaken_for_a_code(self):
+        telegram_bot.handle_update(self.message(4242, "Namaskaram, who is this?"))
+        self.assertIn("not connected", self.sent_texts()[0])
+
+    def test_a_wrong_code_is_refused_rather_than_connecting_the_wrong_person(self):
+        models.ChatAccount.objects.create(person=self.teacher.person).new_link_token()
+        telegram_bot.handle_update(self.message(4242, "ThisIsNotAnyonesRealTokenAtAll"))
+        self.assertIn("not valid", self.sent_texts()[0])
+        self.assertFalse(
+            models.ChatAccount.objects.filter(address="4242").exists(),
+            "a bad code must connect nobody",
+        )
+
     def test_a_used_token_cannot_connect_a_second_chat(self):
         account = models.ChatAccount.objects.create(person=self.teacher.person)
         token = account.new_link_token()
@@ -672,6 +726,32 @@ class TelegramBotTests(ChannelFixture):
         self.assertFalse(models.BlackoutDate.objects.exists())
         self.assertIn("/away", self.sent_texts()[0])
 
+    def test_the_example_dates_offered_are_always_still_ahead(self):
+        """People copy the example verbatim, so a stale one gets them told off."""
+        self.link_telegram(self.teacher.person, "777")
+        telegram_bot.handle_update(self.message(777, "/away"))
+        offered = self.sent_texts()[0]
+
+        example = [
+            line[len("/away ") :] for line in offered.splitlines()
+            if line.startswith("/away ") and " to " not in line
+        ][0]
+        start, end = telegram_bot.parse_away(example)
+        self.assertIsNotNone(start, "the example must be one the parser accepts")
+        self.assertGreater(start, timezone.localdate(), "and one still in the future")
+
+    def test_the_example_range_offered_also_parses(self):
+        self.link_telegram(self.teacher.person, "777")
+        telegram_bot.handle_update(self.message(777, "/away"))
+        offered = self.sent_texts()[0]
+
+        example = [
+            line[len("/away ") :] for line in offered.splitlines() if " to " in line
+        ][0]
+        start, end = telegram_bot.parse_away(example)
+        self.assertIsNotNone(start)
+        self.assertGreater(end, start)
+
     def test_a_declared_blackout_immediately_affects_the_shortlist(self):
         self.link_telegram(self.teacher.person, "777")
         start = self.program.start_date
@@ -722,6 +802,21 @@ class TelegramBotTests(ChannelFixture):
         invitation.refresh_from_db()
         self.assertEqual(invitation.status, models.Invitation.Status.PENDING)
 
+    def test_the_log_names_the_command_and_the_sender_but_not_what_they_typed(self):
+        self.link_telegram(self.teacher.person, "777")
+        note = telegram_bot.describe(self.message(777, "/away 12 Aug 2027 to 20 Aug 2027"))
+        self.assertIn("/away", note)
+        self.assertIn("Anita Sharma", note)
+        self.assertNotIn("12 Aug", note, "dates are the person's own business")
+
+    def test_the_log_does_not_name_somebody_it_has_not_identified(self):
+        note = telegram_bot.describe(self.message(4242, "/schedule"))
+        self.assertIn("unknown chat", note)
+
+    def test_logging_a_malformed_update_never_breaks_the_bot(self):
+        telegram_bot.describe({})
+        telegram_bot.describe({"callback_query": {}})
+
     def test_one_bad_update_does_not_stop_the_bot(self):
         telegram_bot.handle_update({"message": {"chat": {}, "text": "/schedule"}})
         telegram_bot.handle_update({"nonsense": True})
@@ -750,6 +845,119 @@ class TelegramBotTests(ChannelFixture):
             ),
             ["Bhavesh Rao"],
         )
+
+
+@override_settings(**FAKE_TELEGRAM)
+class TelegramClientTests(ChannelFixture):
+    """The Bot API client itself. Nothing here patches `call` — that is the subject.
+
+    Every other test in this file patches `call`, which is right for testing behaviour
+    but means the wrappers around it were never executed. A signature mistake in one of
+    them therefore survived a green suite and only surfaced when the bot ran. These
+    tests stub the HTTP call instead, so the wrappers really run.
+    """
+
+    def stub_post(self, result=None):
+        """Patch requests.post with a successful Bot API response."""
+        response = mock.Mock()
+        response.json.return_value = {"ok": True, "result": result if result is not None else {}}
+        return mock.patch("core.channels.telegram.requests.post", return_value=response)
+
+    def test_every_api_wrapper_actually_runs(self):
+        """A smoke pass over the whole client — the guard that was missing.
+
+        Each of these builds its parameters differently, and one of them got the HTTP
+        timeout confused with Telegram's own long-poll timeout. Calling every wrapper
+        once catches that entire class of mistake.
+        """
+        api = channels.telegram
+        with self.stub_post(result=[]):
+            api.get_updates(offset=42)
+            api.get_me()
+            api.send_message("1", "hello")
+            api.send_message("1", "hello", actions=[channels.Action("Go", url="https://x/")])
+            api.edit_message_text("1", 5, "done")
+            api.answer_callback_query("cb1", "Noted")
+            api.set_webhook("https://example.org/telegram/x/", secret_token="s")
+            api.delete_webhook()
+            api.set_my_commands(telegram_bot.COMMANDS)
+
+    def test_the_long_poll_wait_is_telegrams_not_our_own_http_deadline(self):
+        """The two clocks share a name in the Bot API. Keeping them distinct matters."""
+        with self.stub_post(result=[]) as post:
+            channels.telegram.get_updates(offset=7, wait_seconds=25)
+
+        sent = post.call_args.kwargs["json"]
+        self.assertEqual(sent["timeout"], 25, "what Telegram is asked to wait")
+        self.assertEqual(sent["offset"], 7)
+        self.assertGreater(
+            post.call_args.kwargs["timeout"],
+            sent["timeout"],
+            "our patience must outlast Telegram's or every quiet poll looks like a failure",
+        )
+
+    def test_a_message_is_posted_with_its_text_and_destination(self):
+        with self.stub_post() as post:
+            channels.telegram.send_message("9001", "Namaskaram")
+        sent = post.call_args.kwargs["json"]
+        self.assertEqual(sent["chat_id"], "9001")
+        self.assertEqual(sent["text"], "Namaskaram")
+
+    def test_an_over_long_message_is_truncated_rather_than_rejected(self):
+        with self.stub_post() as post:
+            channels.telegram.send_message("1", "x" * 9000)
+        self.assertLessEqual(
+            len(post.call_args.kwargs["json"]["text"]), channels.telegram.MAX_TEXT
+        )
+
+    def test_a_network_failure_never_writes_the_bot_token_into_a_log(self):
+        """The token is in every request URL, and requests puts URLs in its errors."""
+        leaky = requests.ConnectionError(
+            "failed: https://api.telegram.org/bot123456:test-token/sendMessage"
+        )
+        with mock.patch("core.channels.telegram.requests.post", side_effect=leaky):
+            with self.assertRaises(channels.telegram.TelegramError) as caught:
+                channels.telegram.call("sendMessage", chat_id="1", text="hi")
+
+        self.assertNotIn("test-token", str(caught.exception))
+        self.assertIn("<token>", str(caught.exception))
+        self.assertIsNone(
+            caught.exception.__cause__,
+            "the original exception would print the URL too",
+        )
+
+    def test_telegrams_own_error_is_reported_as_it_stands(self):
+        response = mock.Mock()
+        response.json.return_value = {
+            "ok": False,
+            "error_code": 403,
+            "description": "Forbidden: bot was blocked by the user",
+        }
+        with mock.patch("core.channels.telegram.requests.post", return_value=response):
+            with self.assertRaises(channels.telegram.TelegramError) as caught:
+                channels.telegram.call("sendMessage", chat_id="1", text="hi")
+        self.assertIn("bot was blocked", str(caught.exception))
+
+    @override_settings(TELEGRAM_BOT_TOKEN="")
+    def test_no_token_fails_with_a_sentence_a_person_can_act_on(self):
+        with self.assertRaises(channels.telegram.NotConfigured) as caught:
+            channels.telegram.call("getMe")
+        self.assertIn("BotFather", str(caught.exception))
+
+    def test_actions_become_one_button_per_row(self):
+        keyboard = channels.telegram.keyboard_for(
+            [channels.Action("Accept", callback="inv:accept:1"),
+             channels.Action("Decline", callback="inv:decline:1")]
+        )
+        self.assertEqual(len(keyboard["inline_keyboard"]), 2, "decisions get their own row")
+
+    def test_a_callback_wins_over_a_url_because_it_answers_in_the_chat(self):
+        keyboard = channels.telegram.keyboard_for(
+            [channels.Action("Accept", url="https://x/", callback="inv:accept:1")]
+        )
+        button = keyboard["inline_keyboard"][0][0]
+        self.assertEqual(button["callback_data"], "inv:accept:1")
+        self.assertNotIn("url", button)
 
 
 @override_settings(**FAKE_TELEGRAM)

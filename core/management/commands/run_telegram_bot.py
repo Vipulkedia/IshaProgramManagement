@@ -31,6 +31,17 @@ class Command(BaseCommand):
             help="Handle whatever is waiting and exit, rather than looping.",
         )
 
+    def say(self, message, style=None):
+        """Write a line and push it out immediately.
+
+        Python buffers stdout in 8KB blocks whenever it is not a terminal, so a bot
+        whose output goes to a log file appears to be doing nothing for hours and then
+        emits everything at once. For a process whose whole job is to sit quietly and
+        occasionally act, that is the difference between a usable log and no log.
+        """
+        self.stdout.write(style(message) if style else message)
+        self.stdout.flush()
+
     def handle(self, *args, **options):
         if not telegram.is_configured():
             raise CommandError(
@@ -42,29 +53,29 @@ class Command(BaseCommand):
             me = telegram.get_me()
         except telegram.TelegramError as exc:
             raise CommandError(str(exc)) from exc
-        self.stdout.write(self.style.SUCCESS(f"Connected as @{me.get('username')}."))
+        self.say(f"Connected as @{me.get('username')}.", self.style.SUCCESS)
 
         try:
             telegram.delete_webhook()
         except telegram.TelegramError as exc:
-            self.stdout.write(self.style.WARNING(f"Could not clear the webhook: {exc}"))
+            self.say(f"Could not clear the webhook: {exc}", self.style.WARNING)
 
         try:
             telegram.set_my_commands(telegram_bot.COMMANDS)
         except telegram.TelegramError as exc:
-            self.stdout.write(self.style.WARNING(f"Could not publish the menu: {exc}"))
+            self.say(f"Could not publish the menu: {exc}", self.style.WARNING)
 
         self.running = True
 
         def stop(*_):
             self.running = False
-            self.stdout.write("\nStopping after this batch...")
+            self.say("\nStopping after this batch...")
 
         signal.signal(signal.SIGINT, stop)
 
         offset = None
         handled = 0
-        self.stdout.write("Listening. Press Ctrl-C to stop.")
+        self.say("Listening. Press Ctrl-C to stop.")
 
         while self.running:
             try:
@@ -72,7 +83,7 @@ class Command(BaseCommand):
             except telegram.TelegramError as exc:
                 # A dropped connection is normal on a long poll; wait and try again
                 # rather than dying and leaving the bot silent.
-                self.stdout.write(self.style.WARNING(f"{exc} — retrying in 5s"))
+                self.say(f"{exc} - retrying in 5s", self.style.WARNING)
                 time.sleep(5)
                 continue
 
@@ -82,9 +93,9 @@ class Command(BaseCommand):
                 offset = update["update_id"] + 1
                 if telegram_bot.handle_update(update):
                     handled += 1
-                    self.stdout.write(f"  handled update {update['update_id']}")
+                    self.say(f"  handled update {update['update_id']}")
 
             if options["once"] and not updates:
                 break
 
-        self.stdout.write(self.style.SUCCESS(f"Stopped. Handled {handled} update(s)."))
+        self.say(f"Stopped. Handled {handled} update(s).", self.style.SUCCESS)

@@ -3,6 +3,9 @@
 These cover the domain decisions that are expensive to get wrong: who is eligible to
 teach what, how invitation deadlines are computed, and how milestone due dates fall out
 of a program's category.
+
+Reaching people — channels, the message queue, the invitation cycle end to end, and the
+Telegram bot — is covered in `tests_notifications.py`.
 """
 
 from datetime import date, datetime, timedelta

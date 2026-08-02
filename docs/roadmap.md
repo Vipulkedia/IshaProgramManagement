@@ -43,31 +43,48 @@ and stage owners, which need names from the Process and Timelines tab entered as
 
 *Value shipped: the thing that actually stops slippage — everyone can see what is late and whose it is.*
 
-## Phase 3 — Email reminders and deadline alerts
+## Phase 3 — Reminders and deadline alerts — **built**
 
-- Notification engine + settings table (all offsets editable).
-- Stage-due alerts to the owner of that category and stage.
-- Weblisted notifications and program reminders (28/14/7/3/1 days) to teachers, program coordinators, and centre representatives.
-- Every send logged; a "notifications" screen shows what went out and what's queued.
+Done: the notification engine in `core/notify.py` and the channel layer in
+`core/channels/`. Queueing is a sweep over the database rather than an event handler, so
+it is idempotent and self-healing — every row carries a `dedupe_key` and a unique index,
+so a cron that missed two days catches up on the next tick without double-sending.
+Stage-due alerts go to the owner of that category and stage (weekly once late, not
+daily); program reminders at 28/14/7/3/1 days to assigned teachers, program coordinators
+and centre representatives; weblisting notices. Every send is logged with its channel and
+its error, and the Messages screen shows queued, sent, skipped and failed. All offsets
+live in the `Setting` table.
+Still outstanding: nothing, though `stage_owners` are still unset for most categories, so
+stage alerts reach nobody until those names are entered.
 
-*Value shipped: nobody manually chases milestones or reminds anyone about confirmed programs.*
+## Phase 4 — The invitation workflow — **built**
 
-## Phase 4 — The invitation workflow (the heart)
+Done: `core/inviting.py` plus the `/staffing/` queue and `/slots/<id>/` screen. Candidates
+are hard-filtered on training and language and ranked by availability, then whether they
+have already been asked, then proximity, then lightest upcoming load — load last, so work
+spreads across the roster instead of landing on the same three willing people. Geography
+never hides anybody. Invitations carry accept/decline links that need no login; nudges go
+on days 3 and 6; expiry closes the invitation and proposes the next shortlisted name to
+the coordinators, who still press the button. Coordinators can also record an answer that
+arrived by phone, and withdraw an invitation they regret.
+Still outstanding: the workflow has almost nothing to act on until slot templates and
+default languages are set per program type — see `backfill_programs`.
 
-- Eligible-teacher view per slot: Training + language hard-filtered (progression cascades; formats, add-ons, and HY certification checked exactly); sorted by availability (assignments → blackouts) and proximity; "show all" override.
-- Ranked shortlist per slot; send invitation by email with accept/decline links (no teacher login).
-- Nudges day 3 & 6; expiry day 7 (never later than start − 2 days); on decline/expiry the system proposes the next candidate for one-click approval.
+## Phase 5 — Chat: Telegram now, WhatsApp on approval — **Telegram built**
 
-*Value shipped: the core pain — manual teacher matching and chasing — is automated, with humans still in control.*
+Done: the Telegram bot. Linking is per-person because a bot cannot open a conversation —
+each teacher opens a personal link and presses Start once, which ties their chat to their
+Person row. After that, invitations arrive with Accept and Decline buttons, and teachers
+can send `/schedule`, `/invitations`, `/away <dates>` and `/stop`. Both a long-polling
+runner (for laptops) and a webhook view (for the server) feed one handler, so there is a
+single copy of the behaviour. Setup is written out in [telegram-setup.md](telegram-setup.md).
 
-## Phase 5 — WhatsApp
+Still outstanding — **WhatsApp**:
 
-- Meta Business verification + WhatsApp Cloud API onboarding (start this paperwork during Phase 3 — approval takes time).
-- Invitations, nudges, and reminders also via WhatsApp templates; accept/decline via reply buttons.
-- `/schedule` bot: any teacher messages the number, gets their upcoming assignments.
-- Telegram fallback decision point if costs/approval disappoint.
+- Meta Business verification + WhatsApp Cloud API onboarding. Start this paperwork now; approval takes time. Draft request in [whatsapp-request-email.md](whatsapp-request-email.md).
+- Then: fill in `core/channels/whatsapp.py` and add `whatsapp` to the `channel-order` setting. `address_for` already works — the numbers are in the roster — so 65 teachers become reachable the moment `send` is real. Nothing above the channel layer changes.
 
-*Value shipped: the system reaches teachers where they actually live.*
+*Value shipped: the system reaches teachers where they actually live — free, today, on Telegram, with WhatsApp a single file away.*
 
 ## Phase 6 — Attendance & registration counts
 
@@ -82,8 +99,24 @@ and stage owners, which need names from the Process and Timelines tab entered as
 
 *Only build this if Phase 4 usage shows coordinators actually wanting it.*
 
+## What is actually blocking progress now
+
+The code for phases 1–5 is built. What is left is mostly **data**, and most of it needs
+someone with local knowledge rather than a developer:
+
+| Blocker | What it stops | Where it is done |
+|---|---|---|
+| No slot templates on program types | 340 upcoming programs have no teacher slots, so nothing can be staffed or invited | Admin → Program types → Slot templates, then `backfill_programs` |
+| No default language on program types | The language gate has nothing to check, so it passes everybody | Same screen; `IEW - Hindi` and friends are obvious from the name |
+| No stage owners | Stage-due alerts are computed correctly and reach nobody | Admin → Stage owners; names are on the workbook's Process and Timelines tab |
+| No venue records | The system cannot suggest a suitable hall | Worksheet `4-venues.csv`, with centre representatives |
+| 14 teachers with no email | They cannot be invited or sent a Telegram link | Roster, or worksheet `2-teachers-to-resolve.csv` |
+| No Telegram bot token | Everything goes by email | [telegram-setup.md](telegram-setup.md), 10 minutes |
+| No Google sign-in | Coordinators use username/password | Needs OAuth credentials from the org |
+
 ## Standing risks to watch
 
-- **WhatsApp approval lead time** — start early (Phase 3), have Telegram ready.
+- **WhatsApp approval lead time** — the paperwork has not started. Telegram is live and free, so this is no longer on the critical path, but the region asked for WhatsApp and teachers live there.
 - **Bus factor** — the technical devotee documents as they go; boring stack keeps AI tools effective as backup maintainer.
 - **Adoption** — pilot with 2–3 friendly centres' programs first; the sheet stays read-only frozen, not deleted, until the region trusts the system.
+- **The bot token is a password** — anyone holding it can send messages as the region. It belongs in `.env` and nowhere else.

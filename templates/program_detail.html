@@ -102,7 +102,7 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Role</th><th>Needs</th><th>Assigned</th></tr>
+            <tr><th>Role</th><th>Needs</th><th>Assigned</th><th></th></tr>
           </thead>
           <tbody>
             {% for slot in slots %}
@@ -113,13 +113,23 @@
                   {% for assignment in slot.live_assignments %}
                     <a class="row-link" href="{% url 'teacher_detail' assignment.teacher.pk %}">{{ assignment.teacher.person.full_name }}</a>
                   {% empty %}
-                    {% if slot.unresolved_teacher_name %}
+                    {% if slot.open_invitations %}
+                      {% for invitation in slot.open_invitations %}
+                        <span class="pill pill-warn">asked {{ invitation.teacher.person.full_name }}</span>
+                        <span class="sub">waiting for a reply</span>
+                      {% endfor %}
+                    {% elif slot.unresolved_teacher_name %}
                       <span class="pill pill-warn">{{ slot.unresolved_teacher_name }}</span>
                       <span class="sub">name from the old sheet, not matched</span>
                     {% else %}
                       <span class="muted">Nobody yet</span>
                     {% endif %}
                   {% endfor %}
+                </td>
+                <td class="num">
+                  {% if not slot.live_assignments %}
+                    <a class="btn btn-small" href="{% url 'slot_detail' slot.pk %}">Find a teacher</a>
+                  {% endif %}
                 </td>
               </tr>
             {% endfor %}

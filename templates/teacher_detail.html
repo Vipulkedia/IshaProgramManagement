@@ -58,6 +58,23 @@
         </dd>
         <dt>WhatsApp</dt>
         <dd>{{ teacher.person.whatsapp_number|default:"Not recorded" }}</dd>
+        <dt>Telegram</dt>
+        <dd>
+          {% if chat and chat.is_linked %}
+            <span class="pill pill-ok">Connected</span>
+            {% if chat.handle %}<span class="sub">@{{ chat.handle }}, since {{ chat.linked_at|date:"j M Y" }}</span>{% endif %}
+          {% elif not telegram_ready %}
+            <span class="muted">No bot set up yet</span>
+          {% else %}
+            <form method="post" action="{% url 'connect_telegram' teacher.pk %}">
+              {% csrf_token %}
+              <button class="btn btn-small" type="submit">
+                {% if chat and chat.link_token %}Send a fresh link{% else %}Send a connection link{% endif %}
+              </button>
+            </form>
+            <span class="sub">they press Start once; invitations then arrive in Telegram</span>
+          {% endif %}
+        </dd>
         <dt>Status</dt>
         <dd>{% if teacher.is_active %}Active{% else %}Inactive — not offered for new programs{% endif %}</dd>
       </dl>

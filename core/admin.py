@@ -390,6 +390,34 @@ class NotificationAdmin(admin.ModelAdmin):
     search_fields = ["person__full_name", "subject"]
     date_hierarchy = "scheduled_for"
     list_select_related = ["person"]
+    # The log must read as a record of what happened. Editing a sent message here would
+    # make it a record of what somebody wishes had happened.
+    readonly_fields = ["sent_at", "dedupe_key", "error"]
+    actions = ["requeue"]
+
+    @admin.action(description="Try these again")
+    def requeue(self, request, queryset):
+        """Put failed messages back in the queue — after fixing an address, say."""
+        updated = queryset.exclude(status=models.Notification.Status.SENT).update(
+            status=models.Notification.Status.SCHEDULED, error=""
+        )
+        self.message_user(request, f"{updated} message(s) queued to try again.")
+
+
+@admin.register(models.ChatAccount)
+class ChatAccountAdmin(admin.ModelAdmin):
+    list_display = ["person", "provider", "connected", "handle", "linked_at", "is_active"]
+    list_filter = ["provider", "is_active"]
+    search_fields = ["person__full_name", "handle", "address"]
+    autocomplete_fields = ["person"]
+    list_select_related = ["person"]
+    # Typing a chat id by hand cannot work — the number is only knowable once the
+    # person has messaged the bot — so these are shown but never edited here.
+    readonly_fields = ["address", "link_token", "link_token_created", "linked_at"]
+
+    @admin.display(description="Connected", boolean=True)
+    def connected(self, obj):
+        return obj.is_linked
 
 
 @admin.register(models.Setting)

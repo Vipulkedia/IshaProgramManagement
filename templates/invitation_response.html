@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Your reply — Isha Delhi/UP{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>{{ invitation.teacher_slot.program.program_type.name }}</h1>
+  <p>
+    {{ invitation.teacher_slot.program.start_date|date:"j F Y" }}{% if invitation.teacher_slot.program.end_date != invitation.teacher_slot.program.start_date %} to {{ invitation.teacher_slot.program.end_date|date:"j F Y" }}{% endif %}
+    {% if invitation.teacher_slot.program.centre %} &middot; {{ invitation.teacher_slot.program.centre.name }}{% endif %}
+  </p>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    {% if confirming %}
+      <p>Namaskaram {{ invitation.teacher.person.full_name }}.</p>
+      {% if invitation.status == 'pending' %}
+        <p>
+          You are about to
+          <strong>{% if decision == 'accept' %}accept{% else %}decline{% endif %}</strong>
+          the {{ invitation.teacher_slot.get_role_display|lower }} slot for this program.
+        </p>
+        <form method="post">
+          {% csrf_token %}
+          <button class="btn" type="submit">
+            {% if decision == 'accept' %}Yes, I will teach this{% else %}No, I cannot{% endif %}
+          </button>
+        </form>
+      {% else %}
+        <p>This invitation is already <strong>{{ invitation.get_status_display|lower }}</strong>, so there is nothing left to answer.</p>
+        <p class="muted">If that is not what you expected, please contact your coordinator.</p>
+      {% endif %}
+    {% else %}
+      <p>{{ reply }}</p>
+      {% if applied %}
+        <p class="muted">Your coordinator has been told. You may close this page.</p>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

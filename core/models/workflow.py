@@ -1,5 +1,6 @@
 """The invitation cycle: shortlist a teacher, invite one at a time, record the assignment."""
 
+import secrets
 from datetime import datetime, time, timedelta
 
 from django.db import models
@@ -51,7 +52,9 @@ class Invitation(models.Model):
 
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"
+        TELEGRAM = "telegram", "Telegram"
         WHATSAPP = "whatsapp", "WhatsApp"
+        WEB = "web", "Entered by a coordinator"
 
     teacher_slot = models.ForeignKey(
         "core.TeacherSlot", on_delete=models.CASCADE, related_name="invitations"
@@ -81,6 +84,11 @@ class Invitation(models.Model):
     def __str__(self):
         return f"{self.teacher} for {self.teacher_slot} ({self.get_status_display()})"
 
+    def save(self, *args, **kwargs):
+        if not self.token:
+            self.token = secrets.token_urlsafe(32)
+        return super().save(*args, **kwargs)
+
     @staticmethod
     def compute_deadline(program_start_date, sent_at=None, response_days=7, min_lead_days=2):
         """Seven days to respond, but never later than two days before the program starts."""
@@ -89,6 +97,20 @@ class Invitation(models.Model):
         if timezone.is_aware(sent_at):
             cutoff = timezone.make_aware(cutoff)
         return min(sent_at + timedelta(days=response_days), cutoff)
+
+    @property
+    def program(self):
+        return self.teacher_slot.program
+
+    @property
+    def is_open(self):
+        """Whether a reply would still be acted on.
+
+        Checked before every accept and decline, because a teacher can hold a stale
+        email or an old Telegram message for weeks. Answering a closed invitation
+        must tell them so, never quietly create a second assignment.
+        """
+        return self.status == self.Status.PENDING
 
     def accept(self, channel=Channel.EMAIL):
         """Record acceptance and create the Assignment."""
@@ -105,6 +127,15 @@ class Invitation(models.Model):
         self.responded_at = timezone.now()
         self.response_channel = channel
         self.save(update_fields=["status", "responded_at", "response_channel"])
+
+    def expire(self):
+        self.status = self.Status.EXPIRED
+        self.responded_at = None
+        self.save(update_fields=["status", "responded_at"])
+
+    def withdraw(self):
+        self.status = self.Status.WITHDRAWN
+        self.save(update_fields=["status"])
 
     def next_shortlist_candidate(self):
         """The next candidate to propose — proposed to a human, never auto-invited."""

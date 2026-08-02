@@ -1,11 +1,16 @@
-"""Outbound messages and tunable settings.
+"""Outbound messages, the chat accounts they reach, and tunable settings.
 
 Every message is a row here before it is sent, so the table doubles as the queue and
-the audit log. Channel is deliberately a plain field: swapping WhatsApp for Telegram
-must not touch anything outside the sending layer.
+the audit log. Channel is deliberately a plain field and nothing outside
+``core/channels/`` knows what a Telegram chat id is: swapping Telegram for WhatsApp
+must not touch anything in the workflow logic (ADR-0002).
 """
 
+import secrets
+from datetime import timedelta
+
 from django.db import models
+from django.utils import timezone
 
 
 class Notification(models.Model):
@@ -16,9 +21,11 @@ class Notification(models.Model):
         WEBLISTED = "weblisted", "Weblisted"
         STAGE_DUE = "stage_due", "Stage due"
         PROPOSAL = "proposal", "Next candidate proposed"
+        CHAT_LINK = "chat_link", "Chat connection link"
 
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"
+        TELEGRAM = "telegram", "Telegram"
         WHATSAPP = "whatsapp", "WhatsApp"
 
     class Status(models.TextChoices):
@@ -26,6 +33,7 @@ class Notification(models.Model):
         SENT = "sent", "Sent"
         FAILED = "failed", "Failed"
         CANCELLED = "cancelled", "Cancelled"
+        SKIPPED = "skipped", "Skipped — no way to reach them"
 
     person = models.ForeignKey(
         "core.Person", on_delete=models.CASCADE, related_name="notifications"
@@ -44,13 +52,139 @@ class Notification(models.Model):
     sent_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.SCHEDULED)
     error = models.TextField(blank=True)
+    dedupe_key = models.CharField(
+        max_length=160,
+        blank=True,
+        help_text=(
+            "Identifies what this message is *about* — 'the 7-day reminder to person 12 "
+            "for program 340'. The queue is topped up by a cron that reruns constantly; "
+            "this is what stops it queueing the same reminder every few minutes."
+        ),
+    )
 
     class Meta:
         ordering = ["scheduled_for"]
         indexes = [models.Index(fields=["status", "scheduled_for"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["dedupe_key"],
+                condition=~models.Q(dedupe_key=""),
+                name="unique_notification_purpose",
+            )
+        ]
 
     def __str__(self):
         return f"{self.get_kind_display()} to {self.person} ({self.get_status_display()})"
+
+    @property
+    def is_due(self):
+        return self.status == self.Status.SCHEDULED and self.scheduled_for <= timezone.now()
+
+    def mark_sent(self, channel):
+        self.status = self.Status.SENT
+        self.channel = channel
+        self.sent_at = timezone.now()
+        self.error = ""
+        self.save(update_fields=["status", "channel", "sent_at", "error"])
+
+    def mark_failed(self, error):
+        self.status = self.Status.FAILED
+        self.error = str(error)[:2000]
+        self.save(update_fields=["status", "error"])
+
+    def mark_skipped(self, reason):
+        """No channel could take it — a teacher with neither email nor chat account.
+
+        Distinct from failure on purpose: failure means something broke and is worth
+        investigating, skipped means the person's contact details are incomplete and
+        the fix is data entry, not debugging.
+        """
+        self.status = self.Status.SKIPPED
+        self.error = reason
+        self.save(update_fields=["status", "error"])
+
+
+class ChatAccount(models.Model):
+    """One person's account on one chat provider.
+
+    A chat bot cannot message someone who has never messaged it, so this row exists
+    in two states. It is created *unlinked* — a token and no address — and the person
+    turns it into a linked account by opening the invitation link and pressing Start.
+    Until then there is nothing to send to, which is why ``address`` may be blank.
+    """
+
+    class Provider(models.TextChoices):
+        TELEGRAM = "telegram", "Telegram"
+        WHATSAPP = "whatsapp", "WhatsApp"
+
+    LINK_TOKEN_DAYS = 30
+
+    person = models.ForeignKey(
+        "core.Person", on_delete=models.CASCADE, related_name="chat_accounts"
+    )
+    provider = models.CharField(max_length=20, choices=Provider.choices, default=Provider.TELEGRAM)
+    address = models.CharField(
+        max_length=64,
+        blank=True,
+        help_text="The provider's own id for the conversation — a Telegram chat id.",
+    )
+    handle = models.CharField(
+        max_length=100, blank=True, help_text="Display handle, for recognising the row in a list."
+    )
+    link_token = models.CharField(max_length=64, blank=True, db_index=True)
+    link_token_created = models.DateTimeField(null=True, blank=True)
+    linked_at = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(
+        default=True, help_text="Cleared when the person blocks the bot or asks to stop."
+    )
+
+    class Meta:
+        ordering = ["person__full_name", "provider"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "provider"], name="unique_chat_account_per_provider"
+            ),
+            models.UniqueConstraint(
+                fields=["provider", "address"],
+                condition=~models.Q(address=""),
+                name="unique_chat_address",
+            ),
+        ]
+
+    def __str__(self):
+        state = self.address or "not yet connected"
+        return f"{self.person} — {self.get_provider_display()} ({state})"
+
+    @property
+    def is_linked(self):
+        return bool(self.address) and self.is_active
+
+    @property
+    def token_has_expired(self):
+        if not self.link_token_created:
+            return True
+        return timezone.now() - self.link_token_created > timedelta(days=self.LINK_TOKEN_DAYS)
+
+    def new_link_token(self):
+        """Issue a fresh single-use token. Re-issuing invalidates the previous link."""
+        self.link_token = secrets.token_urlsafe(24)
+        self.link_token_created = timezone.now()
+        self.save(update_fields=["link_token", "link_token_created"])
+        return self.link_token
+
+    def complete_link(self, address, handle=""):
+        self.address = str(address)
+        self.handle = handle or self.handle
+        self.linked_at = timezone.now()
+        self.is_active = True
+        self.link_token = ""
+        self.link_token_created = None
+        self.save()
+
+    def unlink(self):
+        """Stop sending, but keep the row — re-linking later should recognise them."""
+        self.is_active = False
+        self.save(update_fields=["is_active"])
 
 
 class Setting(models.Model):
@@ -70,6 +204,14 @@ class Setting(models.Model):
     def get(cls, key, default=None):
         row = cls.objects.filter(key=key).first()
         return row.value if row else default
+
+    @classmethod
+    def get_int(cls, key, default=0):
+        raw = cls.get(key)
+        try:
+            return int(str(raw).strip())
+        except (TypeError, ValueError):
+            return default
 
     @classmethod
     def get_int_list(cls, key, default=None):

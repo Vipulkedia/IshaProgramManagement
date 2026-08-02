@@ -9,4 +9,22 @@ urlpatterns = [
     path("stages/<int:pk>/toggle/", views.toggle_stage, name="toggle_stage"),
     path("teachers/", views.teacher_list, name="teacher_list"),
     path("teachers/<int:pk>/", views.teacher_detail, name="teacher_detail"),
+    path("teachers/<int:pk>/connect-telegram/", views.connect_telegram, name="connect_telegram"),
+    path("staffing/", views.staffing, name="staffing"),
+    path("slots/<int:pk>/", views.slot_detail, name="slot_detail"),
+    path("slots/<int:pk>/invite/", views.invite, name="invite"),
+    path("slots/<int:pk>/shortlist/", views.build_shortlist, name="build_shortlist"),
+    path("invitations/<int:pk>/withdraw/", views.withdraw_invitation, name="withdraw_invitation"),
+    path("invitations/<int:pk>/reply/", views.record_reply, name="record_reply"),
+    path("notifications/", views.notification_log, name="notification_log"),
+    # No login: the token in the path is the teacher's authorisation. See the view.
+    # Kept on its own prefix so it can never be shadowed by the coordinator routes above.
+    path(
+        "reply/<str:token>/<str:decision>/",
+        views.invitation_response,
+        name="invitation_response",
+    ),
+    # Telegram posts here. The secret is part of the path, so an unknown URL 403s
+    # before anything is parsed.
+    path("telegram/<str:secret>/", views.telegram_webhook, name="telegram_webhook"),
 ]

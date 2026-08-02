@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Staffing — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Slots without a teacher</h1>
+  <p>
+    {{ slots|length }} open slot{{ slots|length|pluralize }} on programs in the next three months
+    {% if awaiting_reply %} &middot; {{ awaiting_reply }} invitation{{ awaiting_reply|pluralize }} awaiting a reply{% endif %}
+  </p>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>Soonest first</h2>
+    <span class="note">open a slot to see who can teach it</span>
+  </div>
+  {% if slots %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Starts</th>
+            <th>Program</th>
+            <th>Centre</th>
+            <th>Role</th>
+            <th>Needs</th>
+            <th>State</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for slot in slots %}
+            <tr>
+              <td class="nowrap">
+                {{ slot.program.start_date|date:"j M Y" }}
+                <span class="sub">{% if slot.days_away == 0 %}today{% else %}in {{ slot.days_away }} days{% endif %}</span>
+              </td>
+              <td><a class="row-link" href="{% url 'program_detail' slot.program.pk %}">{{ slot.program.program_type.name }}</a></td>
+              <td>{{ slot.program.centre.name|default:"—" }}</td>
+              <td>{{ slot.get_role_display }}</td>
+              <td>{{ slot.required_training.name|default:"—" }}</td>
+              <td>
+                {% if slot.pending %}
+                  <span class="pill pill-warn">asked {{ slot.pending.teacher.person.full_name }}</span>
+                {% elif slot.unresolved_teacher_name %}
+                  <span class="pill pill-warn">{{ slot.unresolved_teacher_name }}</span>
+                  <span class="sub">from the old sheet, unmatched</span>
+                {% else %}
+                  <span class="muted">nobody asked yet</span>
+                {% endif %}
+              </td>
+              <td class="num"><a class="btn btn-small" href="{% url 'slot_detail' slot.pk %}">Find a teacher</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">
+      No upcoming slot is waiting for a teacher.
+      {% if programs_without_slots %}
+        <br><br>
+        <strong>{{ programs_without_slots }} upcoming program{{ programs_without_slots|pluralize }}
+        {{ programs_without_slots|pluralize:"has,have" }} no teacher slots at all</strong>, so
+        nothing about them can appear here. Slots are copied from each program type when a
+        program is created — set them up under
+        <a href="/admin/core/programtype/">Program types &rarr; Slot templates</a>, then run
+        <code>manage.py backfill_programs</code>.
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

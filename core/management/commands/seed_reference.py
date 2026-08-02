@@ -89,6 +89,7 @@ SETTINGS = [
     ("invitation-nudge-days", "3,6", "Days after sending to nudge an unanswered invitation"),
     ("invitation-min-lead-days", "2", "An invitation deadline never falls later than this many days before the program"),
     ("stage-alert-lead-days", "7", "Warn the stage owner this many days before a milestone falls due"),
+    ("channel-order", "telegram,email", "Which way to try reaching people, first to last. Email should stay last: it is the one everybody has"),
 ]
 
 

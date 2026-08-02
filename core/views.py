@@ -7,17 +7,24 @@ Milestones are only shown for programs that have not yet happened. A venue confi
 that fell due for a program which ran three months ago is history, not work.
 """
 
+import json
+import logging
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Count, Prefetch, Q
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from . import models
+from . import channels, inviting, models, notify, telegram_bot
+
+logger = logging.getLogger(__name__)
 
 SOON_DAYS = 7
 HORIZON_DAYS = 28
@@ -237,7 +244,14 @@ def program_detail(request, pk):
                     withdrawn_at__isnull=True
                 ).select_related("teacher__person"),
                 to_attr="live_assignments",
-            )
+            ),
+            Prefetch(
+                "invitations",
+                queryset=models.Invitation.objects.filter(
+                    status=models.Invitation.Status.PENDING
+                ).select_related("teacher__person"),
+                to_attr="open_invitations",
+            ),
         )
         .order_by("sort_order")
     )
@@ -260,11 +274,7 @@ def program_detail(request, pk):
 @require_POST
 def toggle_stage(request, pk):
     stage = get_object_or_404(models.ProgramStageStatus, pk=pk)
-    person = (
-        models.Person.objects.filter(email__iexact=request.user.email).first()
-        if request.user.email
-        else None
-    )
+    person = person_for(request.user)
 
     if stage.status == models.ProgramStageStatus.Status.DONE:
         stage.status = models.ProgramStageStatus.Status.PENDING
@@ -366,5 +376,310 @@ def teacher_detail(request, pk):
             "past": past[:PAST_PROGRAMS_SHOWN],
             "past_total": len(past),
             "blackouts": teacher.blackouts.filter(end_date__gte=today).order_by("start_date"),
+            "chat": teacher.person.chat_accounts.filter(
+                provider=models.ChatAccount.Provider.TELEGRAM
+            ).first(),
+            "telegram_ready": channels.telegram.is_configured(),
         },
     )
+
+
+# ---------------------------------------------------------------------------- staffing
+
+
+@login_required
+def staffing(request):
+    """Every slot still without a teacher, soonest first.
+
+    The queue the invitation workflow is worked from. Slots on programs that have
+    already started are left out — filling them is a phone call, not a workflow.
+    """
+    slots = list(inviting.slots_needing_attention()[:200])
+    today = timezone.localdate()
+    for slot in slots:
+        slot.days_away = (slot.program.start_date - today).days
+        slot.pending = slot.invitations.filter(
+            status=models.Invitation.Status.PENDING
+        ).select_related("teacher__person").first()
+
+    return render(
+        request,
+        "staffing.html",
+        {
+            "nav": "staffing",
+            "slots": slots,
+            "awaiting_reply": models.Invitation.objects.filter(
+                status=models.Invitation.Status.PENDING
+            ).count(),
+            # An empty board means one of two very different things — everything is
+            # staffed, or most programs have no slots to staff. Say which.
+            "programs_without_slots": live_programs()
+            .filter(teacher_slots__isnull=True)
+            .count(),
+        },
+    )
+
+
+@login_required
+def slot_detail(request, pk):
+    """One slot, its candidates in order, and the button that invites one of them."""
+    slot = get_object_or_404(
+        models.TeacherSlot.objects.select_related(
+            "program",
+            "program__program_type",
+            "program__program_type__category",
+            "program__centre",
+            "program__venue",
+            "program__language",
+            "required_training",
+        ),
+        pk=pk,
+    )
+
+    candidates = inviting.rank_candidates(slot)
+    for row in candidates:
+        row["note"] = inviting.availability_note(row)
+        row["can_invite"] = not (row["clashes"] or row["blacked_out"])
+        row["reachable"] = channels.reachable_on(row["teacher"].person)
+
+    return render(
+        request,
+        "slot_detail.html",
+        {
+            "nav": "staffing",
+            "slot": slot,
+            "program": slot.program,
+            "candidates": candidates[:40],
+            "candidate_total": len(candidates),
+            "assigned": slot.assigned_teacher,
+            "pending": slot.invitations.filter(
+                status=models.Invitation.Status.PENDING
+            ).select_related("teacher__person").first(),
+            "history": slot.invitations.select_related("teacher__person").order_by(
+                "-sent_at"
+            )[:10],
+        },
+    )
+
+
+@login_required
+@require_POST
+def invite(request, pk):
+    slot = get_object_or_404(models.TeacherSlot, pk=pk)
+    teacher = get_object_or_404(models.Teacher, pk=request.POST.get("teacher"))
+    try:
+        invitation = inviting.send_invitation(slot, teacher)
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        routes = channels.reachable_on(teacher.person)
+        where = " and ".join(routes) if routes else "nowhere — no email or Telegram on file"
+        messages.success(
+            request,
+            f"Invitation queued for {teacher.person.full_name}, going out by {where}. "
+            f"They have until {timezone.localtime(invitation.deadline_at):%d %b, %I:%M %p}.",
+        )
+    return redirect("slot_detail", pk=slot.pk)
+
+
+@login_required
+@require_POST
+def withdraw_invitation(request, pk):
+    invitation = get_object_or_404(models.Invitation, pk=pk)
+    try:
+        inviting.withdraw_invitation(invitation)
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request, f"Invitation to {invitation.teacher.person.full_name} withdrawn."
+        )
+    return redirect("slot_detail", pk=invitation.teacher_slot_id)
+
+
+@login_required
+@require_POST
+def record_reply(request, pk):
+    """A coordinator entering an answer that arrived by phone or in person."""
+    invitation = get_object_or_404(models.Invitation, pk=pk)
+    accepted = request.POST.get("decision") == "accept"
+    applied, reply = inviting.record_response(
+        invitation, accepted=accepted, channel=models.Invitation.Channel.WEB
+    )
+    (messages.success if applied else messages.error)(request, reply)
+    return redirect("slot_detail", pk=invitation.teacher_slot_id)
+
+
+@login_required
+@require_POST
+def build_shortlist(request, pk):
+    slot = get_object_or_404(models.TeacherSlot, pk=pk)
+    person = person_for(request.user)
+    entries = inviting.build_shortlist(slot, added_by=person)
+    messages.success(
+        request,
+        f"Shortlist rebuilt — {len(entries)} candidates, best first."
+        if entries
+        else "No candidate passes the training and language requirements for this slot.",
+    )
+    return redirect("slot_detail", pk=slot.pk)
+
+
+# ---------------------------------------------------------- answering without a login
+
+
+def invitation_response(request, token, decision):
+    """The accept and decline links in an invitation email. No sign-in, by design.
+
+    Teachers are not users of this system and never will be; asking them to hold a
+    password to answer one question would lose more replies than it protects. The
+    unguessable token in the URL is the authorisation, and it can only ever do these
+    two things to one invitation.
+    """
+    invitation = get_object_or_404(
+        models.Invitation.objects.select_related(
+            "teacher__person",
+            "teacher_slot",
+            "teacher_slot__program",
+            "teacher_slot__program__program_type",
+            "teacher_slot__program__centre",
+            "teacher_slot__program__venue",
+        ),
+        token=token,
+    )
+
+    # GET only confirms; the change happens on the POST. Mail clients and chat apps
+    # fetch links to build previews, and a preview must not accept a program for
+    # somebody who has not decided yet.
+    if request.method != "POST":
+        return render(
+            request,
+            "invitation_response.html",
+            {"invitation": invitation, "decision": decision, "confirming": True},
+        )
+
+    applied, reply = inviting.record_response(
+        invitation,
+        accepted=(decision == "accept"),
+        channel=models.Invitation.Channel.EMAIL,
+    )
+    return render(
+        request,
+        "invitation_response.html",
+        {
+            "invitation": invitation,
+            "decision": decision,
+            "confirming": False,
+            "applied": applied,
+            "reply": reply,
+        },
+    )
+
+
+# ----------------------------------------------------------------------- notifications
+
+
+@login_required
+def notification_log(request):
+    """What went out, what is queued, and what could not be delivered."""
+    rows = models.Notification.objects.select_related("person", "program__program_type")
+
+    status = request.GET.get("status", "")
+    kind = request.GET.get("kind", "")
+    if status:
+        rows = rows.filter(status=status)
+    if kind:
+        rows = rows.filter(kind=kind)
+
+    page = Paginator(rows.order_by("-scheduled_for"), 60).get_page(request.GET.get("page"))
+    counts = {
+        row["status"]: row["n"]
+        for row in models.Notification.objects.values("status").annotate(n=Count("pk"))
+    }
+
+    return render(
+        request,
+        "notifications.html",
+        {
+            "nav": "notifications",
+            "page": page,
+            "total": page.paginator.count,
+            "counts": counts,
+            "statuses": models.Notification.Status.choices,
+            "kinds": models.Notification.Kind.choices,
+            "selected": {"status": status, "kind": kind},
+        },
+    )
+
+
+# --------------------------------------------------------------------------- Telegram
+
+
+@login_required
+@require_POST
+def connect_telegram(request, pk):
+    """Issue a personal connection link and email it to the teacher.
+
+    The link is shown on screen too, because plenty of teachers have no email address
+    on file and a coordinator will paste it into WhatsApp by hand.
+    """
+    teacher = get_object_or_404(models.Teacher.objects.select_related("person"), pk=pk)
+    if not channels.telegram.is_configured():
+        messages.error(
+            request, "No Telegram bot is configured yet — set TELEGRAM_BOT_TOKEN first."
+        )
+        return redirect("teacher_detail", pk=pk)
+
+    notification = notify.queue_chat_link(teacher.person)
+    account = teacher.person.chat_accounts.filter(
+        provider=models.ChatAccount.Provider.TELEGRAM
+    ).first()
+
+    if account and account.is_linked:
+        messages.info(request, f"{teacher.person.full_name} is already connected.")
+    elif account and account.link_token:
+        link = channels.telegram.link_url(account.link_token)
+        sent = " It has been emailed to them." if notification and teacher.person.email else ""
+        messages.success(request, f"Connection link: {link}{sent}")
+    else:
+        messages.error(request, "Could not create a connection link.")
+    return redirect("teacher_detail", pk=pk)
+
+
+@csrf_exempt
+def telegram_webhook(request, secret):
+    """Where Telegram pushes updates in production.
+
+    CSRF exemption is safe and necessary here — Telegram is not a browser and holds no
+    cookie. The secret in the path plus the header Telegram echoes back are what prove
+    the request came from Telegram; both are checked before the body is even read.
+    """
+    expected = getattr(settings, "TELEGRAM_WEBHOOK_SECRET", "")
+    if not expected or secret != expected:
+        return HttpResponseForbidden("no")
+    header = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    if header and header != expected:
+        return HttpResponseForbidden("no")
+    if request.method != "POST":
+        return HttpResponse(status=405)
+
+    try:
+        update = json.loads(request.body.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return HttpResponse(status=400)
+
+    # Always 200, whatever happens below: an error status makes Telegram redeliver the
+    # same update every few seconds for hours. handle_update already contains its own
+    # failures; this is the backstop for anything that gets past it.
+    try:
+        telegram_bot.handle_update(update)
+    except Exception:  # noqa: BLE001
+        logger.exception("Telegram webhook could not handle update")
+    return HttpResponse("ok")
+
+
+def person_for(user):
+    """The Person row behind a signed-in user, matched on email. May be None."""
+    if not user.email:
+        return None
+    return models.Person.objects.filter(email__iexact=user.email).first()

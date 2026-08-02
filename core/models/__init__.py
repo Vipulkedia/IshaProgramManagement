@@ -1,7 +1,7 @@
 """Domain models, grouped by area. See docs/schema.md for the design and CONTEXT.md for the vocabulary."""
 
 from .catalog import ProgramCategory, ProgramType, SlotTemplate
-from .notifications import Notification, Setting
+from .notifications import ChatAccount, Notification, Setting
 from .people import (
     BlackoutDate,
     CalendarConnection,
@@ -39,6 +39,7 @@ __all__ = [
     "CalendarConnection",
     "Centre",
     "CentreCoordinator",
+    "ChatAccount",
     "Facility",
     "Invitation",
     "Language",

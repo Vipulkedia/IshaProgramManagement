@@ -1,0 +1,558 @@
+"""The notification engine: what to say, who to say it to, and when.
+
+Two halves, kept apart on purpose.
+
+**Queueing** works out which messages *ought* to exist and writes them as scheduled
+rows. It is a sweep over the whole database, not an event handler, so it is idempotent
+and can be rerun as often as anyone likes — every row carries a ``dedupe_key``
+describing what it is about ("the 7-day reminder to person 12 about program 340"), and
+a unique index makes a second attempt to queue the same thing a no-op. That means the
+system recovers by itself: a cron that did not run for two days catches up on the next
+tick, and a program whose dates move gets new reminders without anyone cancelling the
+old ones by hand.
+
+**Sending** takes rows that have come due and hands them to the channel layer, which
+decides between Telegram and email. Nothing here knows which it will be.
+
+Every offset — reminder days, nudge days, how long an invitation lives — comes from the
+``Setting`` table, so the region tunes its own timings in the admin.
+"""
+
+import logging
+from datetime import datetime, time, timedelta
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from . import channels
+from .channels import Action, Message, Undeliverable
+from .models import (
+    Assignment,
+    ChatAccount,
+    Invitation,
+    Notification,
+    Program,
+    ProgramStageStatus,
+    RegionalCoordinator,
+    Setting,
+    StageOwner,
+)
+
+logger = logging.getLogger(__name__)
+
+SIGNOFF = "\n\nIsha Delhi/UP program scheduling"
+
+# Reminders and alerts are day-grained: "seven days before" means that morning, not
+# whatever time of night the sweep happened to run.
+SEND_HOUR = 8
+
+
+def at_local_hour(day, hour=SEND_HOUR):
+    """A date turned into the moment that morning, in the region's timezone."""
+    naive = datetime.combine(day, time(hour=hour))
+    return timezone.make_aware(naive, timezone.get_current_timezone())
+
+
+# --------------------------------------------------------------------------- wording
+
+
+def describe(program):
+    where = program.centre.name if program.centre else "region-wide"
+    return f"{program.program_type.name} at {where}"
+
+
+def when(program):
+    if program.start_date == program.end_date:
+        return program.start_date.strftime("%d %b %Y")
+    return (
+        f"{program.start_date.strftime('%d %b')} to "
+        f"{program.end_date.strftime('%d %b %Y')}"
+    )
+
+
+def program_lines(program):
+    """The facts anyone needs to act, in the order they are asked for."""
+    lines = [
+        f"Program: {program.program_type.name}",
+        f"Dates: {when(program)}",
+        f"Centre: {program.centre.name if program.centre else 'region-wide / online'}",
+    ]
+    if program.venue:
+        lines.append(f"Venue: {program.venue.name}")
+    if program.language:
+        lines.append(f"Language: {program.language.name}")
+    return "\n".join(lines)
+
+
+# ------------------------------------------------------------------------- recipients
+
+
+def program_audience(program):
+    """Everyone with a stake in a specific program running well.
+
+    Assigned teachers, the program's own coordinators, and the centre's representatives.
+    Deduplicated, because a centre representative is quite often also the coordinator.
+    """
+    people = []
+    for assignment in Assignment.objects.filter(
+        teacher_slot__program=program, withdrawn_at__isnull=True
+    ).select_related("teacher__person"):
+        people.append(assignment.teacher.person)
+    for coordinator in program.coordinators.select_related("person"):
+        people.append(coordinator.person)
+    if program.centre_id:
+        for coordinator in program.centre.coordinators.select_related("person"):
+            people.append(coordinator.person)
+
+    seen, unique = set(), []
+    for person in people:
+        if person.pk not in seen and person.is_active:
+            seen.add(person.pk)
+            unique.append(person)
+    return unique
+
+
+def stage_audience(stage_status):
+    """Whoever is accountable for this milestone in this category.
+
+    Alerts go to the owner, not to everybody — a board that shouts at all fifteen
+    coordinators about all five stages is a board nobody reads.
+    """
+    owners = StageOwner.objects.filter(
+        program_category=stage_status.program.program_type.category_id,
+        process_stage=stage_status.process_stage_id,
+    ).select_related("person")
+    return [owner.person for owner in owners if owner.person.is_active]
+
+
+# ---------------------------------------------------------------------------- queueing
+
+
+def queue(kind, person, *, subject, body, scheduled_for, dedupe_key, program=None, invitation=None):
+    """Write one scheduled message, unless an identical one is already on file.
+
+    Returns the row, or ``None`` if it was already queued. The race between checking
+    and inserting is settled by the database's unique index rather than by a lock, so
+    two crons running at once cannot double-send.
+    """
+    if not person or not person.is_active:
+        return None
+    try:
+        with transaction.atomic():
+            return Notification.objects.create(
+                person=person,
+                kind=kind,
+                program=program,
+                invitation=invitation,
+                subject=subject,
+                body=body,
+                scheduled_for=scheduled_for,
+                dedupe_key=dedupe_key,
+            )
+    except IntegrityError:
+        return None
+
+
+def queue_stage_alerts(today=None):
+    """Warn each stage's owner before their milestone falls due, and once it is late.
+
+    Only for programs still ahead of us: a venue confirmation that fell due for a
+    program which ran in March is history, not work — the same rule the board uses.
+    """
+    today = today or timezone.localdate()
+    lead_days = Setting.get_int("stage-alert-lead-days", 7)
+    queued = 0
+
+    pending = (
+        ProgramStageStatus.objects.filter(
+            status=ProgramStageStatus.Status.PENDING,
+            due_date__isnull=False,
+            program__start_date__gte=today,
+        )
+        .exclude(
+            program__status__in=[Program.Status.COMPLETED, Program.Status.CANCELLED]
+        )
+        .select_related(
+            "program",
+            "program__program_type",
+            "program__program_type__category",
+            "program__centre",
+            "process_stage",
+        )
+    )
+
+    for status in pending:
+        days_left = (status.due_date - today).days
+        if days_left == lead_days:
+            moment, tag, urgency = (
+                at_local_hour(today),
+                "lead",
+                f"is due in {days_left} days",
+            )
+        elif days_left == 0:
+            moment, tag, urgency = at_local_hour(today), "due", "is due today"
+        elif days_left < 0:
+            # One chase per week once late, not one a day — a daily alert about the
+            # same overdue milestone trains people to ignore the whole channel.
+            if abs(days_left) % 7 != 0:
+                continue
+            moment, tag, urgency = (
+                at_local_hour(today),
+                f"late{abs(days_left)}",
+                f"is {abs(days_left)} days late",
+            )
+        else:
+            continue
+
+        for person in stage_audience(status):
+            body = (
+                f"{status.process_stage.name} for {describe(status.program)} "
+                f"{urgency}.\n\n{program_lines(status.program)}\n"
+                f"Due: {status.due_date.strftime('%d %b %Y')}"
+            ) + SIGNOFF
+            row = queue(
+                Notification.Kind.STAGE_DUE,
+                person,
+                subject=f"{status.process_stage.name} {urgency}",
+                body=body,
+                scheduled_for=moment,
+                program=status.program,
+                dedupe_key=f"stage:{status.pk}:{person.pk}:{tag}",
+            )
+            queued += bool(row)
+    return queued
+
+
+def queue_program_reminders(today=None):
+    """Remind everyone involved as a program approaches, at the configured offsets."""
+    today = today or timezone.localdate()
+    offsets = Setting.get_int_list("program-reminder-days", [28, 14, 7, 3, 1])
+    if not offsets:
+        return 0
+    queued = 0
+
+    horizon = today + timedelta(days=max(offsets))
+    programs = (
+        Program.objects.filter(start_date__gte=today, start_date__lte=horizon)
+        .exclude(status__in=[Program.Status.COMPLETED, Program.Status.CANCELLED])
+        .select_related("program_type", "centre", "venue", "language")
+    )
+
+    for program in programs:
+        days_away = (program.start_date - today).days
+        if days_away not in offsets:
+            continue
+        counted = "tomorrow" if days_away == 1 else f"in {days_away} days"
+        for person in program_audience(program):
+            body = (
+                f"{describe(program)} starts {counted}.\n\n{program_lines(program)}"
+                + SIGNOFF
+            )
+            row = queue(
+                Notification.Kind.PROGRAM_REMINDER,
+                person,
+                subject=f"{program.program_type.name} starts {counted}",
+                body=body,
+                scheduled_for=at_local_hour(today),
+                program=program,
+                dedupe_key=f"reminder:{program.pk}:{person.pk}:{days_away}",
+            )
+            queued += bool(row)
+    return queued
+
+
+def queue_weblisted(today=None):
+    """Tell the program's people once it appears publicly on isha.co."""
+    today = today or timezone.localdate()
+    since = timezone.now() - timedelta(days=7)
+    queued = 0
+
+    programs = Program.objects.filter(
+        weblisted_at__isnull=False, weblisted_at__gte=since, start_date__gte=today
+    ).select_related("program_type", "centre", "venue", "language")
+
+    for program in programs:
+        for person in program_audience(program):
+            body = f"{describe(program)} is now weblisted.\n\n{program_lines(program)}"
+            if program.event_link:
+                body += f"\nPublic page: {program.event_link}"
+            row = queue(
+                Notification.Kind.WEBLISTED,
+                person,
+                subject=f"{program.program_type.name} is now weblisted",
+                body=body + SIGNOFF,
+                scheduled_for=timezone.now(),
+                program=program,
+                dedupe_key=f"weblisted:{program.pk}:{person.pk}",
+            )
+            queued += bool(row)
+    return queued
+
+
+def invitation_message(invitation):
+    """The invitation body and its two buttons.
+
+    Built here rather than in the channel so the exact words a teacher was sent are the
+    words stored in the log, whichever way they went out.
+    """
+    program = invitation.program
+    slot = invitation.teacher_slot
+    body = (
+        f"Namaskaram {invitation.teacher.person.full_name},\n\n"
+        f"You are invited to be the {slot.get_role_display().lower()} teacher for "
+        f"{describe(program)}.\n\n{program_lines(program)}"
+    )
+    if invitation.deadline_at:
+        body += f"\n\nPlease reply by {timezone.localtime(invitation.deadline_at).strftime('%d %b, %I:%M %p')}."
+    return body + SIGNOFF
+
+
+def invitation_actions(invitation):
+    accept = channels.site_url(f"/reply/{invitation.token}/accept/")
+    decline = channels.site_url(f"/reply/{invitation.token}/decline/")
+    return [
+        Action("Accept", url=accept, callback=f"inv:accept:{invitation.pk}"),
+        Action("Decline", url=decline, callback=f"inv:decline:{invitation.pk}"),
+    ]
+
+
+def queue_invitation(invitation):
+    """Queue the invitation itself, to go out immediately."""
+    return queue(
+        Notification.Kind.INVITATION,
+        invitation.teacher.person,
+        subject=f"Invitation: {invitation.program.program_type.name}, {when(invitation.program)}",
+        body=invitation_message(invitation),
+        scheduled_for=timezone.now(),
+        program=invitation.program,
+        invitation=invitation,
+        dedupe_key=f"invitation:{invitation.pk}",
+    )
+
+
+def queue_invitation_nudges(now=None):
+    """Nudge unanswered invitations on the configured days, never past the deadline."""
+    now = now or timezone.now()
+    nudge_days = Setting.get_int_list("invitation-nudge-days", [3, 6])
+    if not nudge_days:
+        return 0
+    queued = 0
+
+    pending = Invitation.objects.filter(
+        status=Invitation.Status.PENDING, sent_at__isnull=False
+    ).select_related(
+        "teacher__person",
+        "teacher_slot",
+        "teacher_slot__program",
+        "teacher_slot__program__program_type",
+        "teacher_slot__program__centre",
+        "teacher_slot__program__venue",
+        "teacher_slot__program__language",
+    )
+
+    for invitation in pending:
+        days_since = (now - invitation.sent_at).days
+        if days_since not in nudge_days:
+            continue
+        if invitation.deadline_at and invitation.deadline_at <= now:
+            continue
+        body = (
+            f"A gentle reminder — this invitation is still open.\n\n"
+            + invitation_message(invitation)
+        )
+        row = queue(
+            Notification.Kind.NUDGE,
+            invitation.teacher.person,
+            subject=f"Still open: {invitation.program.program_type.name}",
+            body=body,
+            scheduled_for=now,
+            program=invitation.program,
+            invitation=invitation,
+            dedupe_key=f"nudge:{invitation.pk}:{days_since}",
+        )
+        queued += bool(row)
+    return queued
+
+
+def expire_invitations(now=None):
+    """Close invitations past their deadline and offer the next candidate to a human.
+
+    The next name is proposed, never invited. Teacher selection is the one thing the
+    region was clear should stay in human hands, so the system's job ends at putting
+    the suggestion in front of somebody.
+    """
+    now = now or timezone.now()
+    expired = 0
+
+    overdue = Invitation.objects.filter(
+        status=Invitation.Status.PENDING, deadline_at__isnull=False, deadline_at__lte=now
+    ).select_related(
+        "teacher__person",
+        "teacher_slot",
+        "teacher_slot__program",
+        "teacher_slot__program__program_type",
+        "teacher_slot__program__centre",
+    )
+
+    for invitation in overdue:
+        invitation.expire()
+        expired += 1
+        queue_proposal(invitation, reason="did not reply in time")
+    return expired
+
+
+def queue_proposal(invitation, reason):
+    """Tell the coordinators a slot is open again, with the next name ready."""
+    program = invitation.program
+    candidate = invitation.next_shortlist_candidate()
+
+    if candidate:
+        suggestion = (
+            f"Next on the shortlist: {candidate.teacher.person.full_name}. "
+            "Open the program to send the invitation."
+        )
+    else:
+        suggestion = "The shortlist is empty — open the program to pick someone."
+
+    body = (
+        f"{invitation.teacher.person.full_name} {reason} for the "
+        f"{invitation.teacher_slot.get_role_display().lower()} slot on "
+        f"{describe(program)}.\n\n{program_lines(program)}\n\n{suggestion}"
+    ) + SIGNOFF
+
+    queued = 0
+    for person in coordinator_audience(program):
+        row = queue(
+            Notification.Kind.PROPOSAL,
+            person,
+            subject=f"Slot open again: {program.program_type.name}",
+            body=body,
+            scheduled_for=timezone.now(),
+            program=program,
+            invitation=invitation,
+            dedupe_key=f"proposal:{invitation.pk}:{person.pk}",
+        )
+        queued += bool(row)
+    return queued
+
+
+def coordinator_audience(program):
+    """Who decides about staffing — the program's coordinators, else the region's.
+
+    Falling back to the regional coordinators matters: most imported programs have no
+    coordinator named yet, and a proposal nobody receives is a slot silently left empty.
+    """
+    people = [c.person for c in program.coordinators.select_related("person")]
+    if not people:
+        people = [
+            c.person for c in RegionalCoordinator.objects.select_related("person")
+        ]
+    return [person for person in people if person.is_active]
+
+
+def queue_chat_link(person, provider=ChatAccount.Provider.TELEGRAM):
+    """Send someone the one-tap link that connects their chat account.
+
+    Deliberately excluded from the chat channels themselves — this is the message that
+    exists *because* we cannot reach them on chat yet.
+    """
+    from .channels import telegram
+
+    account, _ = ChatAccount.objects.get_or_create(person=person, provider=provider)
+    if account.is_linked:
+        return None
+    token = account.new_link_token()
+    url = telegram.link_url(token)
+    if not url:
+        return None
+
+    body = (
+        f"Namaskaram {person.full_name},\n\n"
+        "Program invitations, reminders and your schedule can now come to you on "
+        "Telegram. Open the link below and press Start — that is the whole setup.\n\n"
+        f"{url}\n\n"
+        "Afterwards, send /schedule to the bot any time to see what you have coming up. "
+        "You will keep receiving email either way."
+    ) + SIGNOFF
+
+    return queue(
+        Notification.Kind.CHAT_LINK,
+        person,
+        subject="Connect Telegram for your program schedule",
+        body=body,
+        scheduled_for=timezone.now(),
+        dedupe_key=f"chatlink:{provider}:{person.pk}:{token[:24]}",
+    )
+
+
+def queue_all(today=None):
+    """Every sweep, in one call. What the cron actually runs."""
+    return {
+        "stage alerts": queue_stage_alerts(today),
+        "program reminders": queue_program_reminders(today),
+        "weblisted": queue_weblisted(today),
+        "invitation nudges": queue_invitation_nudges(),
+        "invitations expired": expire_invitations(),
+    }
+
+
+# ----------------------------------------------------------------------------- sending
+
+
+def render(notification):
+    """A stored row turned into something a channel can deliver.
+
+    Buttons are worked out at send time rather than stored, because an invitation's
+    accept link is derived from the invitation and would only go stale in a text field.
+    """
+    actions = []
+    if notification.invitation_id and notification.kind in {
+        Notification.Kind.INVITATION,
+        Notification.Kind.NUDGE,
+    }:
+        if notification.invitation.is_open:
+            actions = invitation_actions(notification.invitation)
+    elif notification.program_id:
+        actions = [
+            Action(
+                "Open the program",
+                url=channels.site_url(f"/programs/{notification.program_id}/"),
+            )
+        ]
+    return Message(subject=notification.subject, body=notification.body, actions=actions)
+
+
+def send_one(notification):
+    """Deliver a single queued row and record what happened to it."""
+    message = render(notification)
+    try:
+        used = channels.deliver(message, notification.person)
+    except Undeliverable as exc:
+        notification.mark_skipped(str(exc))
+        return None
+    except Exception as exc:  # noqa: BLE001 — recorded on the row, not raised at cron
+        logger.exception("notification %s failed", notification.pk)
+        notification.mark_failed(exc)
+        return None
+    notification.mark_sent(used)
+    return used
+
+
+def send_due(limit=200, now=None):
+    """Send everything that has come due. Returns a count per outcome."""
+    now = now or timezone.now()
+    due = Notification.objects.filter(
+        status=Notification.Status.SCHEDULED, scheduled_for__lte=now
+    ).select_related("person", "program", "invitation")[:limit]
+
+    tally = {"sent": 0, "skipped": 0, "failed": 0, "by_channel": {}}
+    for notification in due:
+        used = send_one(notification)
+        if used:
+            tally["sent"] += 1
+            tally["by_channel"][used] = tally["by_channel"].get(used, 0) + 1
+        elif notification.status == Notification.Status.SKIPPED:
+            tally["skipped"] += 1
+        else:
+            tally["failed"] += 1
+    return tally

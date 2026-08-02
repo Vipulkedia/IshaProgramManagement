@@ -1,0 +1,985 @@
+"""Tests for reaching people: channels, the message queue, invitations, and the bot.
+
+Kept apart from `tests.py` — which covers eligibility, deadlines and the board — because
+this half of the system is defined by what happens at its edges. Nothing here talks to
+Telegram: `core.channels.telegram.call` is the single door to the outside and every test
+patches it, so the whole bot is exercised without a network or a token.
+"""
+
+from datetime import date, timedelta
+from unittest import mock
+
+from django.contrib.auth.models import User
+from django.core import mail
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from core import channels, inviting, models, notify, telegram_bot
+
+# A token shaped like a real one, so a stray call fails loudly rather than reaching Meta.
+FAKE_TELEGRAM = {
+    "TELEGRAM_BOT_TOKEN": "123456:test-token",
+    "TELEGRAM_BOT_USERNAME": "isha_delhi_up_bot",
+    "TELEGRAM_WEBHOOK_SECRET": "s3cret",
+    "SITE_BASE_URL": "https://programs.example.org",
+}
+
+
+class ChannelFixture(TestCase):
+    """One program, one slot needing an IE Ishanga, two qualified Hindi teachers."""
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_reference", verbosity=0)
+        cls.region = models.Region.objects.get(name="Delhi/UP")
+        cls.centre = models.Centre.objects.create(region=cls.region, name="Dwarka")
+        cls.hindi = models.Language.objects.get(name="Hindi")
+        cls.ie = models.Training.objects.get(code="IE")
+        cls.category = models.ProgramCategory.objects.get(code="IE")
+        cls.program_type = models.ProgramType.objects.create(
+            category=cls.category, name="IEW - Hindi"
+        )
+        cls.program = models.Program.objects.create(
+            program_type=cls.program_type,
+            centre=cls.centre,
+            language=cls.hindi,
+            start_date=timezone.localdate() + timedelta(days=40),
+            end_date=timezone.localdate() + timedelta(days=41),
+        )
+        cls.slot = models.TeacherSlot.objects.create(
+            program=cls.program,
+            role=models.TeacherSlot.Role.CONDUCTING,
+            required_training=cls.ie,
+        )
+        cls.teacher = cls.make_teacher("Anita Sharma", email="anita@example.org")
+        cls.other = cls.make_teacher("Bhavesh Rao", email="bhavesh@example.org")
+
+    @classmethod
+    def make_teacher(cls, name, email="", centre=None):
+        person = models.Person.objects.create(full_name=name, email=email)
+        teacher = models.Teacher.objects.create(
+            person=person, home_centre=centre or cls.centre
+        )
+        models.TeacherTraining.objects.create(teacher=teacher, training=cls.ie)
+        teacher.languages.add(cls.hindi)
+        return teacher
+
+    @staticmethod
+    def link_telegram(person, chat_id="555"):
+        account = models.ChatAccount.objects.create(
+            person=person, provider=models.ChatAccount.Provider.TELEGRAM
+        )
+        account.complete_link(chat_id, handle="tester")
+        return account
+
+
+class ChannelRoutingTests(ChannelFixture):
+    """Which way a message goes out, and what happens when no way exists."""
+
+    def test_email_alone_is_used_when_no_chat_account_exists(self):
+        used = channels.deliver(
+            channels.Message(subject="Hello", body="Body"), self.teacher.person
+        )
+        self.assertEqual(used, "email")
+        self.assertEqual(mail.outbox[-1].to, ["anita@example.org"])
+
+    @override_settings(**FAKE_TELEGRAM)
+    def test_telegram_is_preferred_over_email_once_connected(self):
+        self.link_telegram(self.teacher.person, "9001")
+        with mock.patch("core.channels.telegram.call") as api:
+            used = channels.deliver(
+                channels.Message(subject="Hello", body="Body"), self.teacher.person
+            )
+        self.assertEqual(used, "telegram")
+        self.assertEqual(api.call_args.args[0], "sendMessage")
+        self.assertEqual(api.call_args.kwargs["chat_id"], "9001")
+        self.assertEqual(mail.outbox, [], "no point emailing what already arrived")
+
+    @override_settings(**FAKE_TELEGRAM)
+    def test_a_failing_telegram_falls_back_to_email_rather_than_losing_the_message(self):
+        self.link_telegram(self.teacher.person, "9001")
+        with mock.patch(
+            "core.channels.telegram.call",
+            side_effect=channels.telegram.TelegramError("bot was blocked"),
+        ):
+            used = channels.deliver(
+                channels.Message(subject="Hello", body="Body"), self.teacher.person
+            )
+        self.assertEqual(used, "email")
+        self.assertEqual(mail.outbox[-1].to, ["anita@example.org"])
+
+    def test_a_person_with_no_contact_details_raises_rather_than_passing_quietly(self):
+        nobody = models.Person.objects.create(full_name="No Contact")
+        with self.assertRaises(channels.Undeliverable):
+            channels.deliver(channels.Message(body="Body"), nobody)
+
+    def test_whatsapp_is_addressable_but_refuses_loudly(self):
+        """The stub must never look like a successful send."""
+        person = models.Person.objects.create(
+            full_name="Has WhatsApp", whatsapp_number="+919876543210"
+        )
+        self.assertEqual(
+            channels.CHANNELS["whatsapp"].address_for(person), "+919876543210"
+        )
+        with self.assertRaises(NotImplementedError):
+            channels.CHANNELS["whatsapp"].send(channels.Message(body="x"), "+919876543210")
+
+    def test_the_order_is_configurable_without_a_deploy(self):
+        models.Setting.objects.update_or_create(
+            key="channel-order", defaults={"value": "email,telegram"}
+        )
+        self.assertEqual(channels.channel_order(), ["email", "telegram"])
+
+    def test_an_unconfigured_telegram_is_simply_not_a_route(self):
+        self.link_telegram(self.teacher.person, "9001")
+        self.assertEqual(channels.reachable_on(self.teacher.person), ["email"])
+
+
+class NotificationQueueTests(ChannelFixture):
+    """The sweeps rerun constantly, so they must never stack up copies."""
+
+    def test_queueing_the_same_thing_twice_writes_one_row(self):
+        for _ in range(2):
+            notify.queue(
+                models.Notification.Kind.PROGRAM_REMINDER,
+                self.teacher.person,
+                subject="s",
+                body="b",
+                scheduled_for=timezone.now(),
+                dedupe_key="reminder:1:1:7",
+            )
+        self.assertEqual(models.Notification.objects.count(), 1)
+
+    def test_program_reminders_go_to_the_assigned_teacher_on_the_configured_days(self):
+        models.Assignment.objects.create(teacher_slot=self.slot, teacher=self.teacher)
+        self.program.start_date = timezone.localdate() + timedelta(days=7)
+        self.program.end_date = self.program.start_date
+        self.program.save()
+
+        self.assertEqual(notify.queue_program_reminders(), 1)
+        self.assertEqual(notify.queue_program_reminders(), 0, "a rerun adds nothing")
+        row = models.Notification.objects.get()
+        self.assertEqual(row.person, self.teacher.person)
+        self.assertIn("7 days", row.subject)
+
+    def test_no_reminder_on_a_day_that_is_not_one_of_the_offsets(self):
+        models.Assignment.objects.create(teacher_slot=self.slot, teacher=self.teacher)
+        self.program.start_date = timezone.localdate() + timedelta(days=9)
+        self.program.save()
+        self.assertEqual(notify.queue_program_reminders(), 0)
+
+    def test_cancelled_programs_remind_nobody(self):
+        models.Assignment.objects.create(teacher_slot=self.slot, teacher=self.teacher)
+        self.program.start_date = timezone.localdate() + timedelta(days=7)
+        self.program.status = models.Program.Status.CANCELLED
+        self.program.save()
+        self.assertEqual(notify.queue_program_reminders(), 0)
+
+    def test_the_centre_representative_is_reminded_alongside_the_teacher(self):
+        rep = models.Person.objects.create(full_name="Centre Rep", email="rep@example.org")
+        models.CentreCoordinator.objects.create(person=rep, centre=self.centre)
+        models.Assignment.objects.create(teacher_slot=self.slot, teacher=self.teacher)
+        self.program.start_date = timezone.localdate() + timedelta(days=7)
+        self.program.end_date = self.program.start_date
+        self.program.save()
+
+        notify.queue_program_reminders()
+        self.assertEqual(
+            set(models.Notification.objects.values_list("person__full_name", flat=True)),
+            {"Anita Sharma", "Centre Rep"},
+        )
+
+    def test_stage_alerts_reach_the_owner_of_that_stage_and_category(self):
+        owner = models.Person.objects.create(full_name="Stage Owner", email="o@example.org")
+        stage = models.ProcessStage.objects.get(code="venue_confirmation")
+        models.StageOwner.objects.create(
+            program_category=self.category, process_stage=stage, person=owner
+        )
+        models.ProgramStageStatus.objects.create(
+            program=self.program,
+            process_stage=stage,
+            due_date=timezone.localdate() + timedelta(days=7),
+        )
+        self.assertEqual(notify.queue_stage_alerts(), 1)
+        self.assertEqual(models.Notification.objects.get().person, owner)
+
+    def test_a_late_milestone_is_chased_weekly_not_daily(self):
+        owner = models.Person.objects.create(full_name="Stage Owner", email="o@example.org")
+        stage = models.ProcessStage.objects.get(code="allocation")
+        models.StageOwner.objects.create(
+            program_category=self.category, process_stage=stage, person=owner
+        )
+        status = models.ProgramStageStatus.objects.create(
+            program=self.program,
+            process_stage=stage,
+            due_date=timezone.localdate() - timedelta(days=3),
+        )
+        self.assertEqual(notify.queue_stage_alerts(), 0, "day 3 late is not a chase day")
+
+        status.due_date = timezone.localdate() - timedelta(days=7)
+        status.save()
+        self.assertEqual(notify.queue_stage_alerts(), 1)
+
+    def test_a_milestone_with_no_owner_alerts_nobody_rather_than_everybody(self):
+        models.ProgramStageStatus.objects.create(
+            program=self.program,
+            process_stage=models.ProcessStage.objects.get(code="weblisting"),
+            due_date=timezone.localdate() + timedelta(days=7),
+        )
+        self.assertEqual(notify.queue_stage_alerts(), 0)
+
+    def test_a_message_nobody_can_receive_is_marked_skipped_not_failed(self):
+        person = models.Person.objects.create(full_name="Unreachable")
+        notify.queue(
+            models.Notification.Kind.PROGRAM_REMINDER,
+            person,
+            subject="s",
+            body="b",
+            scheduled_for=timezone.now(),
+            dedupe_key="x",
+        )
+        self.assertEqual(notify.send_due()["skipped"], 1)
+        self.assertEqual(
+            models.Notification.objects.get().status, models.Notification.Status.SKIPPED
+        )
+
+    def test_send_due_leaves_messages_scheduled_for_later_alone(self):
+        notify.queue(
+            models.Notification.Kind.PROGRAM_REMINDER,
+            self.teacher.person,
+            subject="s",
+            body="b",
+            scheduled_for=timezone.now() + timedelta(days=1),
+            dedupe_key="later",
+        )
+        self.assertEqual(notify.send_due()["sent"], 0)
+        self.assertEqual(mail.outbox, [])
+
+    def test_the_command_queues_and_sends_in_one_pass(self):
+        """Both halves in one cron tick: the sweep writes, the sender delivers."""
+        models.Assignment.objects.create(teacher_slot=self.slot, teacher=self.teacher)
+        self.program.start_date = timezone.localdate() + timedelta(days=3)
+        self.program.end_date = self.program.start_date
+        self.program.save()
+        # Reminders are timed for the morning, so one already due proves the sending
+        # half ran without making the test depend on the hour it is run at.
+        notify.queue(
+            models.Notification.Kind.WEBLISTED,
+            self.other.person,
+            subject="already due",
+            body="b",
+            scheduled_for=timezone.now() - timedelta(minutes=1),
+            dedupe_key="due-now",
+        )
+
+        call_command("send_due_notifications", verbosity=0)
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["bhavesh@example.org"])
+        self.assertEqual(
+            models.Notification.objects.get(dedupe_key="due-now").status,
+            models.Notification.Status.SENT,
+        )
+        self.assertTrue(
+            models.Notification.objects.filter(
+                kind=models.Notification.Kind.PROGRAM_REMINDER
+            ).exists(),
+            "the sweep must have queued the 3-day reminder as well",
+        )
+
+    def test_reminders_are_timed_for_the_morning_rather_than_whenever_cron_ran(self):
+        models.Assignment.objects.create(teacher_slot=self.slot, teacher=self.teacher)
+        self.program.start_date = timezone.localdate() + timedelta(days=1)
+        self.program.end_date = self.program.start_date
+        self.program.save()
+
+        notify.queue_program_reminders()
+
+        row = models.Notification.objects.get()
+        self.assertEqual(timezone.localtime(row.scheduled_for).hour, notify.SEND_HOUR)
+
+    def test_queue_only_writes_the_rows_and_sends_nothing(self):
+        models.Assignment.objects.create(teacher_slot=self.slot, teacher=self.teacher)
+        self.program.start_date = timezone.localdate() + timedelta(days=3)
+        self.program.end_date = self.program.start_date
+        self.program.save()
+
+        call_command("send_due_notifications", "--queue-only", verbosity=0)
+
+        self.assertEqual(mail.outbox, [])
+        self.assertEqual(
+            models.Notification.objects.get().status,
+            models.Notification.Status.SCHEDULED,
+        )
+
+
+class InvitationWorkflowTests(ChannelFixture):
+    """Sending, answering and expiring an invitation — the heart of the system."""
+
+    def test_inviting_queues_a_message_carrying_both_reply_links(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        row = models.Notification.objects.get(kind=models.Notification.Kind.INVITATION)
+        self.assertEqual(row.invitation, invitation)
+
+        message = notify.render(row)
+        self.assertEqual([action.label for action in message.actions], ["Accept", "Decline"])
+        self.assertIn(invitation.token, message.actions[0].url)
+
+    def test_an_answered_invitation_stops_offering_its_buttons(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        row = models.Notification.objects.get(kind=models.Notification.Kind.INVITATION)
+        invitation.accept()
+        self.assertEqual(notify.render(row).actions, [])
+
+    def test_a_slot_already_awaiting_a_reply_refuses_a_second_invitation(self):
+        inviting.send_invitation(self.slot, self.teacher)
+        with self.assertRaises(ValueError):
+            inviting.send_invitation(self.slot, self.other)
+
+    def test_a_filled_slot_refuses_an_invitation(self):
+        models.Assignment.objects.create(teacher_slot=self.slot, teacher=self.teacher)
+        with self.assertRaises(ValueError):
+            inviting.send_invitation(self.slot, self.other)
+
+    def test_accepting_confirms_the_teacher(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        applied, reply = inviting.record_response(
+            invitation, accepted=True, channel=models.Invitation.Channel.EMAIL
+        )
+        self.assertTrue(applied)
+        self.assertIn("confirmed", reply)
+        self.assertEqual(self.slot.assigned_teacher, self.teacher)
+
+    def test_answering_twice_changes_nothing_the_second_time(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        inviting.record_response(invitation, accepted=True, channel="email")
+        applied, reply = inviting.record_response(
+            invitation, accepted=False, channel="email"
+        )
+        self.assertFalse(applied)
+        self.assertIn("already", reply)
+        self.assertEqual(models.Assignment.objects.count(), 1)
+
+    def test_declining_tells_the_coordinators_and_names_the_next_candidate(self):
+        coordinator = models.Person.objects.create(
+            full_name="Coordinator", email="c@example.org"
+        )
+        models.ProgramCoordinator.objects.create(person=coordinator, program=self.program)
+        models.ShortlistEntry.objects.create(
+            teacher_slot=self.slot, teacher=self.other, rank=1
+        )
+
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        inviting.record_response(invitation, accepted=False, channel="email")
+
+        proposal = models.Notification.objects.get(kind=models.Notification.Kind.PROPOSAL)
+        self.assertEqual(proposal.person, coordinator)
+        self.assertIn(self.other.person.full_name, proposal.body)
+
+    def test_the_next_name_is_proposed_and_never_invited_automatically(self):
+        models.RegionalCoordinator.objects.create(
+            person=models.Person.objects.create(full_name="RC", email="rc@example.org"),
+            region=self.region,
+        )
+        models.ShortlistEntry.objects.create(
+            teacher_slot=self.slot, teacher=self.other, rank=1
+        )
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        inviting.record_response(invitation, accepted=False, channel="email")
+
+        self.assertFalse(
+            models.Invitation.objects.filter(teacher=self.other).exists(),
+            "teacher selection stays in human hands",
+        )
+
+    def test_a_reply_after_the_deadline_is_refused_and_the_slot_reopens(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        invitation.deadline_at = timezone.now() - timedelta(hours=1)
+        invitation.save()
+
+        applied, reply = inviting.record_response(
+            invitation, accepted=True, channel="email"
+        )
+
+        self.assertFalse(applied)
+        self.assertIn("expired", reply)
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, models.Invitation.Status.EXPIRED)
+        self.assertEqual(models.Assignment.objects.count(), 0)
+
+    def test_the_expiry_sweep_closes_overdue_invitations(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        invitation.deadline_at = timezone.now() - timedelta(minutes=1)
+        invitation.save()
+
+        self.assertEqual(notify.expire_invitations(), 1)
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, models.Invitation.Status.EXPIRED)
+
+    def test_nudges_arrive_on_the_configured_days_only(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        invitation.sent_at = timezone.now() - timedelta(days=3)
+        invitation.save()
+        self.assertEqual(notify.queue_invitation_nudges(), 1)
+        self.assertEqual(notify.queue_invitation_nudges(), 0, "one nudge per nudge day")
+
+        invitation.sent_at = timezone.now() - timedelta(days=4)
+        invitation.save()
+        self.assertEqual(notify.queue_invitation_nudges(), 0, "day 4 is not a nudge day")
+
+    def test_no_nudge_once_the_deadline_has_passed(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        invitation.sent_at = timezone.now() - timedelta(days=3)
+        invitation.deadline_at = timezone.now() - timedelta(hours=1)
+        invitation.save()
+        self.assertEqual(notify.queue_invitation_nudges(), 0)
+
+    def test_withdrawing_a_pending_invitation_frees_the_slot(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        inviting.withdraw_invitation(invitation)
+        self.assertEqual(invitation.status, models.Invitation.Status.WITHDRAWN)
+        inviting.send_invitation(self.slot, self.other)  # must not raise
+
+    def test_every_invitation_gets_an_unguessable_token_of_its_own(self):
+        first = inviting.send_invitation(self.slot, self.teacher)
+        first.decline()
+        second = inviting.send_invitation(self.slot, self.other)
+        self.assertNotEqual(first.token, second.token)
+        self.assertGreater(len(first.token), 20)
+
+
+class ShortlistRankingTests(ChannelFixture):
+    """Who the coordinator is shown first, and who is left off entirely."""
+
+    def test_a_teacher_booked_on_overlapping_dates_is_not_shortlisted(self):
+        clash = models.Program.objects.create(
+            program_type=self.program_type,
+            centre=self.centre,
+            language=self.hindi,
+            start_date=self.program.start_date,
+            end_date=self.program.end_date,
+        )
+        models.Assignment.objects.create(
+            teacher_slot=models.TeacherSlot.objects.create(
+                program=clash, role=models.TeacherSlot.Role.CONDUCTING
+            ),
+            teacher=self.teacher,
+        )
+
+        shortlisted = [entry.teacher for entry in inviting.build_shortlist(self.slot)]
+        self.assertNotIn(self.teacher, shortlisted)
+        self.assertIn(self.other, shortlisted)
+
+    def test_declared_unavailability_keeps_a_teacher_off_the_shortlist(self):
+        models.BlackoutDate.objects.create(
+            teacher=self.teacher,
+            start_date=self.program.start_date,
+            end_date=self.program.end_date,
+        )
+        shortlisted = [entry.teacher for entry in inviting.build_shortlist(self.slot)]
+        self.assertNotIn(self.teacher, shortlisted)
+
+    def test_a_teacher_at_the_host_centre_sorts_above_one_from_elsewhere(self):
+        far = models.Centre.objects.create(region=self.region, name="Kashi")
+        visitor = self.make_teacher("Chandra Iyer", email="c@example.org", centre=far)
+        ranked = [row["teacher"] for row in inviting.rank_candidates(self.slot)]
+        self.assertLess(ranked.index(self.teacher), ranked.index(visitor))
+
+    def test_distance_never_hides_anybody(self):
+        """Sorting, not filtering — teachers in this region travel."""
+        far = models.Centre.objects.create(region=self.region, name="Kashi")
+        visitor = self.make_teacher("Chandra Iyer", email="c@example.org", centre=far)
+        self.assertIn(
+            visitor, [row["teacher"] for row in inviting.rank_candidates(self.slot)]
+        )
+
+    def test_the_language_gate_is_hard(self):
+        person = models.Person.objects.create(full_name="English Only")
+        teacher = models.Teacher.objects.create(person=person, home_centre=self.centre)
+        models.TeacherTraining.objects.create(teacher=teacher, training=self.ie)
+        teacher.languages.add(models.Language.objects.get(name="English"))
+        self.assertNotIn(
+            teacher, [row["teacher"] for row in inviting.rank_candidates(self.slot)]
+        )
+
+    def test_the_training_gate_is_hard(self):
+        person = models.Person.objects.create(full_name="Only SPS")
+        teacher = models.Teacher.objects.create(person=person, home_centre=self.centre)
+        models.TeacherTraining.objects.create(
+            teacher=teacher, training=models.Training.objects.get(code="SPS")
+        )
+        teacher.languages.add(self.hindi)
+        self.assertNotIn(
+            teacher, [row["teacher"] for row in inviting.rank_candidates(self.slot)]
+        )
+
+    def test_rebuilding_a_shortlist_replaces_it_rather_than_appending(self):
+        inviting.build_shortlist(self.slot)
+        first = self.slot.shortlist.count()
+        inviting.build_shortlist(self.slot)
+        self.assertEqual(self.slot.shortlist.count(), first)
+
+
+@override_settings(**FAKE_TELEGRAM)
+class TelegramBotTests(ChannelFixture):
+    """What the bot does with what teachers send it."""
+
+    def setUp(self):
+        patcher = mock.patch("core.channels.telegram.call")
+        self.api = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def message(chat_id, text):
+        return {
+            "message": {"chat": {"id": chat_id}, "text": text, "from": {"username": "x"}}
+        }
+
+    @staticmethod
+    def button(chat_id, data):
+        return {
+            "callback_query": {
+                "id": "cb1",
+                "data": data,
+                "message": {
+                    "chat": {"id": chat_id},
+                    "message_id": 5,
+                    "text": "Invitation",
+                },
+            }
+        }
+
+    def sent_texts(self):
+        return [
+            call.kwargs["text"]
+            for call in self.api.call_args_list
+            if call.args and call.args[0] == "sendMessage"
+        ]
+
+    def methods_called(self):
+        return [call.args[0] for call in self.api.call_args_list if call.args]
+
+    def test_an_unknown_chat_is_told_it_is_unknown_and_nothing_else(self):
+        telegram_bot.handle_update(self.message(4242, "/schedule"))
+        text = self.sent_texts()[0]
+        self.assertIn("not connected", text)
+        self.assertNotIn(self.teacher.person.full_name, text)
+
+    def test_start_with_a_valid_token_connects_the_person(self):
+        account = models.ChatAccount.objects.create(person=self.teacher.person)
+        token = account.new_link_token()
+
+        telegram_bot.handle_update(self.message(777, f"/start {token}"))
+
+        account.refresh_from_db()
+        self.assertEqual(account.address, "777")
+        self.assertTrue(account.is_linked)
+        self.assertEqual(account.link_token, "", "the token must be single use")
+        self.assertIn(self.teacher.person.full_name, self.sent_texts()[0])
+
+    def test_a_used_token_cannot_connect_a_second_chat(self):
+        account = models.ChatAccount.objects.create(person=self.teacher.person)
+        token = account.new_link_token()
+        telegram_bot.handle_update(self.message(777, f"/start {token}"))
+        telegram_bot.handle_update(self.message(888, f"/start {token}"))
+
+        account.refresh_from_db()
+        self.assertEqual(account.address, "777")
+        self.assertIn("not valid", self.sent_texts()[-1])
+
+    def test_an_expired_token_is_refused(self):
+        account = models.ChatAccount.objects.create(person=self.teacher.person)
+        token = account.new_link_token()
+        account.link_token_created = timezone.now() - timedelta(days=90)
+        account.save()
+
+        telegram_bot.handle_update(self.message(777, f"/start {token}"))
+
+        self.assertIn("expired", self.sent_texts()[0])
+        account.refresh_from_db()
+        self.assertFalse(account.is_linked)
+
+    def test_reconnecting_from_a_new_phone_moves_the_chat_across(self):
+        old = self.link_telegram(self.other.person, "777")
+        account = models.ChatAccount.objects.create(person=self.teacher.person)
+        token = account.new_link_token()
+
+        telegram_bot.handle_update(self.message(777, f"/start {token}"))
+
+        old.refresh_from_db()
+        account.refresh_from_db()
+        self.assertEqual(account.address, "777")
+        self.assertEqual(old.address, "", "one chat id can only belong to one person")
+
+    def test_schedule_lists_only_confirmed_upcoming_programs(self):
+        self.link_telegram(self.teacher.person, "777")
+        models.Assignment.objects.create(teacher_slot=self.slot, teacher=self.teacher)
+        past = models.Program.objects.create(
+            program_type=self.program_type,
+            centre=self.centre,
+            start_date=timezone.localdate() - timedelta(days=30),
+            end_date=timezone.localdate() - timedelta(days=29),
+        )
+        models.Assignment.objects.create(
+            teacher_slot=models.TeacherSlot.objects.create(
+                program=past, role=models.TeacherSlot.Role.CONDUCTING
+            ),
+            teacher=self.teacher,
+        )
+
+        telegram_bot.handle_update(self.message(777, "/schedule"))
+
+        text = self.sent_texts()[0]
+        self.assertIn("Dwarka", text)
+        self.assertEqual(text.count("IEW - Hindi"), 1, "the past program must not appear")
+
+    def test_schedule_says_so_plainly_when_there_is_nothing(self):
+        self.link_telegram(self.teacher.person, "777")
+        telegram_bot.handle_update(self.message(777, "/schedule"))
+        self.assertIn("no programs coming up", self.sent_texts()[0])
+
+    def test_invitations_lists_what_is_waiting_with_its_buttons(self):
+        self.link_telegram(self.teacher.person, "777")
+        inviting.send_invitation(self.slot, self.teacher)
+
+        telegram_bot.handle_update(self.message(777, "/invitations"))
+
+        markups = [
+            call.kwargs.get("reply_markup")
+            for call in self.api.call_args_list
+            if call.args and call.args[0] == "sendMessage"
+        ]
+        self.assertTrue(any(markup for markup in markups), "buttons must be attached")
+
+    def test_away_records_a_date_range(self):
+        self.link_telegram(self.teacher.person, "777")
+        telegram_bot.handle_update(self.message(777, "/away 12 Aug 2027 to 20 Aug 2027"))
+        blackout = models.BlackoutDate.objects.get(teacher=self.teacher)
+        self.assertEqual(blackout.start_date, date(2027, 8, 12))
+        self.assertEqual(blackout.end_date, date(2027, 8, 20))
+
+    def test_away_records_a_single_day(self):
+        self.link_telegram(self.teacher.person, "777")
+        telegram_bot.handle_update(self.message(777, "/away 5 Sep 2027"))
+        blackout = models.BlackoutDate.objects.get(teacher=self.teacher)
+        self.assertEqual(blackout.start_date, blackout.end_date)
+
+    def test_away_asks_again_rather_than_guessing_at_something_unreadable(self):
+        self.link_telegram(self.teacher.person, "777")
+        telegram_bot.handle_update(self.message(777, "/away sometime next month"))
+        self.assertFalse(models.BlackoutDate.objects.exists())
+        self.assertIn("/away", self.sent_texts()[0])
+
+    def test_a_declared_blackout_immediately_affects_the_shortlist(self):
+        self.link_telegram(self.teacher.person, "777")
+        start = self.program.start_date
+        telegram_bot.handle_update(
+            self.message(777, f"/away {start:%d %b %Y} to {start:%d %b %Y}")
+        )
+        shortlisted = [entry.teacher for entry in inviting.build_shortlist(self.slot)]
+        self.assertNotIn(self.teacher, shortlisted)
+
+    def test_stop_silences_telegram_but_leaves_email_working(self):
+        account = self.link_telegram(self.teacher.person, "777")
+        telegram_bot.handle_update(self.message(777, "/stop"))
+        account.refresh_from_db()
+        self.assertFalse(account.is_active)
+        self.assertEqual(channels.reachable_on(self.teacher.person), ["email"])
+
+    def test_pressing_accept_confirms_the_teacher(self):
+        self.link_telegram(self.teacher.person, "777")
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+
+        telegram_bot.handle_update(self.button("777", f"inv:accept:{invitation.pk}"))
+
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, models.Invitation.Status.ACCEPTED)
+        self.assertEqual(invitation.response_channel, models.Invitation.Channel.TELEGRAM)
+        self.assertEqual(self.slot.assigned_teacher, self.teacher)
+
+    def test_the_answered_message_is_rewritten_so_it_cannot_be_pressed_again(self):
+        self.link_telegram(self.teacher.person, "777")
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        telegram_bot.handle_update(self.button("777", f"inv:decline:{invitation.pk}"))
+        self.assertIn("editMessageText", self.methods_called())
+        self.assertIn("answerCallbackQuery", self.methods_called())
+
+    def test_a_forwarded_button_cannot_answer_for_somebody_else(self):
+        self.link_telegram(self.other.person, "888")
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+
+        telegram_bot.handle_update(self.button("888", f"inv:accept:{invitation.pk}"))
+
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, models.Invitation.Status.PENDING)
+        self.assertEqual(models.Assignment.objects.count(), 0)
+
+    def test_a_button_from_an_unknown_chat_does_nothing(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        telegram_bot.handle_update(self.button("4242", f"inv:accept:{invitation.pk}"))
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, models.Invitation.Status.PENDING)
+
+    def test_one_bad_update_does_not_stop_the_bot(self):
+        telegram_bot.handle_update({"message": {"chat": {}, "text": "/schedule"}})
+        telegram_bot.handle_update({"nonsense": True})
+        telegram_bot.handle_update({"callback_query": {"id": "x", "data": "rubbish"}})
+
+    def test_the_connection_link_carries_the_token(self):
+        notify.queue_chat_link(self.teacher.person)
+        account = models.ChatAccount.objects.get(person=self.teacher.person)
+        row = models.Notification.objects.get(kind=models.Notification.Kind.CHAT_LINK)
+        self.assertIn(f"?start={account.link_token}", row.body)
+        self.assertIn("isha_delhi_up_bot", row.body)
+
+    def test_an_already_connected_person_is_not_sent_another_link(self):
+        self.link_telegram(self.teacher.person, "777")
+        self.assertIsNone(notify.queue_chat_link(self.teacher.person))
+
+    def test_the_rollout_command_skips_teachers_with_no_email(self):
+        self.teacher.person.email = ""
+        self.teacher.person.save()
+        call_command("invite_to_telegram", verbosity=0)
+        self.assertEqual(
+            list(
+                models.Notification.objects.filter(
+                    kind=models.Notification.Kind.CHAT_LINK
+                ).values_list("person__full_name", flat=True)
+            ),
+            ["Bhavesh Rao"],
+        )
+
+
+@override_settings(**FAKE_TELEGRAM)
+class TelegramWebhookTests(ChannelFixture):
+    """The public door Telegram posts through — and everything it turns away."""
+
+    def test_the_wrong_secret_in_the_path_is_refused(self):
+        response = self.client.post(
+            "/telegram/wrong/", data="{}", content_type="application/json"
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_a_mismatched_header_is_refused_even_with_the_right_path(self):
+        response = self.client.post(
+            "/telegram/s3cret/",
+            data="{}",
+            content_type="application/json",
+            headers={"x-telegram-bot-api-secret-token": "not-it"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    @override_settings(TELEGRAM_WEBHOOK_SECRET="")
+    def test_no_secret_configured_means_the_door_is_shut(self):
+        response = self.client.post(
+            "/telegram//", data="{}", content_type="application/json"
+        )
+        self.assertIn(response.status_code, (403, 404))
+
+    def test_a_valid_update_is_accepted_and_handled(self):
+        with mock.patch("core.telegram_bot.handle_update") as handler:
+            response = self.client.post(
+                "/telegram/s3cret/",
+                data='{"update_id": 1}',
+                content_type="application/json",
+                headers={"x-telegram-bot-api-secret-token": "s3cret"},
+            )
+        self.assertEqual(response.status_code, 200)
+        handler.assert_called_once()
+
+    def test_a_handler_failure_still_returns_200(self):
+        """An error status makes Telegram redeliver the same update for hours."""
+        with mock.patch("core.telegram_bot.handle_update", side_effect=Exception("boom")):
+            response = self.client.post(
+                "/telegram/s3cret/",
+                data='{"update_id": 1}',
+                content_type="application/json",
+            )
+        self.assertEqual(response.status_code, 200)
+
+    def test_a_body_that_is_not_json_is_rejected_cleanly(self):
+        response = self.client.post(
+            "/telegram/s3cret/", data="not json", content_type="application/json"
+        )
+        self.assertEqual(response.status_code, 400)
+
+
+class PublicReplyTests(ChannelFixture):
+    """Teachers answer without signing in — the token in the link is the authorisation."""
+
+    def test_opening_the_link_only_confirms_and_changes_nothing(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        response = self.client.get(f"/reply/{invitation.token}/accept/")
+        self.assertEqual(response.status_code, 200)
+        invitation.refresh_from_db()
+        self.assertEqual(
+            invitation.status,
+            models.Invitation.Status.PENDING,
+            "a link preview must not answer for anybody",
+        )
+
+    def test_posting_the_confirmation_applies_the_answer(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        response = self.client.post(f"/reply/{invitation.token}/accept/")
+        self.assertEqual(response.status_code, 200)
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, models.Invitation.Status.ACCEPTED)
+
+    def test_an_unknown_token_is_a_404(self):
+        self.assertEqual(self.client.get("/reply/made-up/accept/").status_code, 404)
+
+    def test_declining_frees_the_slot(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        self.client.post(f"/reply/{invitation.token}/decline/")
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, models.Invitation.Status.DECLINED)
+        self.assertIsNone(self.slot.assigned_teacher)
+
+
+class BackfillTests(ChannelFixture):
+    """Switching the invitation workflow on for programs the workbook imported bare."""
+
+    def make_bare_program(self, **kwargs):
+        return models.Program.objects.create(
+            program_type=kwargs.pop("program_type", self.program_type),
+            centre=self.centre,
+            start_date=timezone.localdate() + timedelta(days=60),
+            end_date=timezone.localdate() + timedelta(days=61),
+            **kwargs,
+        )
+
+    def test_slots_are_created_from_the_type_template(self):
+        models.SlotTemplate.objects.create(
+            program_type=self.program_type,
+            role=models.SlotTemplate.Role.CONDUCTING,
+            required_training=self.ie,
+        )
+        program = self.make_bare_program()
+
+        call_command("backfill_programs", verbosity=0)
+
+        slot = program.teacher_slots.get()
+        self.assertEqual(slot.required_training, self.ie)
+
+    def test_a_program_that_already_has_slots_is_left_alone(self):
+        models.SlotTemplate.objects.create(
+            program_type=self.program_type, role=models.SlotTemplate.Role.CONDUCTING
+        )
+        call_command("backfill_programs", verbosity=0)
+        self.assertEqual(self.program.teacher_slots.count(), 1, "no duplicate slot")
+
+    def test_the_language_comes_from_the_types_default(self):
+        self.program_type.default_language = self.hindi
+        self.program_type.save()
+        program = self.make_bare_program()
+
+        call_command("backfill_programs", verbosity=0)
+
+        program.refresh_from_db()
+        self.assertEqual(program.language, self.hindi)
+
+    def test_a_language_already_set_is_never_overwritten(self):
+        english = models.Language.objects.get(name="English")
+        self.program_type.default_language = self.hindi
+        self.program_type.save()
+        program = self.make_bare_program(language=english)
+
+        call_command("backfill_programs", verbosity=0)
+
+        program.refresh_from_db()
+        self.assertEqual(program.language, english)
+
+    def test_milestones_are_created_from_the_categorys_rules(self):
+        program = self.make_bare_program()
+        call_command("backfill_programs", verbosity=0)
+        self.assertEqual(program.stage_statuses.count(), 5)
+
+    def test_a_dry_run_changes_nothing(self):
+        models.SlotTemplate.objects.create(
+            program_type=self.program_type, role=models.SlotTemplate.Role.CONDUCTING
+        )
+        program = self.make_bare_program()
+        call_command("backfill_programs", "--dry-run", verbosity=0)
+        self.assertEqual(program.teacher_slots.count(), 0)
+        self.assertEqual(program.stage_statuses.count(), 0)
+
+    def test_past_programs_are_left_out_unless_asked_for(self):
+        models.SlotTemplate.objects.create(
+            program_type=self.program_type, role=models.SlotTemplate.Role.CONDUCTING
+        )
+        past = models.Program.objects.create(
+            program_type=self.program_type,
+            centre=self.centre,
+            start_date=timezone.localdate() - timedelta(days=10),
+            end_date=timezone.localdate() - timedelta(days=9),
+        )
+        call_command("backfill_programs", verbosity=0)
+        self.assertEqual(past.teacher_slots.count(), 0)
+
+        call_command("backfill_programs", "--include-past", verbosity=0)
+        self.assertEqual(past.teacher_slots.count(), 1)
+
+
+class StaffingScreenTests(ChannelFixture):
+    def setUp(self):
+        User.objects.create_user("coordinator", "c@example.org", "pw")
+        self.client.login(username="coordinator", password="pw")
+
+    def test_the_staffing_queue_lists_slots_with_no_teacher(self):
+        response = self.client.get(reverse("staffing"))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(self.slot, response.context["slots"])
+
+    def test_a_filled_slot_drops_out_of_the_queue(self):
+        models.Assignment.objects.create(teacher_slot=self.slot, teacher=self.teacher)
+        response = self.client.get(reverse("staffing"))
+        self.assertNotIn(self.slot, response.context["slots"])
+
+    def test_a_withdrawn_assignment_puts_the_slot_back_in_the_queue(self):
+        assignment = models.Assignment.objects.create(
+            teacher_slot=self.slot, teacher=self.teacher
+        )
+        assignment.withdrawn_at = timezone.now()
+        assignment.save()
+        response = self.client.get(reverse("staffing"))
+        self.assertIn(self.slot, response.context["slots"])
+
+    def test_the_slot_page_ranks_the_candidates(self):
+        response = self.client.get(reverse("slot_detail", args=[self.slot.pk]))
+        self.assertEqual(response.status_code, 200)
+        names = [row["teacher"].person.full_name for row in response.context["candidates"]]
+        self.assertIn("Anita Sharma", names)
+
+    def test_inviting_from_the_slot_page_queues_the_message(self):
+        self.client.post(
+            reverse("invite", args=[self.slot.pk]), {"teacher": self.teacher.pk}
+        )
+        self.assertEqual(
+            models.Invitation.objects.filter(teacher_slot=self.slot).count(), 1
+        )
+        self.assertTrue(
+            models.Notification.objects.filter(
+                kind=models.Notification.Kind.INVITATION
+            ).exists()
+        )
+
+    def test_a_coordinator_can_record_an_answer_that_arrived_by_phone(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        self.client.post(
+            reverse("record_reply", args=[invitation.pk]), {"decision": "accept"}
+        )
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, models.Invitation.Status.ACCEPTED)
+        self.assertEqual(invitation.response_channel, models.Invitation.Channel.WEB)
+
+    def test_saving_a_shortlist_stores_it_in_rank_order(self):
+        self.client.post(reverse("build_shortlist", args=[self.slot.pk]))
+        ranks = list(self.slot.shortlist.order_by("rank").values_list("rank", flat=True))
+        self.assertEqual(ranks, sorted(ranks))
+        self.assertGreater(len(ranks), 0)
+
+    def test_the_message_log_needs_a_login(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("notification_log")).status_code, 302)

@@ -4,8 +4,9 @@ Scheduling and program management for the Isha Foundation's Delhi/UP region — 
 program catalog, centres and venues, the Ishanga and Hatha Yoga Teacher roster, the
 teacher invitation cycle, milestone deadlines, and attendance.
 
-Currently at **Phase 1**: the database, the admin back office, and the migration from
-the region's existing workbook. See [docs/roadmap.md](docs/roadmap.md) for what comes next.
+Currently at **Phase 5**: the database and back office, the coordinator screens, the
+reminder engine, the teacher invitation cycle, and a Telegram bot teachers answer from.
+See [docs/roadmap.md](docs/roadmap.md) for what comes next.
 
 ## Running it on your machine
 
@@ -31,10 +32,19 @@ Then open http://127.0.0.1:8000/ and sign in. The admin back office is at `/admi
 | `/` | **What's due** — the board. Milestones grouped by stage, overdue first, with one-click "mark done". Only shows programs that have not yet happened |
 | `/programs/` | Every program, filterable by status, category, centre, and free text |
 | `/programs/<id>/` | One program: milestones, teacher slots, day-wise attendance, registration figures |
+| `/staffing/` | **Slots with no teacher**, soonest first — the queue the invitation cycle is worked from |
+| `/slots/<id>/` | One slot: everyone qualified, ranked, with the button that invites them |
 | `/teachers/` | The roster, filterable by training and home centre; flags teachers with no email |
-| `/teachers/<id>/` | One teacher: what they have coming up, what they have already taught, their trainings, languages and contact details, and any dates they have declared unavailable |
+| `/teachers/<id>/` | One teacher: what they have coming up, what they have already taught, their trainings, languages and contact details, dates they have declared unavailable, and their Telegram connection |
+| `/notifications/` | **Messages** — everything the system has queued, sent, or could not deliver, with the reason |
+| `/reply/<token>/…` | The accept and decline links in an invitation. **No sign-in** — see below |
 
 The interface is English only; Hindi appears solely as program data.
+
+Teachers are not users of this system and never will be. They answer an invitation by
+tapping a button in Telegram or a link in an email; the unguessable token in that link is
+the authorisation. Asking a volunteer teacher to hold a password in order to answer one
+question would lose more replies than it would protect.
 
 ## The look
 
@@ -113,11 +123,60 @@ Rows are pre-filled with a best guess wherever one can be made, so the job is ch
 rather than typing. The loader validates every value and reports anything it cannot
 understand with its row number — a typo in one row never spoils the rest.
 
+## Reminders, invitations, and the Telegram bot
+
+Nothing is sent until one command runs, so this is the one thing that must be scheduled —
+every five minutes is plenty:
+
+```bash
+python manage.py send_due_notifications
+python manage.py send_due_notifications --dry-run    # what is queued and due, sends nothing
+```
+
+It does two things. First it sweeps the whole database working out which messages *ought*
+to exist — stage-due alerts to their owners, program reminders at 28/14/7/3/1 days,
+nudges on unanswered invitations, invitations past their deadline. Then it sends whatever
+has come due. Both halves are safe to repeat: every queued message carries a key
+describing what it is *about*, so a second sweep queues nothing twice, and a cron that
+missed two days catches up on the next tick. No message queue, no worker, no Redis.
+
+Every offset is a row in the `Setting` table, editable in the admin.
+
+Messages go out over **Telegram first and email second**, per person, whichever they can
+be reached on. Setting that up takes about ten minutes and is written out step by step in
+**[docs/telegram-setup.md](docs/telegram-setup.md)**. With no bot token configured the
+whole thing quietly reduces to email, which is how it behaves today.
+
+An invitation carries **Accept** and **Decline**: buttons inside Telegram, links inside
+the email. Both land in the same place. A teacher can also send the bot `/schedule` for
+what they have coming up, or `/away 12 Aug 2026 to 20 Aug 2026` to take themselves out of
+consideration for some dates.
+
+When a teacher declines or lets an invitation expire, the system **proposes** the next
+name on the shortlist to the coordinators and stops. It never invites anybody by itself —
+teacher selection is the one thing the region was clear should stay in human hands.
+
+## Switching the invitation workflow on for the imported schedule
+
+The old workbook recorded what was scheduled, not how it should be staffed, so most
+imported programs have no teacher slots at all — and a program with no slots cannot be
+staffed. Once slot templates and default languages are set on the program types:
+
+```bash
+python manage.py backfill_programs --dry-run
+python manage.py backfill_programs
+```
+
+It only fills blanks — programs that already have slots, a language or milestones are left
+alone — so it is safe to run again after every round of catalog tidying. Its output names
+the program types still missing a template.
+
 ## Where things are
 
 | Path | What |
 |---|---|
 | [docs/admin-guide.md](docs/admin-guide.md) | **Running the back office** — checking the data, adding programs and teachers, what deletes silently, what not to do. The handover document for whoever looks after the data |
+| [docs/telegram-setup.md](docs/telegram-setup.md) | **Setting up the bot** — BotFather, connecting teachers, the server webhook, and what to check when it misbehaves |
 | [CONTEXT.md](CONTEXT.md) | The vocabulary. Read this first — it defines Ishanga, Training, Program, Session, and the rest |
 | [docs/schema.md](docs/schema.md) | The database design and why it is shaped this way |
 | [docs/sheet-analysis.md](docs/sheet-analysis.md) | What the region's workbook contains and every data problem found in it |
@@ -125,8 +184,12 @@ understand with its row number — a typo in one row never spoils the rest.
 | [docs/interview-notes.md](docs/interview-notes.md) | Every requirement decision and why it was made |
 | [docs/adr/](docs/adr/) | The two decisions that would be expensive to reverse |
 | `core/models/` | The domain, split by area: people, places, catalog, programs, workflow, process, notifications |
+| `core/channels/` | The only code that knows what a Telegram chat id or an SMTP server is. One file per channel |
+| `core/notify.py` | What to say, who to say it to, and when — the queueing sweeps and the sender |
+| `core/inviting.py` | Ranking candidates, sending an invitation, and applying whatever answer comes back |
+| `core/telegram_bot.py` | The bot's side of the conversation — one handler for both the webhook and the poller |
 | `core/admin.py` | The back-office screens |
-| `core/management/commands/` | `seed_reference`, `import_sheet`, `check_import`, `make_worksheets`, `load_worksheets` |
+| `core/management/commands/` | `seed_reference`, `import_sheet`, `check_import`, `make_worksheets`, `load_worksheets`, `backfill_programs`, `send_due_notifications`, `invite_to_telegram`, `run_telegram_bot`, `set_telegram_webhook` |
 
 ## How teacher eligibility works
 

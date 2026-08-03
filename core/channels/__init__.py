@@ -39,6 +39,8 @@ __all__ = [
     "channel_order",
     "reachable_on",
     "deliver",
+    "deliver_tracked",
+    "update_sent",
 ]
 
 
@@ -53,11 +55,15 @@ def reachable_on(person):
     return [name for name in channel_order() if CHANNELS[name].address_for(person)]
 
 
-def deliver(message, person, order=None):
-    """Send ``message`` to ``person``. Returns the channel that took it.
+def deliver_tracked(message, person, order=None):
+    """Send ``message`` to ``person``, saying where it went and how to find it again.
 
-    Raises :class:`Undeliverable` if every channel refused, with all the reasons —
-    a message nobody could deliver must never look like one nobody tried to.
+    Returns ``(channel name, reference)``. The reference is the provider's own id for
+    what was sent — Telegram's message id, empty from channels that have no such thing —
+    and it is what lets the program brief keep an already-sent card up to date.
+
+    Raises :class:`Undeliverable` if every channel refused, with all the reasons — a
+    message nobody could deliver must never look like one nobody tried to.
     """
     problems = []
     for name in order or channel_order():
@@ -67,11 +73,29 @@ def deliver(message, person, order=None):
             problems.append(f"{name}: no address on file")
             continue
         try:
-            channel.send(message, address)
-            return name
+            reference = channel.send(message, address)
+            return name, str(reference or "")
         except Exception as exc:  # noqa: BLE001 — the reason is reported, not swallowed
             problems.append(f"{name}: {exc}")
     raise Undeliverable("; ".join(problems) or "no channels configured")
+
+
+def deliver(message, person, order=None):
+    """Send ``message`` to ``person``. Returns the channel that took it."""
+    name, _reference = deliver_tracked(message, person, order=order)
+    return name
+
+
+def update_sent(channel_name, message, address, reference):
+    """Rewrite something already delivered. Returns whether the copy actually changed.
+
+    Quietly does nothing on a channel that cannot rewrite what it has sent, so callers
+    can ask unconditionally and let the channel layer keep the difference to itself.
+    """
+    channel = CHANNELS.get(channel_name)
+    if not channel or not channel.can_update_sent_messages:
+        return False
+    return bool(channel.update(message, address, reference))
 
 
 def site_url(path=""):

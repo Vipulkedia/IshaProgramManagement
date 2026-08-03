@@ -95,6 +95,85 @@
   {% endif %}
 </div>
 
+<div class="card">
+  <div class="card-head">
+    <h2>Program brief</h2>
+    <span class="note">
+      {% if brief_circulated %}{{ brief_confirmed }} of {{ brief|length }} confirmed{% else %}not circulated yet{% endif %}
+      <form method="post" action="{% url 'circulate_brief' program.pk %}" style="display:inline">
+        {% csrf_token %}
+        <button class="btn btn-small" type="submit">
+          {% if brief_circulated %}Send to anyone new &amp; refresh{% else %}Circulate the brief{% endif %}
+        </button>
+      </form>
+    </span>
+  </div>
+  {% if brief %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Role</th><th>Name</th><th>Sent by</th><th>Standing</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for row in brief %}
+            <tr>
+              <td>{{ row.role_label }}</td>
+              <td>
+                {{ row.person.full_name }}
+                {% if row.person.whatsapp_number %}<span class="sub">{{ row.person.whatsapp_number }}</span>{% endif %}
+              </td>
+              <td>
+                {% if row.circulated_at %}
+                  {{ row.get_copy_channel_display }}
+                  <span class="sub">{{ row.circulated_at|date:"j M, H:i" }}</span>
+                {% else %}
+                  <span class="muted">not sent</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if row.standing == 'confirmed' %}
+                  <span class="pill pill-ok">Confirmed</span>
+                  <span class="sub">{{ row.responded_at|date:"j M, H:i" }} by {{ row.get_response_channel_display|lower }}</span>
+                {% elif row.standing == 'problem' %}
+                  <span class="pill pill-danger">Problem</span>
+                  <span class="sub">{{ row.note|default:"no detail given" }}</span>
+                {% else %}
+                  <span class="pill pill-warn">Yet to confirm</span>
+                {% endif %}
+              </td>
+              <td class="num">
+                {% if row.standing != 'confirmed' %}
+                  <form method="post" action="{% url 'record_brief_answer' row.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="decision" value="confirm">
+                    <button class="btn btn-small" type="submit">Confirm for them</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="card-body">
+      <p class="muted">
+        Everyone here holds the same card. When one of them confirms, every other copy is
+        rewritten within a second — nobody is notified about somebody else's answer, they
+        simply see it next time they look. Answers taken over the phone can be entered here
+        and travel the same way.
+      </p>
+    </div>
+  {% else %}
+    <div class="empty">
+      Nobody has been written to yet. Circulating sends every teacher and coordinator on
+      this program the same card — dates, venue, map link, and everyone's name and number —
+      with a Confirm button that updates all the other copies.
+      {% if brief_expected %}{{ brief_expected }} people would receive it.
+      {% else %}No teachers or coordinators are on this program yet, so there is nobody to send it to.{% endif %}
+    </div>
+  {% endif %}
+</div>
+
 <div class="two-col">
   <div class="card">
     <div class="card-head"><h2>Teachers</h2></div>

@@ -46,10 +46,25 @@ class Message:
 class BaseChannel:
     name = ""
 
+    #: Whether a message already delivered can later be rewritten in place. True only of
+    #: Telegram among the three: email has no such notion at all, and WhatsApp's Cloud
+    #: API offers no edit call. The program brief uses this to decide between keeping one
+    #: card current and posting a fresh note when something changes — a real difference
+    #: in what a provider can do, declared here rather than guessed at by callers.
+    can_update_sent_messages = False
+
     def address_for(self, person):
         """Where this channel would send to, or an empty value if it cannot reach them."""
         raise NotImplementedError
 
     def send(self, message, address):
-        """Deliver, or raise. Returning normally means it went."""
+        """Deliver, or raise. Returning normally means it went.
+
+        Returns the provider's own reference for what was sent, where there is one, so
+        it can be brought up to date later. Channels with nothing to return give ``""``.
+        """
+        raise NotImplementedError
+
+    def update(self, message, address, reference):
+        """Rewrite something already sent. Only ever called when the flag above is set."""
         raise NotImplementedError

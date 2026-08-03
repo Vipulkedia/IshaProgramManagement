@@ -36,17 +36,21 @@ ADDONS = [
     ("SHOONYA", "Shoonya Intensive"),
 ]
 
+# The third value decides one word in every message about the program: whether the people
+# teaching it are addressed as Ishangas or as teachers. On for the IE lineage and the
+# advanced programs, which is where Shoonya sits; off for Hatha Yoga. The rest start off
+# and are the region's to turn on in the admin.
 CATEGORIES = [
-    ("IE", "Inner Engineering"),
-    ("HY", "Hatha Yoga"),
-    ("SADHANA_SUPPORT", "Sadhana Support"),
-    ("ADV_PGM", "Advanced Programs"),
-    ("DEVI", "Devi"),
-    ("NURTURING", "Nurturing"),
-    ("OUTREACH", "Outreach"),
-    ("TRAINING", "Training"),
-    ("EVENTS", "Events"),
-    ("HOLIDAY", "Holiday"),
+    ("IE", "Inner Engineering", True),
+    ("HY", "Hatha Yoga", False),
+    ("SADHANA_SUPPORT", "Sadhana Support", True),
+    ("ADV_PGM", "Advanced Programs", True),
+    ("DEVI", "Devi", False),
+    ("NURTURING", "Nurturing", False),
+    ("OUTREACH", "Outreach", False),
+    ("TRAINING", "Training", False),
+    ("EVENTS", "Events", False),
+    ("HOLIDAY", "Holiday", False),
 ]
 
 STAGES = [
@@ -90,6 +94,7 @@ SETTINGS = [
     ("invitation-min-lead-days", "2", "An invitation deadline never falls later than this many days before the program"),
     ("stage-alert-lead-days", "7", "Warn the stage owner this many days before a milestone falls due"),
     ("channel-order", "telegram,email", "Which way to try reaching people, first to last. Email should stay last: it is the one everybody has"),
+    ("brief-lead-days", "0", "Circulate the program brief this many days before a program starts. 0 means never automatically — briefs then go out only when somebody presses Circulate. Set it to 7 to match the region's own habit"),
 ]
 
 
@@ -138,8 +143,10 @@ class Command(BaseCommand):
         )
         self.say(f"Trainings: {models.Training.objects.count()}")
 
-        for code, name in CATEGORIES:
-            models.ProgramCategory.objects.update_or_create(code=code, defaults={"name": name})
+        for code, name, ishanga in CATEGORIES:
+            models.ProgramCategory.objects.update_or_create(
+                code=code, defaults={"name": name, "uses_ishanga_wording": ishanga}
+            )
         self.say(f"Program categories: {models.ProgramCategory.objects.count()}")
 
         for code, name, order in STAGES:

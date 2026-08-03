@@ -12,7 +12,7 @@ caught up on the next one.
 
 from django.core.management.base import BaseCommand
 
-from core import notify
+from core import briefing, notify
 from core.models import Notification
 
 
@@ -51,6 +51,18 @@ class Command(BaseCommand):
             ).count()
             self.stdout.write(f"{waiting} waiting to go out. Nothing sent (--queue-only).")
             return
+
+        # Briefs are not queued rows — they are live cards that get edited in place —
+        # so they are circulated here rather than swept up by send_due below. Does
+        # nothing at all unless the region has set brief-lead-days above zero.
+        briefs = briefing.circulate_due()
+        if briefs:
+            people = sum(run["sent"] for run in briefs.values())
+            self.stdout.write(
+                f"Circulated the brief for {len(briefs)} program"
+                f"{'' if len(briefs) == 1 else 's'} — {people} card"
+                f"{'' if people == 1 else 's'} sent."
+            )
 
         tally = notify.send_due(limit=options["limit"])
         routes = ", ".join(f"{n} by {name}" for name, n in tally["by_channel"].items())

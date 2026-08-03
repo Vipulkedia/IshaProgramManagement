@@ -22,7 +22,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from . import channels, inviting, models, notify, telegram_bot
+from . import briefing, channels, inviting, models, notify, telegram_bot
 
 logger = logging.getLogger(__name__)
 
@@ -256,6 +256,10 @@ def program_detail(request, pk):
         .order_by("sort_order")
     )
 
+    brief = list(
+        program.brief_recipients.select_related("person").order_by("sort_order", "pk")
+    )
+
     return render(
         request,
         "program_detail.html",
@@ -266,8 +270,96 @@ def program_detail(request, pk):
             "slots": slots,
             "sessions": program.sessions.select_related("attendance").order_by("session_date"),
             "registration": getattr(program, "registration", None),
+            "brief": brief,
+            "brief_confirmed": sum(
+                1
+                for row in brief
+                if row.standing == models.BriefRecipient.Standing.CONFIRMED
+            ),
+            "brief_circulated": any(row.circulated_at for row in brief),
+            "brief_expected": len(
+                [
+                    row
+                    for row in briefing.roster(program)
+                    if row["person"] and not row["duplicate"] and row["person"].is_active
+                ]
+            ),
         },
     )
+
+
+@login_required
+@require_POST
+def circulate_brief(request, pk):
+    """Send the program brief, or bring every copy of it up to date.
+
+    The same button does both, because they are the same act from where a coordinator
+    stands: make everyone's copy say what is true now. Nobody who already holds a card
+    is written to twice.
+    """
+    program = get_object_or_404(
+        models.Program.objects.select_related(
+            "program_type", "program_type__category", "centre", "venue", "language"
+        ),
+        pk=pk,
+    )
+    try:
+        summary = briefing.circulate(program)
+    except Exception as exc:  # noqa: BLE001 — reported on screen, not a 500
+        logger.exception("could not circulate the brief for program %s", pk)
+        messages.error(request, f"The brief could not go out: {exc}")
+        return redirect("program_detail", pk=pk)
+
+    parts = []
+    if summary["sent"]:
+        parts.append(f"{summary['sent']} sent")
+    if summary["refreshed"]:
+        parts.append(f"{summary['refreshed']} brought up to date")
+    if summary["unreachable"]:
+        parts.append(
+            f"{summary['unreachable']} with no email or Telegram on file — see the "
+            f"roster below"
+        )
+    if summary["failed"]:
+        parts.append(f"{summary['failed']} failed")
+    if not parts:
+        parts.append("nothing to do — every copy was already correct")
+
+    (messages.error if summary["failed"] else messages.success)(
+        request, f"Program brief for {summary['people']} people: " + ", ".join(parts) + "."
+    )
+    return redirect("program_detail", pk=pk)
+
+
+@login_required
+@require_POST
+def record_brief_answer(request, pk):
+    """A coordinator entering an answer that arrived by phone or in person."""
+    recipient = get_object_or_404(
+        models.BriefRecipient.objects.select_related(
+            "person",
+            "program",
+            "program__program_type",
+            "program__program_type__category",
+            "program__centre",
+            "program__venue",
+            "program__language",
+        ),
+        pk=pk,
+    )
+    standing = (
+        models.BriefRecipient.Standing.CONFIRMED
+        if request.POST.get("decision") == "confirm"
+        else models.BriefRecipient.Standing.PROBLEM
+    )
+    _changed, reply = briefing.answer(
+        recipient,
+        standing,
+        models.BriefRecipient.Channel.WEB,
+        note=request.POST.get("note", "").strip()[:200],
+    )
+    messages.success(request, f"{recipient.person.full_name}: {reply}")
+    return redirect("program_detail", pk=recipient.program_id)
 
 
 @login_required
@@ -572,6 +664,59 @@ def invitation_response(request, token, decision):
             "confirming": False,
             "applied": applied,
             "reply": reply,
+        },
+    )
+
+
+def brief_response(request, token, decision):
+    """The Confirm link in a brief that went out by email. No sign-in, by design.
+
+    Same reasoning as the invitation links above: the people answering are not users of
+    this system and never will be. The unguessable token is the authorisation, and all
+    it can do is set one person's standing on one program.
+    """
+    recipient = get_object_or_404(
+        models.BriefRecipient.objects.select_related(
+            "person",
+            "program",
+            "program__program_type",
+            "program__program_type__category",
+            "program__centre",
+            "program__venue",
+            "program__language",
+        ),
+        token=token,
+    )
+    confirming = decision == "confirm"
+
+    # GET only asks; the change happens on POST. Mail clients and chat apps fetch links
+    # to build previews, and a preview must not confirm a program on somebody's behalf.
+    if request.method != "POST":
+        return render(
+            request,
+            "brief_response.html",
+            {"recipient": recipient, "confirming": confirming, "asking": True},
+        )
+
+    _changed, reply = briefing.answer(
+        recipient,
+        models.BriefRecipient.Standing.CONFIRMED
+        if confirming
+        else models.BriefRecipient.Standing.PROBLEM,
+        models.BriefRecipient.Channel.EMAIL,
+        note=request.POST.get("note", "").strip()[:200],
+    )
+    return render(
+        request,
+        "brief_response.html",
+        {
+            "recipient": recipient,
+            "confirming": confirming,
+            "asking": False,
+            "reply": reply,
+            "roster": recipient.program.brief_recipients.select_related("person").order_by(
+                "sort_order", "pk"
+            ),
         },
     )
 

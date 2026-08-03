@@ -8,6 +8,15 @@ class ProgramCategory(models.Model):
 
     code = models.SlugField(max_length=40, unique=True)
     name = models.CharField(max_length=100)
+    uses_ishanga_wording = models.BooleanField(
+        default=False,
+        verbose_name="Address teachers as Ishangas",
+        help_text=(
+            "On for anything in an IE or Shoonya lineage. It changes only what messages "
+            "say — 'Conducting Ishanga' rather than 'Conducting teacher'. The roster holds "
+            "Hatha Yoga teachers too, so the stored word stays 'teacher' either way."
+        ),
+    )
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -47,11 +56,17 @@ class ProgramType(models.Model):
 
 
 class SlotTemplate(models.Model):
-    """The default teacher slots copied onto each new Program of this type."""
+    """The default teacher slots copied onto each new Program of this type.
+
+    Kept in step with :class:`~core.models.TeacherSlot.Role` by hand rather than shared,
+    because the two modules would otherwise import each other. Adding a role means
+    adding it in both places.
+    """
 
     class Role(models.TextChoices):
         CONDUCTING = "conducting", "Conducting"
         SUPPORTING = "supporting", "Supporting"
+        PRACTICE_CORRECTION = "practice_correction", "Practice correction"
 
     program_type = models.ForeignKey(
         ProgramType, on_delete=models.CASCADE, related_name="slot_templates"

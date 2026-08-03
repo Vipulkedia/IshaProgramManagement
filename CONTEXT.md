@@ -104,8 +104,12 @@ A geographic and organizational base belonging to one Region (Gurugram, Noida, F
 _Avoid_: Location, sector, branch
 
 **Venue**:
-A specific bookable space where Programs run — a single hall, not a campus. Sadhguru Sannidhi alone has several (Aroopa Hall, Sadhana Hall, Shrine, New Hall, Devi Sannidhanam, Lawn). Belongs to exactly one Centre. Has an ownership (Property vs Hired), a cost basis (free or paid — hired venues can be free too), a hall capacity, and a set of Facilities.
+A specific bookable space where Programs run — a single hall, not a campus. Sadhguru Sannidhi alone has several (Aroopa Hall, Sadhana Hall, Shrine, New Hall, Devi Sannidhanam, Lawn). Belongs to exactly one Centre. Has an ownership (Property vs Hired), a cost basis (free or paid — hired venues can be free too), a hall capacity, a set of Facilities, and a Map Link.
 _Avoid_: Hall, location, place
+
+**Map Link**:
+A link that opens a Venue in a maps app, pasted in from Google Maps' Share button. Carried on every Program Brief. Written addresses in this region are routinely ambiguous, and an Ishanga driving in from another city at five in the morning needs something to tap.
+_Avoid_: Directions, coordinates, pin
 
 **Venue Confirmation**:
 The centre's agreement that a Venue is available for a Program — a distinct milestone, due 10 weeks ahead (3 weeks for Satsang). Tracked per Program as Awaited, Confirmed, Online, or Not Applicable.
@@ -134,6 +138,14 @@ _Avoid_: Queue, backup list
 **Assignment**:
 The confirmed pairing of a Teacher and a Teacher Slot, created when an Invitation is accepted. Triggers automatic reminders and appears in the teacher's schedule.
 _Avoid_: Booking, allocation
+
+**Program Brief**:
+What everyone with a part to play in one Program is sent once it is staffed — dates, centre, hall, address, map link, and every teacher and coordinator with their role and phone number. Replaces the reply-all "program schedule email". Not a thread: each person holds their own copy of the same card, and every copy is rewritten in place whenever anybody answers, so all of them show the same roster (ADR-0003).
+_Avoid_: Schedule email, program email, broadcast
+
+**Confirmation**:
+One person's answer on a Program Brief — Confirmed, Yet to confirm, or a Problem with a short note. Replaces the "reply all" acknowledgement. Arrives by Telegram button, by the link in an email, or from a coordinator entering what somebody said on the phone; all three land on everyone's card identically. Distinct from an Invitation response, which decides *whether* somebody teaches — a Confirmation is given by someone already on the program, coordinators included.
+_Avoid_: Acknowledgement, RSVP, accept
 
 **Blackout Dates**:
 Date ranges a teacher has declared unavailable (holiday, travel), stored in this system — independent of their Google Calendar.

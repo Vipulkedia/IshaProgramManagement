@@ -147,11 +147,17 @@ class Session(models.Model):
 
 
 class TeacherSlot(models.Model):
-    """One teacher position on a Program, with its own required training."""
+    """One teacher position on a Program, with its own required training.
+
+    A program routinely carries several practice correction positions — the region's
+    own schedule emails name four on a 7-day — so the role is not unique per program
+    and slots are told apart by ``sort_order``.
+    """
 
     class Role(models.TextChoices):
         CONDUCTING = "conducting", "Conducting"
         SUPPORTING = "supporting", "Supporting"
+        PRACTICE_CORRECTION = "practice_correction", "Practice correction"
 
     program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name="teacher_slots")
     role = models.CharField(max_length=20, choices=Role.choices)

@@ -287,8 +287,12 @@ class NotificationQueueTests(ChannelFixture):
 
         call_command("send_due_notifications", verbosity=0)
 
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, ["bhavesh@example.org"])
+        # Asserted by recipient rather than by outbox length. The three-day reminder this
+        # sweep also queues is timed for 8 a.m., so from breakfast onwards it is due in
+        # the same pass and a count of one only held if the suite was run before then.
+        self.assertIn(
+            ["bhavesh@example.org"], [message.to for message in mail.outbox]
+        )
         self.assertEqual(
             models.Notification.objects.get(dedupe_key="due-now").status,
             models.Notification.Status.SENT,

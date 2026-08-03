@@ -6,6 +6,8 @@ urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("programs/", views.program_list, name="program_list"),
     path("programs/<int:pk>/", views.program_detail, name="program_detail"),
+    path("programs/<int:pk>/brief/", views.circulate_brief, name="circulate_brief"),
+    path("brief-lines/<int:pk>/record/", views.record_brief_answer, name="record_brief_answer"),
     path("stages/<int:pk>/toggle/", views.toggle_stage, name="toggle_stage"),
     path("teachers/", views.teacher_list, name="teacher_list"),
     path("teachers/<int:pk>/", views.teacher_detail, name="teacher_detail"),
@@ -23,6 +25,11 @@ urlpatterns = [
         "reply/<str:token>/<str:decision>/",
         views.invitation_response,
         name="invitation_response",
+    ),
+    path(
+        "brief/<str:token>/<str:decision>/",
+        views.brief_response,
+        name="brief_response",
     ),
     # Telegram posts here. The secret is part of the path, so an unknown URL 403s
     # before anything is parsed.

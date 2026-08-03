@@ -62,6 +62,16 @@ class Venue(models.Model):
     centre = models.ForeignKey(Centre, on_delete=models.PROTECT, related_name="venues")
     name = models.CharField(max_length=150)
     address = models.TextField(blank=True)
+    maps_url = models.URLField(
+        blank=True,
+        max_length=500,
+        help_text=(
+            "Link that opens this hall in a maps app. Find the venue in Google Maps, "
+            "press Share, and paste the link here. Written addresses in this region are "
+            "routinely wrong or ambiguous; a teacher arriving from another city needs "
+            "something they can tap, not something they have to interpret."
+        ),
+    )
     ownership = models.CharField(
         max_length=20, choices=Ownership.choices, default=Ownership.HIRED
     )

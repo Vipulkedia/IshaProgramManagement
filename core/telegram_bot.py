@@ -17,9 +17,9 @@ import re
 
 from django.utils import timezone
 
-from . import inviting, notify
+from . import briefing, inviting, notify
 from .channels import telegram
-from .models import BlackoutDate, ChatAccount, Invitation
+from .models import BlackoutDate, BriefRecipient, ChatAccount, Invitation
 
 logger = logging.getLogger(__name__)
 
@@ -308,12 +308,50 @@ def handle_message(message):
     ]
 
 
+def handle_brief_button(account, decision, raw_id):
+    """Confirm, or say there is a problem, on a program brief.
+
+    Nothing is written back to this one message: recording the answer refreshes every
+    copy of the card, this person's included, so the tick lands in their chat and in
+    everybody else's at the same moment. Saying so with ``None`` keeps the generic
+    handler from overwriting the freshly drawn card with a one-line acknowledgement.
+    """
+    recipient = (
+        BriefRecipient.objects.filter(pk=raw_id)
+        .select_related(
+            "person",
+            "program",
+            "program__program_type",
+            "program__program_type__category",
+            "program__centre",
+            "program__venue",
+            "program__language",
+        )
+        .first()
+    )
+    if not recipient:
+        return "", "That program brief no longer exists."
+    # Cards get forwarded. The button must not let somebody answer in another's name.
+    if recipient.person_id != account.person_id:
+        return "Not yours", "That brief was addressed to somebody else."
+
+    standing = (
+        BriefRecipient.Standing.CONFIRMED
+        if decision == "yes"
+        else BriefRecipient.Standing.PROBLEM
+    )
+    _changed, sentence = briefing.answer(
+        recipient, standing, BriefRecipient.Channel.TELEGRAM
+    )
+    return sentence, None
+
+
 def handle_callback(callback):
     """A button press. Returns ``(alert_text, replacement_text)``.
 
-    The originating message is rewritten with the outcome and its buttons removed, so
-    the chat history reads as a record of what was decided rather than as a live
-    control that can be pressed twice.
+    ``replacement_text`` of ``None`` means the button has already dealt with the message
+    itself and it must be left alone — the program brief rewrites its own card, and every
+    other copy of it, as part of recording the answer.
     """
     data = callback.get("data") or ""
     chat_id = (callback.get("message") or {}).get("chat", {}).get("id")
@@ -322,7 +360,11 @@ def handle_callback(callback):
         return "Not connected", UNKNOWN_CHAT
 
     parts = data.split(":")
-    if len(parts) != 3 or parts[0] != "inv":
+    if len(parts) != 3:
+        return "", "Sorry, I could not read that button."
+    if parts[0] == "brief":
+        return handle_brief_button(account, parts[1], parts[2])
+    if parts[0] != "inv":
         return "", "Sorry, I could not read that button."
 
     _, decision, raw_id = parts
@@ -399,6 +441,8 @@ def handle_update(update):
             callback = update["callback_query"]
             alert, reply = handle_callback(callback)
             telegram.answer_callback_query(callback.get("id"), alert)
+            if reply is None:
+                return True
             message = callback.get("message") or {}
             chat_id = message.get("chat", {}).get("id")
             message_id = message.get("message_id")

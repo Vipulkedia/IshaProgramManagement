@@ -1,5 +1,6 @@
 """Domain models, grouped by area. See docs/schema.md for the design and CONTEXT.md for the vocabulary."""
 
+from .briefing import BriefRecipient
 from .catalog import ProgramCategory, ProgramType, SlotTemplate
 from .notifications import ChatAccount, Notification, Setting
 from .people import (
@@ -36,6 +37,7 @@ from .workflow import Assignment, Invitation, ShortlistEntry
 __all__ = [
     "Assignment",
     "BlackoutDate",
+    "BriefRecipient",
     "CalendarConnection",
     "Centre",
     "CentreCoordinator",

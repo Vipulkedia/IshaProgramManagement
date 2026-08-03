@@ -18,6 +18,7 @@ class Notification(models.Model):
         INVITATION = "invitation", "Invitation"
         NUDGE = "nudge", "Invitation nudge"
         PROGRAM_REMINDER = "program_reminder", "Program reminder"
+        BRIEF = "brief", "Program brief"
         WEBLISTED = "weblisted", "Weblisted"
         STAGE_DUE = "stage_due", "Stage due"
         PROPOSAL = "proposal", "Next candidate proposed"

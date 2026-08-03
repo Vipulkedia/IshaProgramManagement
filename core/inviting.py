@@ -12,13 +12,16 @@ particular never hides anybody — teachers in this region travel, and a hard di
 filter would quietly rule out the person who would have said yes.
 """
 
+import logging
 from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
 
-from . import notify
+from . import briefing, notify
 from .models import Assignment, BlackoutDate, Invitation, Setting, ShortlistEntry
+
+logger = logging.getLogger(__name__)
 
 SHORTLIST_SIZE = 8
 
@@ -174,6 +177,7 @@ def record_response(invitation, accepted, channel):
     if accepted:
         invitation.accept(channel=channel)
         program = invitation.program
+        refresh_brief(program)
         return True, (
             f"Thank you. You are confirmed for {program.program_type.name} "
             f"({notify.when(program)})."
@@ -181,7 +185,26 @@ def record_response(invitation, accepted, channel):
 
     invitation.decline(channel=channel)
     notify.queue_proposal(invitation, reason="declined")
+    refresh_brief(invitation.program)
     return True, "Thank you for letting us know. We will ask someone else."
+
+
+def refresh_brief(program):
+    """Let anyone holding this program's brief see the roster change.
+
+    A slot filling or emptying is exactly the news the card exists to carry, and everyone
+    who already has one should see it without being sent anything. The newly assigned
+    teacher does not get their own card here — that needs a coordinator to circulate
+    again, which is the one place a human should stay in the loop.
+
+    Never allowed to fail: an accept is recorded whether or not eight chat messages could
+    be rewritten afterwards.
+    """
+    try:
+        return briefing.refresh(program)
+    except Exception:  # noqa: BLE001 — the answer is what matters, the cards can lag
+        logger.exception("could not refresh the brief for program %s", program.pk)
+        return 0
 
 
 def upcoming_for(teacher, limit=10):

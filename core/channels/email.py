@@ -25,3 +25,5 @@ class EmailChannel(BaseChannel):
             recipient_list=[address],
             fail_silently=False,
         )
+        # Nothing to hand back: a sent email cannot be pointed at again, let alone edited.
+        return ""

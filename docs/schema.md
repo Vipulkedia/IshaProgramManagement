@@ -161,7 +161,18 @@ Deadline = min(sent + 7 days, program start − 2 days). On decline or expiry th
 ## Notifications & settings
 
 **notification** — every outbound message, scheduled or sent; doubles as the audit log.
-`id, person_id, kind ('invitation'|'nudge'|'program_reminder'|'weblisted'|'stage_due'|'proposal'), program_id?, invitation_id?, channel ('email'|'whatsapp'), scheduled_for, sent_at, status`
+`id, person_id, kind ('invitation'|'nudge'|'program_reminder'|'brief'|'weblisted'|'stage_due'|'proposal'|'chat_link'), program_id?, invitation_id?, channel ('email'|'telegram'|'whatsapp'), scheduled_for, sent_at, status, dedupe_key (unique)`
+
+## Program brief
+
+**brief_recipient** — one person's place on one Program's brief; unique on `(program_id, person_id)`.
+`id, program_id, person_id, role_label, sort_order, standing ('awaiting'|'confirmed'|'problem'), responded_at, response_channel, note, copy_channel, copy_address, copy_reference, copy_fingerprint, circulated_at, token`
+
+The last five columns are what make the card live. `copy_reference` is the provider's id for the message that was sent — a Telegram `message_id` — and `copy_fingerprint` is a digest of what that copy currently shows, so a refresh that would change nothing is skipped rather than attempted (Telegram treats a no-op edit as an error). Email copies have a `copy_channel` and no `copy_reference`: they were delivered but cannot be rewritten, so **`circulated_at` answers "have they been written to", `copy_reference` answers "can their copy be edited"**, and conflating the two re-sends the brief to every email recipient on every run.
+
+`token` signs the no-login `/brief/<token>/confirm/` link, on the same reasoning as `invitation.token`.
+
+Confirmation is deliberately not a column on `assignment`: coordinators confirm too, and they hold no assignment. See ADR-0003.
 
 **setting** — `key, value` — reminder offsets, nudge days, deadline rules, so tuning needs no developer.
 

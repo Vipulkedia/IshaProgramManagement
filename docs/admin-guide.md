@@ -196,6 +196,12 @@ it is **paid**, its **hall capacity**, and its **facilities**. Capacity and faci
 what let the system judge whether a venue suits a program type, so a venue without them is
 half-entered.
 
+Also set the **address** and the **map link**. For the map link: find the hall in Google
+Maps, press **Share**, copy the link, paste it in. It goes onto every program brief, and it
+is the part people actually use — a written address here is often ambiguous, and someone
+driving in from another city at five in the morning needs something to tap. The venue list
+has a **Map** column showing at a glance which halls still need one.
+
 Venue data mostly does not exist yet — the old workbook's "Venue" column held a booking
 status, not a place. Building it out with centre representatives is the single biggest
 outstanding job.
@@ -239,6 +245,43 @@ takes thirty seconds rather than five minutes.
 **Admin → Core → Stage owners.** One row per category + stage + person. This is what
 makes the "Owner" column on the board say a name instead of "not set". Currently unset
 for most stages, which is why the board looks anonymous.
+
+### 6.9 Send the program brief
+
+This replaces the reply-all schedule email. Open the program from `/programs/` and press
+**Circulate the brief**. Everyone with a part to play — conducting and supporting
+Ishangas, practice correction Ishangas, program coordinators, the centre coordinator —
+gets the same card: dates, centre, hall, address, map link, and every person's role and
+phone number, with a **Confirm** button.
+
+The part worth understanding: **all the copies stay in step.** When one person confirms,
+every other copy is rewritten within a second, so the tick appears in everybody's chat at
+once. Nobody is notified about somebody else's answer — they just see the current picture
+whenever they look. That is what reply-all was for, without eight replies to eight people.
+
+- People on Telegram get the live card. People without Telegram get the same brief by
+  email with a Confirm link — their answer shows on everyone else's card too
+- Pressing the button again after a teacher is swapped or the venue is confirmed sends
+  nothing to anyone who already has a card; it just brings the copies up to date
+- Answers that arrive by phone go in from the same table — **Confirm for them**
+- Anyone with neither email nor Telegram is reported after sending. Their line still
+  appears on everyone else's card, so nobody is invisible
+
+To see the card before sending it to anyone:
+
+```
+python manage.py circulate_brief --program 811 --preview
+```
+
+**Ishanga or teacher?** The card says "Conducting Ishanga" for IE and Shoonya programs and
+"Conducting teacher" for Hatha Yoga. That comes from a tick on the category — Admin → Core
+→ Program categories → **Address teachers as Ishangas**. It is on for Inner Engineering,
+Sadhana Support and Advanced Programs. Check the rest and tick whichever the region calls
+Ishangas. It changes only the wording in messages, never the stored data.
+
+**Sending it automatically.** Off by default. Admin → Core → Settings → `brief-lead-days`.
+Set it to `7` and the brief goes out a week before each program, which is the region's own
+habit today. Leave it at `0` and briefs only go out when somebody presses the button.
 
 ---
 
@@ -352,9 +395,10 @@ raising before you trust the data.
 
 So you know where the edges are ([roadmap.md](roadmap.md) has the full plan):
 
-- **No email or WhatsApp** goes out yet. Reminders are Phase 3
-- **No invitation workflow.** Assignments are entered by hand; the shortlist, invitations
-  and accept/decline links are Phase 4
+- **No WhatsApp.** Email and Telegram both work; WhatsApp is waiting on Meta Business
+  approval, and until then WhatsApp numbers are contact details rather than a way to send
+- **No live map link on most venues**, so most briefs currently say "Map: not on file".
+  That is data entry, not code — see §6.3
 - **No create-program form** on the coordinator screens — the back office is how programs
   get added, which is why §6.1 is your job
 - **Programs have no language set** from the import, because the workbook never recorded

@@ -124,19 +124,42 @@ def send_message(chat_id, text, actions=(), reply_markup=None):
     return call("sendMessage", **params)
 
 
-def edit_message_text(chat_id, message_id, text):
-    """Replace a message's text and strip its buttons — used after a button is pressed.
+class MessageUnchanged(TelegramError):
+    """Telegram refuses an edit that would leave the message exactly as it is.
 
-    Leaving a live Accept button under a message the person has already answered invites
-    a second press and a confusing "that invitation is closed" reply.
+    Its own callers treat that as success — the message already says the right thing —
+    so it is raised as its own type rather than lost among real failures.
     """
-    return call(
-        "editMessageText",
-        chat_id=chat_id,
-        message_id=message_id,
-        text=text[:MAX_TEXT],
-        disable_web_page_preview=True,
-    )
+
+
+UNCHANGED_MARKER = "message is not modified"
+
+
+def edit_message_text(chat_id, message_id, text, actions=None):
+    """Replace a message's text — used after a button is pressed.
+
+    Buttons are dropped unless ``actions`` says otherwise. That is the right default for
+    an invitation: leaving a live Accept button under a message the person has already
+    answered invites a second press and a confusing "that invitation is closed" reply.
+    The program brief passes its actions back, because its buttons stay usable for as
+    long as the program is ahead of us.
+    """
+    params = {
+        "chat_id": chat_id,
+        "message_id": message_id,
+        "text": text[:MAX_TEXT],
+        "disable_web_page_preview": True,
+    }
+    # An empty keyboard is meaningful — it is how a keyboard is taken away — so the
+    # parameter is sent whenever actions were supplied at all, even if none survived.
+    if actions is not None:
+        params["reply_markup"] = keyboard_for(actions) or {"inline_keyboard": []}
+    try:
+        return call("editMessageText", **params)
+    except TelegramError as exc:
+        if UNCHANGED_MARKER in str(exc).lower():
+            raise MessageUnchanged(str(exc)) from None
+        raise
 
 
 def answer_callback_query(callback_query_id, text=""):
@@ -195,6 +218,7 @@ def link_url(token):
 
 class TelegramChannel(BaseChannel):
     name = "telegram"
+    can_update_sent_messages = True
 
     def address_for(self, person):
         if not is_configured():
@@ -204,11 +228,29 @@ class TelegramChannel(BaseChannel):
         ).exclude(address="").first()
         return account.address if account else ""
 
-    def send(self, message, address):
+    def render(self, message):
         text = message.body.strip()
         if message.subject:
             text = f"{message.subject}\n\n{text}" if text else message.subject
         # Actions with neither a callback nor a URL cannot become buttons; spelling them
         # out in the text is better than dropping them silently.
-        buttons = [a for a in message.actions if a.callback or a.url]
-        send_message(address, text, actions=buttons)
+        return text, [a for a in message.actions if a.callback or a.url]
+
+    def send(self, message, address):
+        text, buttons = self.render(message)
+        sent = send_message(address, text, actions=buttons)
+        return str((sent or {}).get("message_id", ""))
+
+    def update(self, message, address, reference):
+        """Bring an already-sent message up to date, buttons and all.
+
+        A message that already says exactly this is left alone rather than treated as a
+        failure — the brief refreshes every copy whenever anybody answers, and most of
+        those copies will already be correct.
+        """
+        text, buttons = self.render(message)
+        try:
+            edit_message_text(address, reference, text, actions=buttons)
+        except MessageUnchanged:
+            return False
+        return True

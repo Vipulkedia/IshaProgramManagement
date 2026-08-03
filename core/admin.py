@@ -144,6 +144,7 @@ class VenueAdmin(admin.ModelAdmin):
         "ownership",
         "is_paid",
         "hall_capacity",
+        "has_map",
         "facility_list",
         "is_active",
     ]
@@ -157,6 +158,13 @@ class VenueAdmin(admin.ModelAdmin):
     def facility_list(self, obj):
         return ", ".join(f.name for f in obj.facilities.all()) or "—"
 
+    # Every program brief carries this link, and a hall without one sends people looking
+    # for an address instead of tapping it. Worth being able to see at a glance which
+    # venues still need doing.
+    @admin.display(description="Map", boolean=True)
+    def has_map(self, obj):
+        return bool(obj.maps_url)
+
 
 # -------------------------------------------------------------------------- catalog
 
@@ -169,7 +177,9 @@ class SlotTemplateInline(admin.TabularInline):
 
 @admin.register(models.ProgramCategory)
 class ProgramCategoryAdmin(admin.ModelAdmin):
-    list_display = ["name", "code", "program_type_count", "is_active"]
+    list_display = ["name", "code", "uses_ishanga_wording", "program_type_count", "is_active"]
+    list_filter = ["uses_ishanga_wording", "is_active"]
+    list_editable = ["uses_ishanga_wording"]
     search_fields = ["name", "code"]
 
     @admin.display(description="Program types")
@@ -418,6 +428,26 @@ class ChatAccountAdmin(admin.ModelAdmin):
     @admin.display(description="Connected", boolean=True)
     def connected(self, obj):
         return obj.is_linked
+
+
+@admin.register(models.BriefRecipient)
+class BriefRecipientAdmin(admin.ModelAdmin):
+    list_display = ["person", "program", "role_label", "standing", "responded_at", "circulated_at"]
+    list_filter = ["standing", "response_channel", "copy_channel"]
+    search_fields = ["person__full_name", "role_label", "program__program_type__name"]
+    autocomplete_fields = ["person"]
+    list_select_related = ["person", "program", "program__program_type"]
+    # Where somebody's card is and what it currently says is bookkeeping the code owns.
+    # Typing a Telegram message id by hand could only ever break the link between a row
+    # and the message it is meant to keep current.
+    readonly_fields = [
+        "token",
+        "copy_channel",
+        "copy_address",
+        "copy_reference",
+        "copy_fingerprint",
+        "circulated_at",
+    ]
 
 
 @admin.register(models.Setting)

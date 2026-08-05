@@ -68,6 +68,15 @@ class Training(models.Model):
 
     code = models.SlugField(max_length=40, unique=True)
     name = models.CharField(max_length=100)
+    description = models.CharField(
+        max_length=250,
+        blank=True,
+        help_text=(
+            "What the short name stands for and what the qualification lets somebody "
+            "do. The region works in initials — SPS, IEC, HYT — and a volunteer meeting "
+            "them for the first time has nowhere else to look."
+        ),
+    )
     kind = models.CharField(max_length=20, choices=Kind.choices)
     rank = models.PositiveSmallIntegerField(
         null=True,

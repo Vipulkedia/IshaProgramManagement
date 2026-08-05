@@ -68,7 +68,9 @@ Every IE format sits on the progression. There is no separate qualification for 
 _Avoid_: Level, grade, "Trained For", IE format
 
 **SPS**:
-The first rung of the progression. An SPS Ishanga corrects practices, answers participant questions in WhatsApp groups, and supports practice-correction sessions — they do not conduct Satsangs or IE Programs.
+**Shambhavi Practice Support** — the first rung of the progression. An SPS Ishanga corrects Shambhavi Mahamudra, the practice taught in Inner Engineering Programs, answers participant questions in WhatsApp groups, and supports practice-correction sessions. They do not conduct Satsangs or IE Programs.
+
+Always written **SPS**, never expanded, in the database and on every screen and message — that is the region's own word for the rung and for the person. The expansion lives in the Training's description, for anyone meeting the initials for the first time.
 
 **Satsang**:
 The second rung. Qualified to conduct monthly Satsangs, and everything SPS covers.

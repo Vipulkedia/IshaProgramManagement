@@ -186,7 +186,7 @@ class Command(BaseCommand):
                     "If same-as, the roster name",
                     "If add: home centre",
                     "If add: languages (Hindi; English)",
-                    "If add: trainings (SPS; SATSANG; IE; IEC; IE_4D; IE_7D; GURU_POOJA; SHOONYA; HYT)",
+                    "If add: trainings (SPS; SATSANG; IEC; IE_4D; IE_7D; GURU_POOJA; SHOONYA; HYT; DEVI_SEVAKA)",
                     "If add: email",
                     "If add: phone",
                 ]
@@ -425,8 +425,8 @@ trained for, sorted by how often it runs this year — so the top rows matter mo
 tail can wait. Mark *Correct?* as `yes`, or overwrite the guess. Fill in supporting
 requirements where a program needs more than one teacher.
 
-Training codes: the progression, lowest to highest, is `SPS`, `SATSANG`, `IEC`,
-`IE_4D`, `IE_7D`; `IEO` and `IEW` sit outside it for now; add-ons are `GURU_POOJA`,
+Training codes: the progression, lowest to highest, is `SPS` (Shambhavi Practice
+Support), `SATSANG`, `IEC` (IE Completion), `IE_4D`, `IE_7D`; add-ons are `GURU_POOJA`,
 `SHOONYA`; Hatha Yoga certification is `HYT`; Devi work is `DEVI_SEVAKA`.
 
 Remember the progression cascades — asking for `SATSANG` also lets an IE 7D Ishanga

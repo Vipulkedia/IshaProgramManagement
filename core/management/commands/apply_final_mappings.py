@@ -48,6 +48,8 @@ CATEGORY_BY_LABEL = {
 
 # The progression, in the region's own order: "it starts from SPS, then Satsang, then IE
 # completion, IE 4D and then finally IE 7D". Holding a rung implies every rung below it.
+# Only the code, name and order live here — what each one stands for is
+# seed_reference's to say, and updating a rung leaves its description alone.
 LADDER = [("SPS", "SPS"), ("SATSANG", "Satsang"), ("IEC", "IE Completion"),
           ("IE_4D", "IE 4D"), ("IE_7D", "IE 7D")]
 

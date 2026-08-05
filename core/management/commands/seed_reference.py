@@ -22,23 +22,34 @@ LANGUAGES = ["Hindi", "English"]
 # region's own (Final mappings, "Note for AI"): SPS, then Satsang, then IE completion,
 # IE 4D, and finally IE 7D. An IE 7D teacher may conduct anything from SPS to IE 7D;
 # a Satsang-trained teacher only what needs Satsang or SPS.
+#
+# The names stay as the region writes them — SPS is SPS on every screen and in every
+# message. The expansion goes in the description, where somebody meeting the initials
+# for the first time can find it without the term itself changing.
 LADDER = [
-    ("SPS", "SPS", 1),
-    ("SATSANG", "Satsang", 2),
-    ("IEC", "IE Completion", 3),
-    ("IE_4D", "IE 4D", 4),
-    ("IE_7D", "IE 7D", 5),
+    ("SPS", "SPS", 1,
+     "Shambhavi Practice Support. Corrects Shambhavi Mahamudra, the practice taught in "
+     "Inner Engineering, and supports practice-correction sessions."),
+    ("SATSANG", "Satsang", 2,
+     "Conducts the monthly Satsang, and everything SPS covers."),
+    ("IEC", "IE Completion", 3,
+     "Conducts the Inner Engineering completion program, however it is run — as it "
+     "stands, online (IEO), or over a weekend (IEW)."),
+    ("IE_4D", "IE 4D", 4, "Conducts the four-day Inner Engineering program."),
+    ("IE_7D", "IE 7D", 5,
+     "Conducts the seven-day Inner Engineering program, and the eight-day student "
+     "format. The top of the progression."),
 ]
 
 # Open only from IE Completion upwards.
 ADDONS = [
-    ("GURU_POOJA", "Guru Pooja"),
-    ("SHOONYA", "Shoonya Intensive"),
+    ("GURU_POOJA", "Guru Pooja", "Conducts Guru Pooja, and its correction and review sessions."),
+    ("SHOONYA", "Shoonya Intensive", "Conducts the Shoonya Intensive."),
 ]
 
 # Qualifications with no progression of their own.
 STANDALONE = [
-    ("DEVI_SEVAKA", "Devi Sevaka"),
+    ("DEVI_SEVAKA", "Devi Sevaka", "Conducts the Devi programs and rituals."),
 ]
 
 CATEGORIES = [
@@ -115,31 +126,37 @@ class Command(BaseCommand):
             models.Language.objects.get_or_create(name=name)
         self.say(f"Languages: {models.Language.objects.count()}")
 
-        for code, name, rank in LADDER:
+        for code, name, rank, description in LADDER:
             models.Training.objects.update_or_create(
                 code=code,
-                defaults={"name": name, "kind": models.Training.Kind.LADDER, "rank": rank},
+                defaults={"name": name, "description": description,
+                          "kind": models.Training.Kind.LADDER, "rank": rank},
             )
         completion = models.Training.objects.get(code="IEC")
 
-        for code, name in ADDONS:
+        for code, name, description in ADDONS:
             models.Training.objects.update_or_create(
                 code=code,
                 defaults={
                     "name": name,
+                    "description": description,
                     "kind": models.Training.Kind.ADDON,
                     "rank": None,
                     "prerequisite": completion,
                 },
             )
-        for code, name in STANDALONE:
+        for code, name, description in STANDALONE:
             models.Training.objects.update_or_create(
                 code=code,
-                defaults={"name": name, "kind": models.Training.Kind.STANDALONE, "rank": None},
+                defaults={"name": name, "description": description,
+                          "kind": models.Training.Kind.STANDALONE, "rank": None},
             )
         models.Training.objects.update_or_create(
             code="HYT",
-            defaults={"name": "Hatha Yoga Teacher", "kind": models.Training.Kind.HY, "rank": None},
+            defaults={"name": "Hatha Yoga Teacher",
+                      "description": "Certified to conduct any Hatha Yoga program. Binary — "
+                                     "there are no levels.",
+                      "kind": models.Training.Kind.HY, "rank": None},
         )
         self.say(f"Trainings: {models.Training.objects.count()}")
 

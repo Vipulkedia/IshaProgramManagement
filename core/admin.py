@@ -48,9 +48,18 @@ class PersonAdmin(admin.ModelAdmin):
 
 @admin.register(models.Training)
 class TrainingAdmin(admin.ModelAdmin):
-    list_display = ["name", "code", "kind", "rank", "prerequisite", "holder_count", "is_active"]
+    list_display = [
+        "name",
+        "code",
+        "description",
+        "kind",
+        "rank",
+        "prerequisite",
+        "holder_count",
+        "is_active",
+    ]
     list_filter = ["kind", "is_active"]
-    search_fields = ["name", "code"]
+    search_fields = ["name", "code", "description"]
 
     @admin.display(description="Teachers")
     def holder_count(self, obj):

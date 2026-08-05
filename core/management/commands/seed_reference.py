@@ -30,13 +30,6 @@ LADDER = [
     ("IE_7D", "IE 7D", 5),
 ]
 
-# The two IE formats whose place on the progression the regional coordinator has still
-# to settle. Checked exactly, never cascaded, until they say otherwise.
-IE_FORMATS = [
-    ("IEO", "IE Online"),
-    ("IEW", "IE Weekend"),
-]
-
 # Open only from IE Completion upwards.
 ADDONS = [
     ("GURU_POOJA", "Guru Pooja"),
@@ -133,11 +126,6 @@ class Command(BaseCommand):
             )
         completion = models.Training.objects.get(code="IEC")
 
-        for code, name in IE_FORMATS:
-            models.Training.objects.update_or_create(
-                code=code,
-                defaults={"name": name, "kind": models.Training.Kind.IE_FORMAT, "rank": None},
-            )
         for code, name in ADDONS:
             models.Training.objects.update_or_create(
                 code=code,

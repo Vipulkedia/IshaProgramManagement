@@ -37,7 +37,7 @@ class Language(models.Model):
 class Training(models.Model):
     """A qualification a teacher holds.
 
-    Five kinds, differing only in how eligibility is checked:
+    Four kinds, differing only in how eligibility is checked:
 
     - ``ladder``    the progression SPS -> Satsang -> IE Completion -> IE 4D -> IE 7D.
                     Cascades: holding a rung implies every lower rung, so an Ishanga
@@ -46,9 +46,11 @@ class Training(models.Model):
                     "Note for AI"): "IE 7D teachers are eligible to teach all programs
                     starting SPS to IE 7D, but a Satsang trained teacher can only
                     conduct programs that require Satsang or SPS."
-    - ``ie_format`` an IE format that sits outside the progression — IEO and IEW, whose
-                    place the regional coordinator has still to confirm. Checked
-                    exactly, never cascaded.
+
+                    Every IE format sits on this progression. There is no separate
+                    badge for IEO or IEW: online and weekend are ways of running the
+                    completion program, conducted by anyone from IE Completion up, and
+                    IE 8D (Student) is conducted by IE 7D teachers.
     - ``addon``     Guru Pooja, Shoonya Intensive. Open only from IE Completion upwards,
                     which is what ``prerequisite`` records. Checked exactly.
     - ``hy``        Hatha Yoga certification. Binary and standalone; a person may hold
@@ -60,7 +62,6 @@ class Training(models.Model):
 
     class Kind(models.TextChoices):
         LADDER = "ladder", "Progression rung"
-        IE_FORMAT = "ie_format", "IE format (outside the progression)"
         ADDON = "addon", "Add-on"
         HY = "hy", "Hatha Yoga certification"
         STANDALONE = "standalone", "Standalone qualification"

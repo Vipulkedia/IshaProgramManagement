@@ -31,7 +31,7 @@ class TrainingEligibilityTests(TestCase):
         cls.iec = models.Training.objects.get(code="IEC")
         cls.ie_4d = models.Training.objects.get(code="IE_4D")
         cls.ie_7d = models.Training.objects.get(code="IE_7D")
-        cls.ieo = models.Training.objects.get(code="IEO")
+        cls.devi = models.Training.objects.get(code="DEVI_SEVAKA")
         cls.guru_pooja = models.Training.objects.get(code="GURU_POOJA")
         cls.hyt = models.Training.objects.get(code="HYT")
 
@@ -67,11 +67,21 @@ class TrainingEligibilityTests(TestCase):
         self.assertFalse(completion_only.qualifies_for(self.ie_4d))
         self.assertFalse(completion_only.qualifies_for(self.ie_7d))
 
-    def test_formats_outside_the_progression_are_checked_exactly(self):
-        """IEO and IEW are unplaced until the coordinator says where they sit."""
-        senior = self.make_teacher("IE 7D, no IEO", ["IE_7D"])
-        self.assertFalse(senior.qualifies_for(self.ieo))
-        self.assertTrue(self.make_teacher("With IEO", ["IE_7D", "IEO"]).qualifies_for(self.ieo))
+    def test_every_ie_format_sits_on_the_progression(self):
+        """IEO, IEW and IEC are one program run three ways, so IE Completion covers all.
+
+        There is no separate IEO or IEW qualification to hold, which is why the top of
+        the progression admits somebody to every IE format there is.
+        """
+        self.assertFalse(models.Training.objects.filter(code__in=["IEO", "IEW", "IE_8D"]).exists())
+        senior = self.make_teacher("IE 7D Ishanga", ["IE_7D"])
+        self.assertTrue(senior.qualifies_for(self.iec))
+
+    def test_standalone_qualifications_are_checked_exactly(self):
+        """Devi Sevaka is on no progression — the top rung does not confer it."""
+        senior = self.make_teacher("IE 7D, no Devi", ["IE_7D"])
+        self.assertFalse(senior.qualifies_for(self.devi))
+        self.assertTrue(self.make_teacher("Devi Sevaka", ["DEVI_SEVAKA"]).qualifies_for(self.devi))
 
     def test_addons_never_cascade(self):
         ishanga = self.make_teacher("No add-ons", ["IEC"])

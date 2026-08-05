@@ -17,10 +17,10 @@ command without `--dry-run`. It is safe to run repeatedly.
 
 ---
 
-## 1. Trainings marked TBR (16 program types)
+## 1. Trainings marked TBR (13 program types)
 
-The sheet flags these for the regional coordinator. Six already carry a provisional
-answer from the sheet, which the system is using; the other ten have nothing yet.
+The sheet flags these for the regional coordinator. Five already carry a provisional
+answer from the sheet, which the system is using; the other eight have nothing yet.
 
 | Program type | Category | Sheet says | In the system now |
 | --- | --- | --- | --- |
@@ -30,9 +30,6 @@ answer from the sheet, which the system is using; the other ten have nothing yet
 | Volunteers Meet | Nurturing | IE 4D/7D | IE 4D |
 | Ananda Alai | Outreach | IE 4D/7D | IE 4D |
 | Residential Sadhana Upgrade (2 days) | Sadhana Support | IE Completion | IE Completion |
-| IEC | IE | *(blank)* | no requirement |
-| IEO | IE | *(blank)* | no requirement |
-| IEW | IE | *(blank)* | no requirement |
 | Influencer Satsang | Outreach | *(blank)* | no requirement |
 | Samyama Satsang | Sadhana Support | *(blank)* | no requirement |
 | Shivanga Spurthi | Sadhana Support | *(blank)* | no requirement |
@@ -48,16 +45,7 @@ Two readings the sheet leaves open, worth settling alongside the rows above:
 - **"IE 4D/7D"** is read as *IE 4D or better*. Because the progression cascades, asking
   for IE 4D already admits every IE 7D teacher.
 
-## 2. Where IEO and IEW sit on the progression
-
-The progression the sheet describes runs SPS → Satsang → IE Completion → IE 4D → IE 7D.
-IEO (online) and IEW (weekend) are not on it, and the sheet leaves their training blank.
-
-Until the coordinator places them they are held as separate qualifications, checked
-exactly — holding IE 7D does *not* imply IEO. Nobody currently holds either, so nothing
-depends on the answer yet. There are 12 IEO and 11 IEW programs on the calendar.
-
-## 3. Three programs with no centre
+## 2. Three programs with no centre
 
 The workbook leaves their location blank.
 
@@ -70,47 +58,57 @@ The workbook leaves their location blank.
 Guru Purnima (29 Jul 2026) and Mahashivratri (6 Mar 2027) also have no centre, but that
 is correct: every centre marks them, so no one centre owns the entry.
 
-## 4. Eight teachers whose city is only "Lucknow" or "Delhi"
+## 3. Eight teachers whose city is only "Lucknow" or "Delhi"
 
-Both cities have several centres, so the nearest one cannot be worked out. Six teachers
-give their city as Lucknow and two as Delhi. Guessed as South Lucknow and South Delhi
-for now; the guess only affects who is suggested first, never who is allowed.
+Both cities have several centres, so the nearest one cannot be worked out. Guessed for
+now; the guess only affects who is suggested first, never who is allowed.
 
-Names are deliberately not written here — see the note at the foot of this file. The
-command prints them, and the roster at `/teachers/` filters to them:
+| Teacher | City as written | Guessed centre |
+| --- | --- | --- |
+| Ambika Singh | Lucknow | South Lucknow |
+| Arpita Mishra | Lucknow | South Lucknow |
+| Avantika Verma | Lucknow | South Lucknow |
+| Geetika Lucknow | Lucknow | South Lucknow |
+| Rahul Dwivedi | Lucknow | South Lucknow |
+| Sudha Singh | Lucknow | South Lucknow |
+| Anuj Grover | Delhi | South Delhi |
+| Siddhant Magotra | Delhi | South Delhi |
 
-    /teachers/?q=Lucknow
+Siddhant Magotra is the one the region has explicitly left open — his sheet entry reads
+"Delhi / IYC", and a centre is to be frozen for him.
 
-## 5. One program that lost its hall
-
-Pre-Samyama Meet, 11 October 2026, was booked into **SS New Hall**. That hall is not on
-the final venue list, so the program now has a centre (South Delhi) and no hall.
-
-## 6. Hall names for hired venues
+## 4. Hall names for hired venues
 
 Only the halls the organization owns are named — nine at Sadhguru Sannidhi, two at
 SY Lucknow, one at SY Kashi, plus Online. The workbook notes that hired venues change
 constantly, so the region records the centre and leaves the hall open. Hall details can
 be added later if they become worth keeping.
 
-## 7. One teacher's commitment is unclear
+## 5. Britty Baby's commitment
 
-One Ishanga is listed with a home centre of "France" and an `@sadhguru.org` address,
-but is not marked "Full Time IYC" on the sheet. Recorded as part time, serving Delhi/UP,
-with no home centre. Worth a check — they are the only teacher on the roster whose city
-is France.
-
-## 8. The process timelines are not confirmed
-
-Every row of the workbook's *Process and Timelines* tab is marked NOT CONFIRMED — the
-week counts and the stage owners alike. The system still uses the counts already in it
-(venue confirmation 10 weeks ahead, allocation 9, invitations and weblisting 8; 3–4 weeks
-for Satsang and practice correction), and no stage owners are recorded. Nothing was
-changed from the tab.
+Listed on the Ishangas tab with a home centre of "France" and an `@sadhguru.org`
+address, but not marked "Full Time IYC". Recorded as part time, serving Delhi/UP, with
+no home centre. Worth a check.
 
 ---
 
-*No teacher names appear in this file. The repository's own rule (see `.gitignore`) is
-that real names, addresses and phone numbers are never committed — version control
-copies them to other machines and, once pushed, to a third party's servers. Run the
-command, or open the roster, to see who each item refers to.*
+## Settled since the workbook went out
+
+Answers the region gave on 6 August 2026. These are applied over the sheet by
+`COORDINATOR_ANSWERS` and `renames` in `apply_final_mappings.py`, and their TBR flags
+are cleared.
+
+- **IEC, IEO and IEW all need IE Completion.** All three are the completion program —
+  as it stands, run online, and run over a weekend. That closed the last question about
+  the IE progression: every IE format sits on it, so IEO, IEW and IE 8D are no longer
+  separate qualifications at all. Trainings are down from twelve to nine.
+- **SS New Hall is Satya Sri Hall** under an older name. The two are merged, and the
+  Pre-Samyama Meet on 11 October 2026 has its hall back.
+- **The "NOT CONFIRMED" notes on the Process and Timelines tab are a mistake.** The
+  timelines stand as written. They already matched what the system was using: venue
+  confirmation 10 weeks ahead, allocation 9, invitations and weblisting 8; and 3 weeks,
+  4, 3, 3 for Satsang and practice correction. Nothing changed.
+- **Stage owners are still not recorded.** The tab names them — Vipul, Anuj, Uloopi,
+  Dakshit, Samta, Himani, Raghavendra, Arundhati, Aryan, Anant, Nandan — but four of
+  them (Vipul, Samta, Anant, Nandan) are not yet people in the system, and "Himani"
+  matches two teachers on the roster. Say the word and they can be added.

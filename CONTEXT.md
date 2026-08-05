@@ -17,7 +17,7 @@ A specific named offering in the catalog (68 today: IEW, Surya Kriya, Monthly Sa
 _Avoid_: Level 2, program name
 
 **To Be Reviewed (TBR)**:
-A Program Type whose required Training the regional coordinator has still to confirm. The mapping sheet marks these; the system carries the flag and whatever training the sheet provisionally names. Sixteen are open today.
+A Program Type whose required Training the regional coordinator has still to confirm. The mapping sheet marks these; the system carries the flag and whatever training the sheet provisionally names. Fourteen are open today. Answers that arrive after the sheet went out are applied over it in `apply_final_mappings`, which clears the flag.
 
 **Program**:
 One scheduled run of a Program Type: a region + centre + venue + date range + assigned teachers + coordinators + a delivery language (Hindi, English). The thing volunteers mean when they say "we're running a program next week". Centre and venue can both be empty — an online run, or a day the whole region marks together.
@@ -60,8 +60,10 @@ The Centre nearest a Teacher's Current City, within about 100 km. Empty when no 
 The Region a Teacher is available to right now. Shortlists draw from it, so a full-time Teacher posted to another region does not clutter the suggestions.
 
 **Training**:
-A qualification a Teacher has completed. Trainings come in five kinds: the **progression** (SPS → Satsang → IE Completion → IE 4D → IE 7D), which cascades — a higher rung carries everything below it, so an IE 7D teacher may conduct anything from SPS to IE 7D while a Satsang teacher may conduct only what needs Satsang or SPS; **IE formats outside the progression** (IEO, IEW), whose place the regional coordinator has still to settle, checked exactly; **add-ons** (Guru Pooja, Shoonya Intensive), open only from IE Completion upwards and granting specific extra Programs; **HY certification**, standing on its own; and **standalone** qualifications with no progression of their own (Devi Sevaka).
-_Avoid_: Level, grade, "Trained For"
+A qualification a Teacher has completed. Trainings come in four kinds: the **progression** (SPS → Satsang → IE Completion → IE 4D → IE 7D), which cascades — a higher rung carries everything below it, so an IE 7D teacher may conduct anything from SPS to IE 7D while a Satsang teacher may conduct only what needs Satsang or SPS; **add-ons** (Guru Pooja, Shoonya Intensive), open only from IE Completion upwards and granting specific extra Programs; **HY certification**, standing on its own; and **standalone** qualifications with no progression of their own (Devi Sevaka).
+
+Every IE format sits on the progression. There is no separate qualification for IEO or IEW — online and weekend are ways of running the completion program, conducted by anyone from IE Completion up — and IE 8D (Student) is conducted by IE 7D teachers.
+_Avoid_: Level, grade, "Trained For", IE format
 
 **SPS**:
 The first rung of the progression. An SPS Ishanga corrects practices, answers participant questions in WhatsApp groups, and supports practice-correction sessions — they do not conduct Satsangs or IE Programs.
@@ -179,7 +181,7 @@ A computed signal about whether a teacher can take a Program, layered by reliabi
 
 **Stage Deadline**:
 The point by which a process milestone must be done, counted backwards in weeks from the Program's start: dates fixed ~1 year, Venue Confirmation 10 weeks, allocation 9 weeks, Invitations 8 weeks, Weblisting 8 weeks. Satsang and practice-correction programs run a compressed 3–4 week cycle. Programs are watched in buckets (>12 weeks, 10–12, 8–10, 6–8, 5–6, <5 weeks to start).
-The weeks themselves are still marked NOT CONFIRMED on the region's Process and Timelines tab, so treat every figure here as the working assumption rather than an agreed rule.
+These come from the region's Process and Timelines tab. Some cells there carry a stray "NOT CONFIRMED" note; the region has confirmed that note is a mistake and the figures stand.
 _Avoid_: SLA, due date
 
 ### Foundation systems

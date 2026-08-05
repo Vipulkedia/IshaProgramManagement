@@ -16,16 +16,22 @@ Inner Engineering - Offered by Sadhguru.html
 Inner Engineering - Offered by Sadhguru_files/
 
 # ---------------------------------------------------------------------------
-# Personal data. Nothing below this line may ever be committed.
+# The region's workbooks are committed, contact details and all.
 #
-# These files carry real names, email addresses and phone numbers of teachers
-# and centre coordinators. Version control copies files to other machines and,
-# once pushed, to a third party's servers — including private repositories.
-# Back these up separately (OneDrive, or a copy on another drive) rather than
-# here. The code that reads them is versioned; the people in them are not.
+# They carry teachers' names, email addresses and phone numbers. The region
+# asked for them to be versioned anyway (2026-08-06), on the grounds that the
+# repository is private and the mappings are worth keeping alongside the code
+# that reads them. Worth knowing what that means: once pushed, a copy sits on
+# GitHub's servers, and deleting a file later does not remove it from history.
+#
+# What still stays out is machine-generated, not private: the database itself
+# and its backups are rebuilt by the commands in README.md, and a binary blob
+# in version control churns the history for no gain.
 # ---------------------------------------------------------------------------
 db.sqlite3
 db.sqlite3.*
-*.xlsx
-*.xls
+
+# Intermediate saves made while the mappings were being corrected by hand. The
+# corrected workbooks are committed; these half-way copies are not worth it.
+*(backup before*.xlsx
 migration-worksheets/*.csv

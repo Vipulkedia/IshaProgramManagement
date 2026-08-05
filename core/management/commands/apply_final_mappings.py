@@ -78,6 +78,21 @@ TRAINING_BY_LABEL = {
     "": None,
 }
 
+# Answers the coordinator gave after the workbook went out, which override the sheet
+# and clear its TBR flag. All three are the completion program: IEC as it stands, IEO
+# run online, IEW run over a weekend. Each is conducted by anyone from IE Completion
+# up — the progression does the rest.
+COORDINATOR_ANSWERS = {
+    "IEC": "IEC",
+    "IEO": "IEC",
+    "IEW": "IEC",
+}
+
+# Qualifications the first seed invented that turned out not to exist. IEO and IEW are
+# ways of running the completion program, not separate trainings; IE 8D (Student) is
+# conducted by IE 7D teachers. Nobody holds any of them, so they simply go.
+RETIRED_TRAININGS = ["IEO", "IEW", "IE_8D"]
+
 # Rows whose requirement is a mix of trainings across several slots rather than one
 # value. The sheet writes Pre-Samyama Meet as "1 IE 4D/7D, 1 Hatha Yoga TT, 4-5 Satsang";
 # the lower end of "4-5" is used, because a coordinator removing a spare slot is easier
@@ -307,21 +322,25 @@ class Command(BaseCommand):
             retired.delete()
             self.say(f"  Retired 'IE Ishanga'; {moved} teachers now hold IE Completion instead")
 
-        # IEO and IEW sit outside the progression until the coordinator places them.
-        models.Training.objects.filter(code__in=["IEO", "IEW"]).update(
-            kind=models.Training.Kind.IE_FORMAT, rank=None, is_active=True
-        )
-        # Nothing requires an IE 8D qualification — the sheet says IE 8D (Student) needs
-        # IE 7D — so it is switched off rather than left looking meaningful.
-        models.Training.objects.filter(code="IE_8D").update(is_active=False)
+        stale = models.Training.objects.filter(code__in=RETIRED_TRAININGS)
+        if stale.exists():
+            names = sorted(stale.values_list("name", flat=True))
+            models.TeacherTraining.objects.filter(training__in=stale).delete()
+            models.SlotTemplate.objects.filter(required_training__in=stale).update(
+                required_training=completion
+            )
+            models.TeacherSlot.objects.filter(required_training__in=stale).update(
+                required_training=completion
+            )
+            stale.delete()
+            self.say(f"  Retired: {', '.join(names)} — every IE format is on the progression")
 
         models.Training.objects.update_or_create(
             code="DEVI_SEVAKA",
             defaults={"name": "Devi Sevaka", "kind": models.Training.Kind.STANDALONE,
                       "rank": None, "is_active": True},
         )
-        self.say("  Added Devi Sevaka; IEO and IEW left outside the progression (TBR)")
-        self.pending.append("Where IEO and IEW sit on the progression, and who may conduct them.")
+        self.say("  Added Devi Sevaka")
 
     # -------------------------------------------------------------- centres/venues
 
@@ -400,31 +419,28 @@ class Command(BaseCommand):
                       "Hired": models.Venue.Ownership.HIRED,
                       "n/a": models.Venue.Ownership.NA}
 
-        # Halls the first import filed under the campus rather than the centre.
+        # Halls the first import filed under the campus rather than the centre, plus
+        # SS New Hall, which the coordinator confirms is Satya Sri Hall under an older
+        # name. That is why the final list has one and not the other.
         renames = {("South Delhi", "Aroopa Hall"): "SS Aroopa Hall",
                    ("South Delhi", "Devi Sannidhanam"): "SS Devi Sannidhanam",
                    ("South Delhi", "Shrine"): "SS Shrine",
+                   ("South Delhi", "New Hall"): "SS Satya Sri Hall",
                    ("South Lucknow", "Sannidhi Hall"): "SY Lucknow (Sannidhi Hall)"}
         for (centre_name, old_name), new_name in renames.items():
             venue = models.Venue.objects.filter(centre__name=centre_name, name=old_name).first()
-            if venue:
+            if not venue:
+                continue
+            existing = models.Venue.objects.filter(
+                centre__name=centre_name, name=new_name
+            ).exclude(pk=venue.pk).first()
+            if existing:
+                models.Program.objects.filter(venue=venue).update(venue=existing)
+                venue.delete()
+            else:
                 venue.name = new_name
                 venue.save(update_fields=["name"])
-                self.say(f"  ~ {old_name} -> {new_name}")
-
-        # SS New Hall is not on the final list. The one program booked there loses its
-        # hall rather than being moved to a hall nobody chose.
-        stray = models.Venue.objects.filter(centre__name="South Delhi", name="New Hall").first()
-        if stray:
-            affected = list(models.Program.objects.filter(venue=stray))
-            models.Program.objects.filter(venue=stray).update(venue=None)
-            stray.delete()
-            for program in affected:
-                self.pending.append(
-                    f"Which hall {program.program_type} on {program.start_date} uses "
-                    f"(it was SS New Hall, which is not on the final list)."
-                )
-            self.say(f"  - SS New Hall removed; {len(affected)} program(s) left without a hall")
+            self.say(f"  ~ {old_name} -> {new_name}")
 
         for centre_name, venue_name, ownership in self._sheet_centres(sheet):
             if not venue_name:
@@ -475,6 +491,9 @@ class Command(BaseCommand):
         wanted = set()
         for category_label, name, training_label, tbr in rows:
             wanted.add(name)
+            answered = name in COORDINATOR_ANSWERS
+            if answered:
+                tbr = False
             category = models.ProgramCategory.objects.get(code=CATEGORY_BY_LABEL[category_label])
             program_type, created = models.ProgramType.objects.get_or_create(
                 name=name, defaults={"category": category}
@@ -491,7 +510,9 @@ class Command(BaseCommand):
                 self.say(f"  + [{category}] {name}")
             elif moved:
                 self.say(f"  ~ {name} -> {category}")
-            if tbr:
+            if answered:
+                self.say(f"  ~ {name} needs {COORDINATOR_ANSWERS[name]} (answered since the sheet)")
+            elif tbr:
                 provisional = training_label or "nothing yet"
                 self.pending.append(
                     f"Confirm the training '{name}' needs — the sheet marks it TBR "
@@ -533,7 +554,9 @@ class Command(BaseCommand):
         training cell is empty are the ones that end up requiring nothing.
         """
         models.SlotTemplate.objects.filter(program_type=program_type).delete()
-        if name in MULTI_SLOT_TEMPLATES:
+        if name in COORDINATOR_ANSWERS:
+            slots = [("conducting", COORDINATOR_ANSWERS[name])]
+        elif name in MULTI_SLOT_TEMPLATES:
             slots = MULTI_SLOT_TEMPLATES[name]
         else:
             slots = [("conducting", TRAINING_BY_LABEL.get(training_label))]

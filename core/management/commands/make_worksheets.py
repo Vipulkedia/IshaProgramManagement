@@ -32,12 +32,14 @@ REGION_WIDE_TYPES = ["Guru Purnima", "Mahashivratri"]
 
 LANGUAGE_HINTS = ["Hindi", "English", "Tamil", "Telugu", "Kannada", "Marathi"]
 
+# Every IE format sits on the progression. IE 8D (Student) is conducted by IE 7D
+# teachers; online and weekend are ways of running the completion program.
 IE_FORMAT_HINTS = [
-    (r"\b8D\b", "IE_8D"),
+    (r"\b8D\b", "IE_7D"),
     (r"\b7D\b", "IE_7D"),
     (r"\b4D\b", "IE_4D"),
-    (r"\bIEO\b", "IEO"),
-    (r"\bIEW\b", "IEW"),
+    (r"\bIEO\b", "IEC"),
+    (r"\bIEW\b", "IEC"),
     (r"\bIEC\b", "IEC"),
 ]
 
@@ -73,7 +75,7 @@ def guess_conducting_training(program_type):
         for pattern, code in IE_FORMAT_HINTS:
             if re.search(pattern, name, re.IGNORECASE):
                 return code
-        return "IE"
+        return "IEC"
     if re.search(r"guru\s*pooja", name, re.IGNORECASE):
         return "GURU_POOJA"
     if re.search(r"shoonya", name, re.IGNORECASE):

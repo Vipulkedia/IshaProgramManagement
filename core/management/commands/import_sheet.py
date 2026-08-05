@@ -30,7 +30,10 @@ CATEGORY_BY_SHEET_VALUE = {
     "outreach": "OUTREACH",
     "training": "TRAINING",
     "events": "EVENTS",
-    "holiday": "HOLIDAY",
+    # The workbook still files Guru Purnima and Mahashivratri under "Holiday". The
+    # region's Final mappings puts both in Events and keeps no Holiday group at all,
+    # so the label is translated here rather than reviving the group.
+    "holiday": "EVENTS",
 }
 
 # Spelling collisions found in the workbook. Only unambiguous ones are merged here;
@@ -46,17 +49,20 @@ CENTRE_ALIASES = {
 # Values in Location/Center that are not centres at all.
 NON_CENTRE_VALUES = {"delhi/up region", "national", "online"}
 
-# "Trained For?" text -> training codes. The progression cascades, so recording the
-# highest rung is enough; add-on holders must be IE Ishangas, so IE is implied.
+# "Trained For?" text -> training codes. The progression cascades — SPS, Satsang, IE
+# Completion, IE 4D, IE 7D — so recording the highest rung is enough. IEO and IEW sit
+# outside it until the regional coordinator places them, and add-ons need IE Completion
+# first, which is why that rung is named alongside them.
 TRAINING_TOKENS = [
-    ("7d", ["IE", "IE_7D"]),
-    ("4d", ["IE", "IE_4D"]),
-    ("8d", ["IE", "IE_8D"]),
-    ("iec", ["IE", "IEC"]),
-    ("ieo", ["IE", "IEO"]),
-    ("iew", ["IE", "IEW"]),
-    ("guru pooja", ["IE", "GURU_POOJA"]),
-    ("shoonya", ["IE", "SHOONYA"]),
+    ("7d", ["IE_7D"]),
+    ("4d", ["IE_4D"]),
+    ("8d", ["IE_7D"]),  # the sheet's IE 8D (Student) is conducted by IE 7D teachers
+    ("iec", ["IEC"]),
+    ("ieo", ["IEC", "IEO"]),
+    ("iew", ["IEC", "IEW"]),
+    ("guru pooja", ["IEC", "GURU_POOJA"]),
+    ("shoonya", ["IEC", "SHOONYA"]),
+    ("devi", ["DEVI_SEVAKA"]),
     ("satsang", ["SATSANG"]),
     ("sps", ["SPS"]),
 ]

@@ -37,25 +37,33 @@ class Language(models.Model):
 class Training(models.Model):
     """A qualification a teacher holds.
 
-    Four kinds, differing only in how eligibility is checked:
+    Five kinds, differing only in how eligibility is checked:
 
-    - ``ladder``    the progression SPS -> Satsang -> IE. Cascades: holding a rung
-                    implies every lower rung, so an Ishanga recorded only as an IE
-                    Ishanga is also qualified for Satsang and SPS work.
-    - ``ie_format`` which IE programs an IE Ishanga may conduct (IEC, 4D, 7D, ...).
-                    "Completion only" is holding just IEC; "all formats" is holding
-                    every one. Checked exactly, never cascaded.
-    - ``addon``     Guru Pooja, Shoonya Intensive. Open only to IE Ishangas, which is
-                    what ``prerequisite`` records. Checked exactly.
+    - ``ladder``    the progression SPS -> Satsang -> IE Completion -> IE 4D -> IE 7D.
+                    Cascades: holding a rung implies every lower rung, so an Ishanga
+                    recorded only as IE 7D is also qualified for IE 4D, IE Completion,
+                    Satsang and SPS work. The region's own wording (Final mappings,
+                    "Note for AI"): "IE 7D teachers are eligible to teach all programs
+                    starting SPS to IE 7D, but a Satsang trained teacher can only
+                    conduct programs that require Satsang or SPS."
+    - ``ie_format`` an IE format that sits outside the progression — IEO and IEW, whose
+                    place the regional coordinator has still to confirm. Checked
+                    exactly, never cascaded.
+    - ``addon``     Guru Pooja, Shoonya Intensive. Open only from IE Completion upwards,
+                    which is what ``prerequisite`` records. Checked exactly.
     - ``hy``        Hatha Yoga certification. Binary and standalone; a person may hold
                     it alongside any ladder rung.
+    - ``standalone``a qualification with no progression of its own — Devi Sevaka.
+                    Checked exactly, like ``hy``, but kept apart so Hatha Yoga stays
+                    the one thing the HY rules mean.
     """
 
     class Kind(models.TextChoices):
         LADDER = "ladder", "Progression rung"
-        IE_FORMAT = "ie_format", "IE format"
+        IE_FORMAT = "ie_format", "IE format (outside the progression)"
         ADDON = "addon", "Add-on"
         HY = "hy", "Hatha Yoga certification"
+        STANDALONE = "standalone", "Standalone qualification"
 
     code = models.SlugField(max_length=40, unique=True)
     name = models.CharField(max_length=100)
@@ -95,8 +103,27 @@ class Teacher(models.Model):
     the HY training, an Ishanga one holding a progression rung. A person can be both.
     """
 
+    class Commitment(models.TextChoices):
+        FULL_TIME = "full_time", "Full time"
+        PART_TIME = "part_time", "Part time"
+
     person = models.OneToOneField(
         Person, primary_key=True, on_delete=models.CASCADE, related_name="teacher"
+    )
+    commitment = models.CharField(
+        max_length=20,
+        choices=Commitment.choices,
+        default=Commitment.PART_TIME,
+        help_text=(
+            "Full-time teachers are with the Foundation full time and move between "
+            "regions as they are needed, so their base is the region they are serving "
+            "now rather than any one centre."
+        ),
+    )
+    current_city = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text="Where the teacher actually lives right now, in their own words.",
     )
     home_centre = models.ForeignKey(
         "core.Centre",
@@ -104,6 +131,23 @@ class Teacher(models.Model):
         blank=True,
         on_delete=models.PROTECT,
         related_name="home_teachers",
+        help_text=(
+            "The centre nearest their current city, within about 100 km. Left empty "
+            "when no centre is that close — teachers travel, so this only decides who "
+            "is suggested first, never who is allowed."
+        ),
+    )
+    serving_region = models.ForeignKey(
+        "core.Region",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="serving_teachers",
+        help_text=(
+            "The region this teacher is available to right now. Shortlists for a "
+            "program draw from this region, so a full-time teacher posted elsewhere "
+            "does not clutter the suggestions."
+        ),
     )
     trainings = models.ManyToManyField(
         Training, through="TeacherTraining", related_name="teachers"
@@ -124,6 +168,19 @@ class Teacher(models.Model):
         return self.trainings.filter(kind=Training.Kind.LADDER).aggregate(
             top=models.Max("rank")
         )["top"]
+
+    @property
+    def base(self):
+        """What to show as this teacher's base, in one line.
+
+        A centre for anybody attached to one; otherwise the region they are serving,
+        which is the only honest answer for a full-time teacher.
+        """
+        if self.home_centre_id:
+            return str(self.home_centre)
+        if self.serving_region_id:
+            return f"{self.serving_region} (no fixed centre)"
+        return "Not applicable"
 
     @property
     def is_hatha_yoga_teacher(self):

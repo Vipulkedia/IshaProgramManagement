@@ -82,7 +82,7 @@
             <tr>
               <td><a class="row-link" href="{% url 'teacher_detail' row.teacher.pk %}">{{ row.teacher.person.full_name }}</a></td>
               <td>
-                {{ row.teacher.home_centre.name|default:"—" }}
+                {{ row.teacher.base }}
                 {% if row.is_local %}<span class="pill pill-ok">local</span>{% endif %}
               </td>
               <td>

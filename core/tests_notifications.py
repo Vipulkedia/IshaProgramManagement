@@ -47,7 +47,7 @@ class ChannelFixture(TestCase):
         cls.region = models.Region.objects.get(name="Delhi/UP")
         cls.centre = models.Centre.objects.create(region=cls.region, name="Dwarka")
         cls.hindi = models.Language.objects.get(name="Hindi")
-        cls.ie = models.Training.objects.get(code="IE")
+        cls.ie = models.Training.objects.get(code="IEC")
         cls.category = models.ProgramCategory.objects.get(code="IE")
         cls.program_type = models.ProgramType.objects.create(
             category=cls.category, name="IEW - Hindi"

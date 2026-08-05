@@ -28,8 +28,10 @@ class TrainingEligibilityTests(TestCase):
         call_command("seed_reference", verbosity=0)
         cls.sps = models.Training.objects.get(code="SPS")
         cls.satsang = models.Training.objects.get(code="SATSANG")
-        cls.ie = models.Training.objects.get(code="IE")
         cls.iec = models.Training.objects.get(code="IEC")
+        cls.ie_4d = models.Training.objects.get(code="IE_4D")
+        cls.ie_7d = models.Training.objects.get(code="IE_7D")
+        cls.ieo = models.Training.objects.get(code="IEO")
         cls.guru_pooja = models.Training.objects.get(code="GURU_POOJA")
         cls.hyt = models.Training.objects.get(code="HYT")
 
@@ -43,39 +45,48 @@ class TrainingEligibilityTests(TestCase):
         return teacher
 
     def test_progression_cascades_downward(self):
-        teacher = self.make_teacher("IE Ishanga", ["IE"])
-        self.assertTrue(teacher.qualifies_for(self.ie))
+        """The region's rule: an IE 7D teacher may conduct anything from SPS upwards."""
+        teacher = self.make_teacher("IE 7D Ishanga", ["IE_7D"])
+        self.assertTrue(teacher.qualifies_for(self.ie_7d))
+        self.assertTrue(teacher.qualifies_for(self.ie_4d))
+        self.assertTrue(teacher.qualifies_for(self.iec))
         self.assertTrue(teacher.qualifies_for(self.satsang))
         self.assertTrue(teacher.qualifies_for(self.sps))
 
     def test_progression_does_not_cascade_upward(self):
-        teacher = self.make_teacher("SPS only", ["SPS"])
+        """And the other half: a Satsang teacher stops at Satsang."""
+        teacher = self.make_teacher("Satsang only", ["SATSANG"])
+        self.assertTrue(teacher.qualifies_for(self.satsang))
         self.assertTrue(teacher.qualifies_for(self.sps))
-        self.assertFalse(teacher.qualifies_for(self.satsang))
-        self.assertFalse(teacher.qualifies_for(self.ie))
+        self.assertFalse(teacher.qualifies_for(self.iec))
+        self.assertFalse(teacher.qualifies_for(self.ie_7d))
 
-    def test_ie_formats_are_checked_exactly(self):
-        completion_only = self.make_teacher("Completion only", ["IE", "IEC"])
+    def test_completion_does_not_imply_the_longer_formats(self):
+        completion_only = self.make_teacher("Completion only", ["IEC"])
         self.assertTrue(completion_only.qualifies_for(self.iec))
-        self.assertFalse(
-            completion_only.qualifies_for(models.Training.objects.get(code="IE_7D")),
-            "holding the IE rung must not imply every format",
-        )
+        self.assertFalse(completion_only.qualifies_for(self.ie_4d))
+        self.assertFalse(completion_only.qualifies_for(self.ie_7d))
+
+    def test_formats_outside_the_progression_are_checked_exactly(self):
+        """IEO and IEW are unplaced until the coordinator says where they sit."""
+        senior = self.make_teacher("IE 7D, no IEO", ["IE_7D"])
+        self.assertFalse(senior.qualifies_for(self.ieo))
+        self.assertTrue(self.make_teacher("With IEO", ["IE_7D", "IEO"]).qualifies_for(self.ieo))
 
     def test_addons_never_cascade(self):
-        ie_ishanga = self.make_teacher("No add-ons", ["IE"])
-        with_addon = self.make_teacher("With Guru Pooja", ["IE", "GURU_POOJA"])
-        self.assertFalse(ie_ishanga.qualifies_for(self.guru_pooja))
+        ishanga = self.make_teacher("No add-ons", ["IEC"])
+        with_addon = self.make_teacher("With Guru Pooja", ["IEC", "GURU_POOJA"])
+        self.assertFalse(ishanga.qualifies_for(self.guru_pooja))
         self.assertTrue(with_addon.qualifies_for(self.guru_pooja))
 
     def test_hy_certification_is_separate_from_the_progression(self):
-        ishanga = self.make_teacher("Ishanga", ["IE"])
+        ishanga = self.make_teacher("Ishanga", ["IEC"])
         hy_teacher = self.make_teacher("HY teacher", ["HYT"])
         self.assertFalse(ishanga.qualifies_for(self.hyt))
         self.assertFalse(hy_teacher.qualifies_for(self.satsang))
 
     def test_a_person_can_hold_both_hy_and_a_progression_rung(self):
-        both = self.make_teacher("Both", ["IE", "HYT"])
+        both = self.make_teacher("Both", ["IEC", "HYT"])
         self.assertTrue(both.qualifies_for(self.hyt))
         self.assertTrue(both.qualifies_for(self.satsang))
         self.assertTrue(both.is_ishanga)
@@ -135,7 +146,7 @@ class SlotEligibilityTests(TestCase):
         self.assertIn(far_teacher, self.slot.eligible_teachers())
 
     def test_higher_rung_is_eligible_for_a_lower_slot(self):
-        senior = self.make_teacher("IE Ishanga", ["IE"], [self.hindi], self.far)
+        senior = self.make_teacher("IE Ishanga", ["IEC"], [self.hindi], self.far)
         self.assertIn(senior, self.slot.eligible_teachers())
 
     def test_inactive_teacher_is_excluded(self):
@@ -262,8 +273,11 @@ class StageDeadlineTests(TestCase):
         status.mark_done()
         self.assertFalse(status.is_overdue)
 
-    def test_holidays_carry_no_deadlines(self):
-        program = self.make_program("HOLIDAY", date(2026, 12, 25))
+    def test_a_category_with_no_rules_carries_no_deadlines(self):
+        """Calendar markers get no milestones, so nothing chases a date nobody owns."""
+        category = models.ProgramCategory.objects.get(code="EVENTS")
+        category.deadline_rules.all().delete()
+        program = self.make_program("EVENTS", date(2026, 12, 25))
         models.create_stage_statuses(program)
         self.assertEqual(program.stage_statuses.count(), 0)
 
@@ -572,7 +586,7 @@ class AdminProgramCreationTests(TestCase):
         models.SlotTemplate.objects.create(
             program_type=cls.program_type,
             role=models.TeacherSlot.Role.CONDUCTING,
-            required_training=models.Training.objects.get(code="IE"),
+            required_training=models.Training.objects.get(code="IEC"),
         )
         cls.user = User.objects.create_superuser("steward", "s@example.org", "x")
 
@@ -668,3 +682,62 @@ class AdminProgramCreationTests(TestCase):
 
         stage.refresh_from_db()
         self.assertEqual(stage.due_date, settled_due)
+
+
+class ServingRegionTests(TestCase):
+    """A teacher posted to another region does not clutter this region's shortlists."""
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_reference", verbosity=0)
+        cls.here = models.Region.objects.get(name="Delhi/UP")
+        cls.elsewhere = models.Region.objects.get(name="IYC Coimbatore")
+        cls.centre = models.Centre.objects.create(region=cls.here, name="Noida")
+        cls.hindi = models.Language.objects.get(name="Hindi")
+        cls.satsang = models.Training.objects.get(code="SATSANG")
+
+        program_type = models.ProgramType.objects.create(
+            category=models.ProgramCategory.objects.get(code="SADHANA_SUPPORT"),
+            name="Monthly Satsang",
+        )
+        cls.program = models.Program.objects.create(
+            program_type=program_type,
+            region=cls.here,
+            centre=cls.centre,
+            language=cls.hindi,
+            start_date=date(2026, 9, 1),
+            end_date=date(2026, 9, 1),
+        )
+        cls.slot = models.TeacherSlot.objects.create(
+            program=cls.program,
+            role=models.TeacherSlot.Role.CONDUCTING,
+            required_training=cls.satsang,
+        )
+
+    def make_teacher(self, name, region):
+        person = models.Person.objects.create(full_name=name)
+        teacher = models.Teacher.objects.create(person=person, serving_region=region)
+        models.TeacherTraining.objects.create(teacher=teacher, training=self.satsang)
+        teacher.languages.set([self.hindi])
+        return teacher
+
+    def test_a_teacher_serving_this_region_is_eligible(self):
+        teacher = self.make_teacher("Serving here", self.here)
+        self.assertIn(teacher, self.slot.eligible_teachers())
+
+    def test_a_teacher_posted_elsewhere_is_not_suggested(self):
+        teacher = self.make_teacher("Posted to IYC", self.elsewhere)
+        self.assertNotIn(teacher, self.slot.eligible_teachers())
+
+    def test_an_unrecorded_region_never_hides_anybody(self):
+        teacher = self.make_teacher("Region unknown", None)
+        self.assertIn(teacher, self.slot.eligible_teachers())
+
+    def test_a_full_time_teacher_with_no_centre_is_still_eligible(self):
+        """Their base is the region, not a centre — that must not read as ineligible."""
+        teacher = self.make_teacher("Full timer", self.here)
+        teacher.commitment = models.Teacher.Commitment.FULL_TIME
+        teacher.home_centre = None
+        teacher.save(update_fields=["commitment", "home_centre"])
+        self.assertIn(teacher, self.slot.eligible_teachers())
+        self.assertEqual(teacher.base, "Delhi/UP (no fixed centre)")

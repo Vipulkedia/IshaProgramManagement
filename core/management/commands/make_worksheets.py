@@ -1,5 +1,10 @@
 """Generate fill-in worksheets for everything the workbook import could not decide.
 
+Largely done its job: the region answered these questions in *Final mappings.xlsx*, and
+`manage.py apply_final_mappings` is what puts those answers in. Kept for the questions
+that workbook does not settle — hired venue details, and any centre or program that
+turns up without a home later on.
+
 Writes CSVs to migration-worksheets/. Open them in Excel or Google Sheets, fill in the
 blanks, save as CSV, then load them back with `manage.py load_worksheets`.
 
@@ -20,6 +25,10 @@ from django.db.models import Count
 from core import models
 
 OUTPUT_DIR = "migration-worksheets"
+
+# Days the whole region marks together — no centre owns them, and nobody is
+# scheduled to conduct one.
+REGION_WIDE_TYPES = ["Guru Purnima", "Mahashivratri"]
 
 LANGUAGE_HINTS = ["Hindi", "English", "Tamil", "Telugu", "Kannada", "Marathi"]
 
@@ -214,11 +223,12 @@ class Command(BaseCommand):
                 ]
             )
             for program in programs:
-                is_holiday = program.program_type.category.code == "HOLIDAY"
+                # Region-wide days are marked at every centre, so none of them owns it.
+                region_wide = program.program_type.name in REGION_WIDE_TYPES
                 reason = (
-                    "listed as Delhi/UP Region or Online — no single centre"
-                    if not is_holiday
-                    else "a holiday, not a program at a centre"
+                    "marked at every centre, so no single centre owns it"
+                    if region_wide
+                    else "listed as Delhi/UP Region or Online — no single centre"
                 )
                 writer.writerow(
                     [
@@ -241,7 +251,7 @@ class Command(BaseCommand):
                 ]
             )
         self.stdout.write(
-            f"  3-programs-to-check.csv     {programs.count() + 1} rows (mostly holidays — likely all 'keep')"
+            f"  3-programs-to-check.csv     {programs.count() + 1} rows (mostly region-wide days — likely all 'keep')"
         )
 
     # --------------------------------------------------------------- 4. venues
@@ -285,10 +295,10 @@ class Command(BaseCommand):
     # ------------------------------------------------------- 5. teacher slots
 
     def active_types(self):
-        # Holidays are calendar markers, not programs — they need no teacher
+        # Region-wide days are calendar markers, not programs — they need no teacher
         # and no language, so asking about them would be noise.
         return (
-            models.ProgramType.objects.exclude(category__code="HOLIDAY")
+            models.ProgramType.objects.exclude(name__in=REGION_WIDE_TYPES)
             .annotate(n=Count("programs"))
             .select_related("category")
             .order_by("-n", "name")
@@ -390,8 +400,8 @@ Set *Action* to:
 
 ## 3-programs-to-check.csv — programs with no centre (5 minutes)
 
-Mostly holidays and online programs, which correctly belong to no centre. Almost
-certainly all `keep`. Change to `set-centre` if one really does belong somewhere, or
+Mostly region-wide days and online programs, which correctly belong to no centre.
+Almost certainly all `keep`. Change to `set-centre` if one really does belong somewhere, or
 `delete` if it should not be there at all.
 
 ## 4-venues.csv — the big one, do it with your centre representatives
@@ -408,16 +418,17 @@ including hired ones. Copy the centre name exactly as it appears.
 
 ## 5-teacher-requirements.csv — already guessed, needs checking
 
-Every program type except holidays, with a guess at what the conducting teacher must be
+Every program type except the region-wide days, with a guess at what the conducting teacher must be
 trained for, sorted by how often it runs this year — so the top rows matter most and the
 tail can wait. Mark *Correct?* as `yes`, or overwrite the guess. Fill in supporting
 requirements where a program needs more than one teacher.
 
-Training codes: the progression is `SPS`, `SATSANG`, `IE`; IE formats are `IEC`,
-`IE_4D`, `IE_7D`, `IE_8D`, `IEO`, `IEW`; add-ons are `GURU_POOJA`, `SHOONYA`;
-Hatha Yoga certification is `HYT`.
+Training codes: the progression, lowest to highest, is `SPS`, `SATSANG`, `IEC`,
+`IE_4D`, `IE_7D`; `IEO` and `IEW` sit outside it for now; add-ons are `GURU_POOJA`,
+`SHOONYA`; Hatha Yoga certification is `HYT`; Devi work is `DEVI_SEVAKA`.
 
-Remember the progression cascades — asking for `SATSANG` also lets IE Ishangas take it.
+Remember the progression cascades — asking for `SATSANG` also lets an IE 7D Ishanga
+take it.
 Enter the **minimum** a teacher must hold, not the ideal.
 
 ## 6-languages.csv — mostly filled in already

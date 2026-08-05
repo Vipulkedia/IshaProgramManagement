@@ -46,6 +46,24 @@ class ProgramType(models.Model):
     required_facilities = models.ManyToManyField(
         "core.Facility", blank=True, related_name="required_by"
     )
+    mapping_note = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text=(
+            "What the region's mapping sheet says about who may conduct this, kept "
+            "word for word. Only for the cases the slot template cannot express on "
+            "its own — 'Conducted by Sadhguru', or a mix of trainings across slots."
+        ),
+    )
+    review_pending = models.BooleanField(
+        default=False,
+        verbose_name="To be reviewed (TBR)",
+        help_text=(
+            "The regional coordinator has still to confirm which training this "
+            "program needs. Until they do, the slots carry no requirement, so every "
+            "teacher shows as eligible."
+        ),
+    )
     is_active = models.BooleanField(default=True)
 
     class Meta:

@@ -9,15 +9,18 @@ Terms marked **(open)** are not yet settled — see `docs/interview-notes.md`.
 ### Program catalog
 
 **Program Category**:
-The broad grouping of offerings, as used in the region's schedule: IE, HY, Sadhana Support, Adv Pgm, Devi, Nurturing, Outreach, Training, Events, Holiday.
-_Avoid_: Level 1, program level, type
+The broad grouping of offerings, as used in the region's schedule: IE, HY, Sadhana Support, Adv Pgm, Devi, Nurturing, Outreach, Training, Events. Nine, settled by the region's *Final mappings* workbook. There is no Holiday category: the two festival days the region actually marks, Guru Purnima and Mahashivratri, are Events, and the rest were calendar decoration.
+_Avoid_: Level 1, program level, type, Holiday
 
 **Program Type**:
-A specific named offering in the catalog (~74 today: IEW - Hindi, Surya Kriya, Monthly Satsang, Angamardana, Shivanga Initiation, …). Carries the required Training for each Teacher Slot and the venue/capacity requirements.
+A specific named offering in the catalog (68 today: IEW, Surya Kriya, Monthly Satsang, Angamardana, Shivanga Initiation, …). Named once, not once per language — the language belongs to the Program. Carries the required Training for each Teacher Slot and the venue/capacity requirements.
 _Avoid_: Level 2, program name
 
+**To Be Reviewed (TBR)**:
+A Program Type whose required Training the regional coordinator has still to confirm. The mapping sheet marks these; the system carries the flag and whatever training the sheet provisionally names. Sixteen are open today.
+
 **Program**:
-One scheduled run of a Program Type: a centre + venue + date range + assigned teachers + coordinators + a delivery language (Hindi, English). The thing volunteers mean when they say "we're running a program next week".
+One scheduled run of a Program Type: a region + centre + venue + date range + assigned teachers + coordinators + a delivery language (Hindi, English). The thing volunteers mean when they say "we're running a program next week". Centre and venue can both be empty — an online run, or a day the whole region marks together.
 _Avoid_: Batch, event, run
 
 **Program Status**:
@@ -29,33 +32,48 @@ A single day of a Program. A 3-day Program has 3 Sessions. Programs run 1–9 da
 _Avoid_: Day, class
 
 **Weblisting**:
-Publishing a Program for public registration on the Foundation's site, producing an Event Link. Due 8 weeks ahead for IE/HY programs, 3 weeks ahead for Satsang and practice-correction programs.
+Publishing a Program for public registration on the Foundation's site, producing an Event Link. Due 8 weeks ahead for IE/HY programs, 3 weeks ahead for Satsang and practice-correction programs. The Foundation does the publishing itself (*Final mappings*, "Foundation backend"); the region tracks it as a milestone and holds the resulting link.
 
 ### Teachers
 
 **Ishanga**:
-A trained volunteer who conducts non-Hatha-Yoga Programs. Holds a set of Trainings, one or more languages, a home centre, contact details, and active/inactive status. ~65 in the region today.
+A trained volunteer who conducts non-Hatha-Yoga Programs. Holds a set of Trainings, one or more languages, a current city, a home centre, contact details, and active/inactive status. 65 in the region today.
 _Avoid_: Non-HY teacher, Sewaka (see open question), instructor
 
 **Hatha Yoga Teacher (HYT)**:
-A certified teacher for Hatha Yoga Programs. Certification is binary — any HYT can conduct any HY Program, with no levels. ~15 serve the region, several based outside it. A person may be both an HYT and an Ishanga.
+A certified teacher for Hatha Yoga Programs. Certification is binary — any HYT can conduct any HY Program, with no levels. 15 serve the region, several based outside it. A person may be both an HYT and an Ishanga.
 _Avoid_: HY Ishanga, HY level
 
 **Teacher**:
 Collective term for Ishangas and Hatha Yoga Teachers when a rule applies to both (availability, invitations, reminders).
 
+**Commitment**:
+Whether a Teacher is with the Foundation **full time** or gives their time **part time**. Full-time teachers move between regions as they are needed, so they belong to no one centre: their base is the Serving Region. 18 of the region's teachers are full time.
+
+**Current City**:
+Where a Teacher actually lives, in their own words — Sonipat, Lucknow, Mumbai, Coimbatore. Distinct from the Home Centre, which is derived from it.
+
+**Home Centre**:
+The Centre nearest a Teacher's Current City, within about 100 km. Empty when no Centre is that close, and empty for every full-time Teacher. Only decides who is suggested first, never who is allowed.
+
+**Serving Region**:
+The Region a Teacher is available to right now. Shortlists draw from it, so a full-time Teacher posted to another region does not clutter the suggestions.
+
 **Training**:
-A qualification a Teacher has completed. Trainings come in four kinds: the **progression** (SPS → Satsang Ishanga → IE Ishanga), which cascades — a higher rung carries everything below it; **IE formats** (IEC, 4D, 7D, …), which say which IE Programs an IE Ishanga may conduct, from completion-only to all formats; **add-ons** (Guru Pooja, Shoonya Intensive), open only to IE Ishangas and granting specific extra Programs; and **HY certification**, standing on its own.
+A qualification a Teacher has completed. Trainings come in five kinds: the **progression** (SPS → Satsang → IE Completion → IE 4D → IE 7D), which cascades — a higher rung carries everything below it, so an IE 7D teacher may conduct anything from SPS to IE 7D while a Satsang teacher may conduct only what needs Satsang or SPS; **IE formats outside the progression** (IEO, IEW), whose place the regional coordinator has still to settle, checked exactly; **add-ons** (Guru Pooja, Shoonya Intensive), open only from IE Completion upwards and granting specific extra Programs; **HY certification**, standing on its own; and **standalone** qualifications with no progression of their own (Devi Sevaka).
 _Avoid_: Level, grade, "Trained For"
 
 **SPS**:
 The first rung of the progression. An SPS Ishanga corrects practices, answers participant questions in WhatsApp groups, and supports practice-correction sessions — they do not conduct Satsangs or IE Programs.
 
-**Satsang Ishanga**:
+**Satsang**:
 The second rung. Qualified to conduct monthly Satsangs, and everything SPS covers.
 
-**IE Ishanga**:
-The third rung, qualified to conduct Inner Engineering Programs — either completion format only, or all formats, depending on the IE formats held. Only IE Ishangas may take add-on Trainings.
+**IE Completion**:
+The third rung, and the entry point to Inner Engineering. Only from here upwards may a Teacher take add-on Trainings.
+
+**IE 4D / IE 7D**:
+The fourth and fifth rungs, for the four-day and seven-day Inner Engineering formats. IE 7D is the top of the progression and carries every rung below it.
 
 **Eligibility**:
 Whether a teacher may fill a given Teacher Slot. Computed, never stored. Hard gates: qualification (HY Programs require an HYT; other slots require the slot's required Training) and language. Geography is a soft preference — nearby teachers sort first, but distant ones are never hidden, since teachers travel.
@@ -90,21 +108,26 @@ Per-Program figures supplied by the Foundation — registered, confirmed, dropou
 _Avoid_: Participants, registrations list
 
 **Attendance**:
-A headcount per Session, entered by a Teacher or Program Coordinator — how many people came each day. Not a per-person mark, because names are unavailable.
+A headcount per Session, entered by a Teacher or Program Coordinator — how many people came each day. Not a per-person mark, because names are unavailable. The Foundation is the system of record for attendance; the region's own count is what teachers can see the same evening.
 _Avoid_: Roll call, present/absent
 
 ### Places
 
 **Region**:
-A grouping of Centres — Delhi/UP for version one. The unit at which scheduling operates. Foundation-level rollout follows if the pilot succeeds.
+A grouping of Centres. Two today: **Delhi/UP**, which this system schedules, and **IYC Coimbatore**, which is here only so the mega programs it runs — Mahashivratri, Guru Purnima, Lap of Master, Samyama — are on the calendar to schedule around. Foundation-level rollout follows if the pilot succeeds.
 _Avoid_: Zone, territory
 
 **Centre**:
-A geographic and organizational base belonging to one Region (Gurugram, Noida, Faridabad, Kanpur, East Delhi, SY Lucknow, SY Kashi, …). Has Centre Representatives and a volunteer pool. A Centre is not itself a place where a Program runs — Programs run at Venues.
+A geographic and organizational base belonging to one Region. Nineteen in Delhi/UP (Gurugram, Noida, Faridabad, Kanpur, East Delhi, South Delhi, South Lucknow, Kashi, …), settled by the *Final mappings* workbook. Has Centre Representatives and a volunteer pool. A Centre is not itself a place where a Program runs — Programs run at Venues.
 _Avoid_: Location, sector, branch
 
+**Online**:
+A Centre with no Region, because every Region runs programs on it. The Program says which Region is running one.
+
 **Venue**:
-A specific bookable space where Programs run — a single hall, not a campus. Sadhguru Sannidhi alone has several (Aroopa Hall, Sadhana Hall, Shrine, New Hall, Devi Sannidhanam, Lawn). Belongs to exactly one Centre. Has an ownership (Property vs Hired), a cost basis (free or paid — hired venues can be free too), a hall capacity, a set of Facilities, and a Map Link.
+A specific bookable space where Programs run — a single hall, not a campus. Sadhguru Sannidhi, in South Delhi, has several (SS Aroopa Hall, SS Sadhana Hall, SS Shrine, SS Devi Sannidhanam, SS Lawn, SS No. 5, SS No. 7, SS Satya Sri Hall), plus a campus-wide entry for when the hall is not chosen yet. Belongs to exactly one Centre. Has an ownership (Property, Hired, or Not applicable), a cost basis (free or paid — hired venues can be free too), a hall capacity, a set of Facilities, and a Map Link.
+
+Only the halls the organization owns are named. Hired venues are booked as they are needed and change constantly, so the region records the Centre and leaves the hall open; hall details can be added later if they ever become worth keeping.
 _Avoid_: Hall, location, place
 
 **Map Link**:
@@ -156,6 +179,7 @@ A computed signal about whether a teacher can take a Program, layered by reliabi
 
 **Stage Deadline**:
 The point by which a process milestone must be done, counted backwards in weeks from the Program's start: dates fixed ~1 year, Venue Confirmation 10 weeks, allocation 9 weeks, Invitations 8 weeks, Weblisting 8 weeks. Satsang and practice-correction programs run a compressed 3–4 week cycle. Programs are watched in buckets (>12 weeks, 10–12, 8–10, 6–8, 5–6, <5 weeks to start).
+The weeks themselves are still marked NOT CONFIRMED on the region's Process and Timelines tab, so treat every figure here as the working assumption rather than an agreed rule.
 _Avoid_: SLA, due date
 
 ### Foundation systems

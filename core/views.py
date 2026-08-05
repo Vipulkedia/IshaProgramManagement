@@ -384,7 +384,7 @@ def toggle_stage(request, pk):
 @login_required
 def teacher_list(request):
     teachers = (
-        models.Teacher.objects.select_related("person", "home_centre")
+        models.Teacher.objects.select_related("person", "home_centre", "serving_region")
         .prefetch_related("trainings", "languages")
         .annotate(n_assignments=Count("assignments", distinct=True))
     )
@@ -429,9 +429,9 @@ def teacher_detail(request, pk):
     because the question this page exists to answer is "what have they got coming up".
     """
     teacher = get_object_or_404(
-        models.Teacher.objects.select_related("person", "home_centre").prefetch_related(
-            "trainings", "languages"
-        ),
+        models.Teacher.objects.select_related(
+            "person", "home_centre", "serving_region"
+        ).prefetch_related("trainings", "languages"),
         pk=pk,
     )
     today = timezone.localdate()

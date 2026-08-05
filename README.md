@@ -107,10 +107,30 @@ the workbook with the importer's own code — a column read wrongly would be rea
 twice. `--sample` exists for that: it prints database records next to their raw workbook
 cells so a person can compare them by eye.
 
-## Filling in what the workbook could not supply
+## Applying the region's corrected mappings
 
-Venue details, teacher requirements per program type, and languages are not in the old
-workbook, so they come in through fill-in worksheets rather than by hand:
+The first import had to guess at a lot: which category a program belonged to, which
+training it needed, which places were centres and which were halls. The region sent
+those guesses back corrected in **Final mappings.xlsx**. One command applies it:
+
+```bash
+python manage.py apply_final_mappings --dry-run   # report, then roll back
+python manage.py apply_final_mappings
+```
+
+It is idempotent, so run it again whenever the region sends an updated workbook — they
+will, because a number of rows are still marked **TBR**, to be reviewed by the regional
+coordinator. It ends by printing everything still unanswered; the same list, with more
+detail, is in [docs/open-mapping-questions.md](docs/open-mapping-questions.md).
+
+Decisions that came from the coordinator in conversation rather than from a cell in the
+sheet are named tables at the top of `core/management/commands/apply_final_mappings.py`,
+each with the reason it says what it says.
+
+## Filling in what neither workbook supplies
+
+Venue details, and any centre or program that turns up without a home later on, come in
+through fill-in worksheets:
 
 ```bash
 python manage.py make_worksheets      # writes migration-worksheets/*.csv
@@ -178,6 +198,7 @@ the program types still missing a template.
 | [docs/admin-guide.md](docs/admin-guide.md) | **Running the back office** — checking the data, adding programs and teachers, what deletes silently, what not to do. The handover document for whoever looks after the data |
 | [docs/telegram-setup.md](docs/telegram-setup.md) | **Setting up the bot** — BotFather, connecting teachers, the server webhook, and what to check when it misbehaves |
 | [CONTEXT.md](CONTEXT.md) | The vocabulary. Read this first — it defines Ishanga, Training, Program, Session, and the rest |
+| [docs/open-mapping-questions.md](docs/open-mapping-questions.md) | **What the region has still to confirm** — the TBR trainings, the programs with no centre, and the guesses waiting to be corrected |
 | [docs/schema.md](docs/schema.md) | The database design and why it is shaped this way |
 | [docs/sheet-analysis.md](docs/sheet-analysis.md) | What the region's workbook contains and every data problem found in it |
 | [docs/roadmap.md](docs/roadmap.md) | The seven build phases |
@@ -189,7 +210,7 @@ the program types still missing a template.
 | `core/inviting.py` | Ranking candidates, sending an invitation, and applying whatever answer comes back |
 | `core/telegram_bot.py` | The bot's side of the conversation — one handler for both the webhook and the poller |
 | `core/admin.py` | The back-office screens |
-| `core/management/commands/` | `seed_reference`, `import_sheet`, `check_import`, `make_worksheets`, `load_worksheets`, `backfill_programs`, `send_due_notifications`, `invite_to_telegram`, `run_telegram_bot`, `set_telegram_webhook` |
+| `core/management/commands/` | `seed_reference`, `import_sheet`, `apply_final_mappings`, `check_import`, `make_worksheets`, `load_worksheets`, `backfill_programs`, `send_due_notifications`, `invite_to_telegram`, `run_telegram_bot`, `set_telegram_webhook` |
 
 ## How teacher eligibility works
 

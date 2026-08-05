@@ -18,7 +18,17 @@ class Region(models.Model):
 class Centre(models.Model):
     """A geographic and organizational base. Programs run at its Venues, not at the Centre."""
 
-    region = models.ForeignKey(Region, on_delete=models.PROTECT, related_name="centres")
+    region = models.ForeignKey(
+        Region,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="centres",
+        help_text=(
+            "Empty only for Online, which has no geography and is used by every "
+            "region. The program itself then says which region is running it."
+        ),
+    )
     name = models.CharField(max_length=100)
     city = models.CharField(max_length=100, blank=True)
     timezone = models.CharField(max_length=64, default="Asia/Kolkata")
@@ -58,6 +68,7 @@ class Venue(models.Model):
     class Ownership(models.TextChoices):
         PROPERTY = "property", "Our property"
         HIRED = "hired", "Hired"
+        NA = "na", "Not applicable"
 
     centre = models.ForeignKey(Centre, on_delete=models.PROTECT, related_name="venues")
     name = models.CharField(max_length=150)

@@ -11,29 +11,41 @@ from core import models
 
 REGION_NAME = "Delhi/UP"
 
+# Isha Yoga Center runs the mega programs — Mahashivratri, Guru Purnima, Lap of Master,
+# Samyama — that this region schedules around, so they are recorded as a region of
+# their own rather than crowding into Delhi/UP.
+REGIONS = ["Delhi/UP", "IYC Coimbatore"]
+
 LANGUAGES = ["Hindi", "English"]
 
-# The progression cascades: holding a rung implies every lower rung.
+# The progression cascades: holding a rung implies every lower rung. The order is the
+# region's own (Final mappings, "Note for AI"): SPS, then Satsang, then IE completion,
+# IE 4D, and finally IE 7D. An IE 7D teacher may conduct anything from SPS to IE 7D;
+# a Satsang-trained teacher only what needs Satsang or SPS.
 LADDER = [
     ("SPS", "SPS", 1),
-    ("SATSANG", "Satsang Ishanga", 2),
-    ("IE", "IE Ishanga", 3),
+    ("SATSANG", "Satsang", 2),
+    ("IEC", "IE Completion", 3),
+    ("IE_4D", "IE 4D", 4),
+    ("IE_7D", "IE 7D", 5),
 ]
 
-# Which IE programs an IE Ishanga may conduct. Checked exactly, never cascaded.
+# The two IE formats whose place on the progression the regional coordinator has still
+# to settle. Checked exactly, never cascaded, until they say otherwise.
 IE_FORMATS = [
-    ("IEC", "IE Completion"),
-    ("IE_4D", "IE 4 Day"),
-    ("IE_7D", "IE 7 Day"),
-    ("IE_8D", "IE 8 Day (Student)"),
     ("IEO", "IE Online"),
     ("IEW", "IE Weekend"),
 ]
 
-# Open only to IE Ishangas.
+# Open only from IE Completion upwards.
 ADDONS = [
     ("GURU_POOJA", "Guru Pooja"),
     ("SHOONYA", "Shoonya Intensive"),
+]
+
+# Qualifications with no progression of their own.
+STANDALONE = [
+    ("DEVI_SEVAKA", "Devi Sevaka"),
 ]
 
 # The third value decides one word in every message about the program: whether the people
@@ -50,7 +62,6 @@ CATEGORIES = [
     ("OUTREACH", "Outreach", False),
     ("TRAINING", "Training", False),
     ("EVENTS", "Events", False),
-    ("HOLIDAY", "Holiday", False),
 ]
 
 STAGES = [
@@ -75,7 +86,6 @@ CYCLE_BY_CATEGORY = {
     "NURTURING": SHORT_CYCLE,
     "OUTREACH": SHORT_CYCLE,
     "EVENTS": SHORT_CYCLE,
-    # Holiday deliberately has no deadlines.
 }
 
 FACILITIES = [
@@ -108,8 +118,9 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         self.quiet = options.get("verbosity", 1) == 0
-        region, _ = models.Region.objects.get_or_create(name=REGION_NAME)
-        self.say(f"Region: {region}")
+        for name in REGIONS:
+            models.Region.objects.get_or_create(name=name)
+        self.say(f"Regions: {', '.join(REGIONS)}")
 
         for name in LANGUAGES:
             models.Language.objects.get_or_create(name=name)
@@ -120,7 +131,7 @@ class Command(BaseCommand):
                 code=code,
                 defaults={"name": name, "kind": models.Training.Kind.LADDER, "rank": rank},
             )
-        ie = models.Training.objects.get(code="IE")
+        completion = models.Training.objects.get(code="IEC")
 
         for code, name in IE_FORMATS:
             models.Training.objects.update_or_create(
@@ -134,8 +145,13 @@ class Command(BaseCommand):
                     "name": name,
                     "kind": models.Training.Kind.ADDON,
                     "rank": None,
-                    "prerequisite": ie,
+                    "prerequisite": completion,
                 },
+            )
+        for code, name in STANDALONE:
+            models.Training.objects.update_or_create(
+                code=code,
+                defaults={"name": name, "kind": models.Training.Kind.STANDALONE, "rank": None},
             )
         models.Training.objects.update_or_create(
             code="HYT",

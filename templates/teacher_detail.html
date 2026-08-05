@@ -5,7 +5,8 @@
 <div class="page-head">
   <h1>{{ teacher.person.full_name }}</h1>
   <p>
-    {% if teacher.home_centre %}{{ teacher.home_centre.name }}{% else %}No home centre recorded{% endif %}
+    {{ teacher.base }}
+    {% if teacher.commitment == 'full_time' %} &middot; <span class="pill pill-teal">Full time</span>{% endif %}
     {% if not teacher.is_active %} &middot; <span class="pill pill-quiet">Inactive</span>{% endif %}
     &middot; <a href="{% url 'teacher_list' %}">Back to the roster</a>
   </p>
@@ -36,8 +37,16 @@
   <div class="card-body">
     <div class="two-col">
       <dl class="definition">
+        <dt>Lives in</dt>
+        <dd>{{ teacher.current_city|default:"Not recorded" }}</dd>
         <dt>Home centre</dt>
-        <dd>{{ teacher.home_centre.name|default:"Not recorded" }}</dd>
+        <dd>
+          {% if teacher.home_centre %}{{ teacher.home_centre.name }}
+          {% elif teacher.commitment == 'full_time' %}<span class="muted">Full time — no fixed centre</span>
+          {% else %}<span class="muted">No centre within reach</span>{% endif %}
+        </dd>
+        <dt>Serving</dt>
+        <dd>{{ teacher.serving_region.name|default:"Not recorded" }}</dd>
         <dt>Languages</dt>
         <dd>
           {% for language in teacher.languages.all %}{{ language.name }}{% if not forloop.last %}, {% endif %}

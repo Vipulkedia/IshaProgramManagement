@@ -59,13 +59,32 @@ class TrainingAdmin(admin.ModelAdmin):
 
 @admin.register(models.Teacher)
 class TeacherAdmin(admin.ModelAdmin):
-    list_display = ["person", "home_centre", "qualifications", "language_list", "is_active"]
-    list_filter = ["is_active", "home_centre", "trainings", "languages"]
-    search_fields = ["person__full_name", "person__email"]
+    list_display = [
+        "person",
+        "commitment",
+        "current_city",
+        "base",
+        "qualifications",
+        "language_list",
+        "is_active",
+    ]
+    list_filter = [
+        "is_active",
+        "commitment",
+        "serving_region",
+        "home_centre",
+        "trainings",
+        "languages",
+    ]
+    search_fields = ["person__full_name", "person__email", "current_city"]
     autocomplete_fields = ["person", "home_centre"]
     filter_horizontal = ["languages"]
     inlines = [TeacherTrainingInline, BlackoutDateInline]
-    list_select_related = ["person", "home_centre"]
+    list_select_related = ["person", "home_centre", "serving_region"]
+
+    @admin.display(description="Based at")
+    def base(self, obj):
+        return obj.base
 
     @admin.display(description="Trainings")
     def qualifications(self, obj):
@@ -189,9 +208,16 @@ class ProgramCategoryAdmin(admin.ModelAdmin):
 
 @admin.register(models.ProgramType)
 class ProgramTypeAdmin(admin.ModelAdmin):
-    list_display = ["name", "category", "typical_duration_days", "slot_summary", "is_active"]
-    list_filter = ["category", "is_active"]
-    search_fields = ["name"]
+    list_display = [
+        "name",
+        "category",
+        "typical_duration_days",
+        "slot_summary",
+        "review_pending",
+        "is_active",
+    ]
+    list_filter = ["review_pending", "category", "is_active"]
+    search_fields = ["name", "mapping_note"]
     filter_horizontal = ["required_facilities"]
     inlines = [SlotTemplateInline]
     list_select_related = ["category"]
@@ -245,6 +271,7 @@ class ProgramAdmin(admin.ModelAdmin):
         "program_type",
         "start_date",
         "end_date",
+        "region",
         "centre",
         "venue",
         "language",
@@ -253,6 +280,7 @@ class ProgramAdmin(admin.ModelAdmin):
     ]
     list_filter = [
         "status",
+        "region",
         "program_type__category",
         "centre",
         "language",
@@ -261,7 +289,7 @@ class ProgramAdmin(admin.ModelAdmin):
     ]
     search_fields = ["program_type__name", "centre__name", "venue__name", "notes"]
     date_hierarchy = "start_date"
-    autocomplete_fields = ["program_type", "centre", "venue"]
+    autocomplete_fields = ["program_type", "region", "centre", "venue"]
     inlines = [
         TeacherSlotInline,
         SessionInline,
@@ -269,7 +297,7 @@ class ProgramAdmin(admin.ModelAdmin):
         ProgramStageStatusInline,
         ProgramRegistrationInline,
     ]
-    list_select_related = ["program_type", "centre", "venue", "language"]
+    list_select_related = ["program_type", "region", "centre", "venue", "language"]
 
     @admin.display(description="Teachers")
     def staffing(self, obj):

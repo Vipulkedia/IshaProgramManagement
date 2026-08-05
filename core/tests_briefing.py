@@ -110,7 +110,7 @@ class BriefFixture(TestCase):
             maps_url=MAPS_LINK,
         )
         cls.hindi = models.Language.objects.get(name="Hindi")
-        cls.ie = models.Training.objects.get(code="IE")
+        cls.ie = models.Training.objects.get(code="IEC")
         cls.ie_category = models.ProgramCategory.objects.get(code="IE")
         cls.hy_category = models.ProgramCategory.objects.get(code="HY")
 

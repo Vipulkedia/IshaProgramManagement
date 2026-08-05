@@ -23,6 +23,18 @@ class Program(models.Model):
     program_type = models.ForeignKey(
         "core.ProgramType", on_delete=models.PROTECT, related_name="programs"
     )
+    region = models.ForeignKey(
+        "core.Region",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="programs",
+        help_text=(
+            "Which region is running this. Filled in from the centre when there is "
+            "one; set by hand for programs with no centre — an online run, a "
+            "region-wide day, or a mega program at Isha Yoga Center."
+        ),
+    )
     centre = models.ForeignKey(
         "core.Centre",
         null=True,
@@ -66,6 +78,17 @@ class Program(models.Model):
             raise ValidationError({"end_date": "End date cannot precede the start date."})
         if self.venue_id and self.centre_id and self.venue.centre_id != self.centre_id:
             raise ValidationError({"venue": "That venue belongs to a different centre."})
+        # Online has no region of its own, so it never contradicts the program's.
+        if self.centre_id and self.centre.region_id and self.region_id:
+            if self.centre.region_id != self.region_id:
+                raise ValidationError(
+                    {"region": f"{self.centre} belongs to {self.centre.region}, not {self.region}."}
+                )
+
+    def save(self, *args, **kwargs):
+        if self.region_id is None and self.centre_id and self.centre.region_id:
+            self.region_id = self.centre.region_id
+        super().save(*args, **kwargs)
 
     @property
     def duration_days(self):
@@ -183,14 +206,24 @@ class TeacherSlot(models.Model):
         return assignment.teacher if assignment else None
 
     def eligible_teachers(self):
-        """Teachers passing both hard gates: training and language.
+        """Teachers passing the hard gates: region, training and language.
 
-        Geography is deliberately not a filter — teachers travel — but callers sort
-        home-centre matches first.
+        Region is a gate because full-time teachers are posted to one region at a time,
+        and a coordinator here should not have to scroll past everybody serving
+        elsewhere. A teacher whose serving region is simply unrecorded stays in the
+        list — missing data must not quietly hide somebody.
+
+        Distance is *not* a gate — teachers travel, and several Hatha Yoga teachers
+        come in from other states — but callers sort home-centre matches first.
         """
         from .people import Teacher
 
         candidates = Teacher.objects.filter(is_active=True)
+        if self.program.region_id:
+            candidates = candidates.filter(
+                models.Q(serving_region_id=self.program.region_id)
+                | models.Q(serving_region__isnull=True)
+            )
         if self.program.language_id:
             candidates = candidates.filter(languages=self.program.language_id)
         if self.required_training is None:

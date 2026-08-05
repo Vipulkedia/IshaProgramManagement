@@ -25,6 +25,7 @@ Inner Engineering - Offered by Sadhguru_files/
 # here. The code that reads them is versioned; the people in them are not.
 # ---------------------------------------------------------------------------
 db.sqlite3
+db.sqlite3.*
 *.xlsx
 *.xls
 migration-worksheets/*.csv

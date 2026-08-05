@@ -70,7 +70,10 @@
                 {% empty %}<span class="muted">none recorded</span>{% endfor %}
               </td>
               <td>{% for language in teacher.languages.all %}{{ language.name }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">—</span>{% endfor %}</td>
-              <td>{{ teacher.home_centre.name|default:"&mdash;" }}</td>
+              <td>
+                {{ teacher.base }}
+                {% if teacher.current_city and not teacher.home_centre %}<span class="sub">{{ teacher.current_city }}</span>{% endif %}
+              </td>
               <td>
                 {% if teacher.person.email %}{{ teacher.person.email }}
                 {% else %}<span class="pill pill-warn">no email</span>{% endif %}

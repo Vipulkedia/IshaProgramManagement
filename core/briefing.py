@@ -42,6 +42,7 @@ from .models import (
     Program,
     Setting,
     TeacherSlot,
+    Training,
 )
 
 logger = logging.getLogger(__name__)
@@ -68,18 +69,27 @@ SIGNOFF = "In Love, Light and Laughter,\nIsha Delhi/UP program scheduling"
 # --------------------------------------------------------------------------- wording
 
 
-def role_word(program):
-    """"Ishanga" or "teacher", decided by the program, never by the person.
+def role_word(teacher=None, required_training=None):
+    """"Ishanga" or "teacher", decided by what the person has trained in.
 
     The roster holds Hatha Yoga teachers and Ishangas in one table and calls them all
     teachers, which is the only word that covers both. But the region's own word for
-    anyone trained in an IE or Shoonya lineage is Ishanga, and a schedule mail that calls
-    them a teacher reads as though an outsider wrote it. The same person is a Conducting
-    Ishanga on an IE 7 Day and a conducting teacher on a Surya Kriya, so the wording is
-    taken from the program's category — a tick in the admin, not a rule in the code.
+    somebody who has done the Ishanga progression is Ishanga, and a schedule mail that
+    calls them a teacher reads as though an outsider wrote it.
+
+    It is the training that makes an Ishanga, not the program: somebody who has done the
+    progression is an Ishanga on a Surya Kriya as much as on an IE 7 Day. So the word
+    is picked per person, per line of the card — the same brief can carry a Conducting
+    Ishanga and a supporting Hatha Yoga teacher, which is what those two people are.
+
+    An empty slot has nobody to ask, so it borrows the word from the training the slot
+    calls for: a slot wanting a progression rung will be filled by an Ishanga.
     """
-    category = program.program_type.category
-    return "Ishanga" if category.uses_ishanga_wording else "teacher"
+    if teacher is not None:
+        return "Ishanga" if teacher.is_ishanga else "teacher"
+    if required_training is not None and required_training.kind == Training.Kind.LADDER:
+        return "Ishanga"
+    return "teacher"
 
 
 def slot_label(slot, word):
@@ -148,25 +158,28 @@ def slot_rows(program):
     accepted yet reads as a complete program, and the one thing everyone on the thread
     needs to know is which seat is still empty.
     """
-    word = role_word(program)
     slots = (
         TeacherSlot.objects.filter(program=program)
         .select_related("required_training")
         .order_by("sort_order", "pk")
     )
     live = {
-        assignment.teacher_slot_id: assignment.teacher.person
+        assignment.teacher_slot_id: assignment.teacher
         for assignment in Assignment.objects.filter(
             teacher_slot__program=program, withdrawn_at__isnull=True
-        ).select_related("teacher__person")
+        )
+        .select_related("teacher__person")
+        .prefetch_related("teacher__trainings")
     }
 
     rows = []
     for index, slot in enumerate(slots):
+        teacher = live.get(slot.pk)
+        word = role_word(teacher=teacher, required_training=slot.required_training)
         rows.append(
             {
                 "label": slot_label(slot, word),
-                "person": live.get(slot.pk),
+                "person": teacher.person if teacher else None,
                 "fallback": slot.unresolved_teacher_name,
                 "sort_order": TEACHER_BAND + index,
             }

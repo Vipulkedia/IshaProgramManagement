@@ -177,12 +177,15 @@ Two steps, because contact details live in one place and roles attach to them.
 
 **Get the trainings right — they decide what the person is allowed to teach.**
 
-- The **progression** SPS → Satsang Ishanga → IE Ishanga **cascades**. Record only the
-  highest rung reached. An IE Ishanga is automatically qualified for Satsang and SPS work
-- **IE formats** (IEC, 4D, 7D, 8D, IEO, IEW), **add-ons** (Guru Pooja, Shoonya) and
-  **HY certification** are checked **exactly** and never cascade. If someone can teach a
-  7-day IE, the 7D training must be recorded explicitly
-- Add-ons are only open to IE Ishangas
+- The **progression** SPS → Satsang → IE Completion → IE 4D → IE 7D **cascades**. Record
+  only the highest rung reached. An IE 7D Ishanga is automatically qualified for
+  everything from SPS up, including IEC, IEO and IEW — every IE format is on this one
+  progression
+- **Add-ons** (Guru Pooja, Shoonya), **HY certification** and **Devi Sevaka** are checked
+  **exactly** and never cascade. If someone conducts Guru Pooja, record it explicitly
+- Add-ons are only open from IE Completion upwards
+- A progression rung is also what makes somebody an **Ishanga** in every message the
+  system sends — see 8.2
 
 A teacher with **no email cannot be invited** when Phase 4 lands. The roster flags these;
 chasing them is worthwhile work.
@@ -273,11 +276,15 @@ To see the card before sending it to anyone:
 python manage.py circulate_brief --program 811 --preview
 ```
 
-**Ishanga or teacher?** The card says "Conducting Ishanga" for IE and Shoonya programs and
-"Conducting teacher" for Hatha Yoga. That comes from a tick on the category — Admin → Core
-→ Program categories → **Address teachers as Ishangas**. It is on for Inner Engineering,
-Sadhana Support and Advanced Programs. Check the rest and tick whichever the region calls
-Ishangas. It changes only the wording in messages, never the stored data.
+**Ishanga or teacher?** Decided by the person's own trainings, not by the program.
+Anyone holding a progression rung — SPS, Satsang, IE Completion, IE 4D, IE 7D — is a
+"Conducting Ishanga"; anyone else, in practice a Hatha Yoga teacher, is a "Conducting
+teacher". It follows the person, so the same Ishanga is an Ishanga on a Surya Kriya too,
+and one card can carry a Conducting Ishanga and a Supporting teacher.
+
+There is nothing to tick. If the wrong word appears, the trainings on that teacher are
+wrong — fix those (6.2) and the wording follows. An empty slot has nobody to ask, so it
+takes its word from the training the slot calls for.
 
 **Sending it automatically.** Off by default. Admin → Core → Settings → `brief-lead-days`.
 Set it to `7` and the brief goes out a week before each program, which is the region's own

@@ -223,18 +223,8 @@ class CardContentTests(BriefFixture):
         """The empty seat is the one thing everyone on the thread needs to see."""
         self.assertIn("not yet allocated", briefing.preview(self.program).body)
 
-    def test_ie_programs_say_ishanga_and_hatha_yoga_says_teacher(self):
-        self.assertIn("Conducting Ishanga", briefing.preview(self.program).body)
-
-        self.program_type.category = self.hy_category
-        self.program_type.save()
-        self.program.refresh_from_db()
-        text = briefing.preview(self.program).body
-        self.assertIn("Conducting teacher", text)
-        self.assertNotIn("Ishanga", text)
-
-    def test_the_wording_follows_the_program_not_the_person(self):
-        """The same Ishanga is a teacher on a Surya Kriya. The category decides."""
+    def test_the_wording_follows_the_person_not_the_program(self):
+        """Training makes an Ishanga, so the same person keeps the word on a Surya Kriya."""
         hatha_type = models.ProgramType.objects.create(
             category=self.hy_category, name="Surya Kriya"
         )
@@ -250,7 +240,30 @@ class CardContentTests(BriefFixture):
         models.Assignment.objects.create(teacher_slot=slot, teacher=self.praful)
 
         self.assertIn("Conducting Ishanga", briefing.preview(self.program).body)
-        self.assertIn("Conducting teacher", briefing.preview(hatha).body)
+        self.assertIn("Conducting Ishanga", briefing.preview(hatha).body)
+
+    def test_a_hatha_yoga_teacher_is_called_a_teacher_on_an_ie_program(self):
+        """The other half of the rule, and the reason it is not the category's to decide."""
+        person = models.Person.objects.create(full_name="Isha Gupta", email="hy@example.org")
+        hyt = models.Teacher.objects.create(person=person, home_centre=self.centre)
+        models.TeacherTraining.objects.create(
+            teacher=hyt, training=models.Training.objects.get(code="HYT")
+        )
+        hyt.languages.add(self.hindi)
+        models.Assignment.objects.get(teacher_slot=self.supporting).delete()
+        models.Assignment.objects.create(teacher_slot=self.supporting, teacher=hyt)
+
+        text = briefing.preview(self.program).body
+        self.assertIn("Conducting Ishanga", text)
+        self.assertIn("Supporting teacher", text)
+
+    def test_an_empty_slot_borrows_the_word_from_the_training_it_asks_for(self):
+        """Nobody to ask, so the slot speaks for whoever will fill it."""
+        self.assertIn("Practice correction Ishanga", briefing.preview(self.program).body)
+
+        self.spare.required_training = models.Training.objects.get(code="HYT")
+        self.spare.save(update_fields=["required_training"])
+        self.assertIn("Practice correction teacher", briefing.preview(self.program).body)
 
     def test_the_centre_representative_is_listed_above_the_logistics_contact(self):
         """The stored codes sort the other way round, which is a trap worth a test."""

@@ -4,19 +4,10 @@ from django.db import models
 
 
 class ProgramCategory(models.Model):
-    """IE, HY, Sadhana Support, Adv Pgm, Devi, Nurturing, Outreach, Training, Events, Holiday."""
+    """IE, HY, Sadhana Support, Adv Pgm, Devi, Nurturing, Outreach, Training, Events."""
 
     code = models.SlugField(max_length=40, unique=True)
     name = models.CharField(max_length=100)
-    uses_ishanga_wording = models.BooleanField(
-        default=False,
-        verbose_name="Address teachers as Ishangas",
-        help_text=(
-            "On for anything in an IE or Shoonya lineage. It changes only what messages "
-            "say — 'Conducting Ishanga' rather than 'Conducting teacher'. The roster holds "
-            "Hatha Yoga teachers too, so the stored word stays 'teacher' either way."
-        ),
-    )
     is_active = models.BooleanField(default=True)
 
     class Meta:

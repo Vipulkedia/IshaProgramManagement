@@ -41,20 +41,16 @@ STANDALONE = [
     ("DEVI_SEVAKA", "Devi Sevaka"),
 ]
 
-# The third value decides one word in every message about the program: whether the people
-# teaching it are addressed as Ishangas or as teachers. On for the IE lineage and the
-# advanced programs, which is where Shoonya sits; off for Hatha Yoga. The rest start off
-# and are the region's to turn on in the admin.
 CATEGORIES = [
-    ("IE", "Inner Engineering", True),
-    ("HY", "Hatha Yoga", False),
-    ("SADHANA_SUPPORT", "Sadhana Support", True),
-    ("ADV_PGM", "Advanced Programs", True),
-    ("DEVI", "Devi", False),
-    ("NURTURING", "Nurturing", False),
-    ("OUTREACH", "Outreach", False),
-    ("TRAINING", "Training", False),
-    ("EVENTS", "Events", False),
+    ("IE", "Inner Engineering"),
+    ("HY", "Hatha Yoga"),
+    ("SADHANA_SUPPORT", "Sadhana Support"),
+    ("ADV_PGM", "Advanced Programs"),
+    ("DEVI", "Devi"),
+    ("NURTURING", "Nurturing"),
+    ("OUTREACH", "Outreach"),
+    ("TRAINING", "Training"),
+    ("EVENTS", "Events"),
 ]
 
 STAGES = [
@@ -147,10 +143,8 @@ class Command(BaseCommand):
         )
         self.say(f"Trainings: {models.Training.objects.count()}")
 
-        for code, name, ishanga in CATEGORIES:
-            models.ProgramCategory.objects.update_or_create(
-                code=code, defaults={"name": name, "uses_ishanga_wording": ishanga}
-            )
+        for code, name in CATEGORIES:
+            models.ProgramCategory.objects.update_or_create(code=code, defaults={"name": name})
         self.say(f"Program categories: {models.ProgramCategory.objects.count()}")
 
         for code, name, order in STAGES:

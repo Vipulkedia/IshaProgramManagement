@@ -196,9 +196,8 @@ class SlotTemplateInline(admin.TabularInline):
 
 @admin.register(models.ProgramCategory)
 class ProgramCategoryAdmin(admin.ModelAdmin):
-    list_display = ["name", "code", "uses_ishanga_wording", "program_type_count", "is_active"]
-    list_filter = ["uses_ishanga_wording", "is_active"]
-    list_editable = ["uses_ishanga_wording"]
+    list_display = ["name", "code", "program_type_count", "is_active"]
+    list_filter = ["is_active"]
     search_fields = ["name", "code"]
 
     @admin.display(description="Program types")

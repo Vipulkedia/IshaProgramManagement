@@ -45,7 +45,9 @@ A certified teacher for Hatha Yoga Programs. Certification is binary — any HYT
 _Avoid_: HY Ishanga, HY level
 
 **Teacher**:
-Collective term for Ishangas and Hatha Yoga Teachers when a rule applies to both (availability, invitations, reminders).
+Collective term for Ishangas and Hatha Yoga Teachers when a rule applies to both (availability, invitations, reminders). It is what the system stores, because it is the one word that covers everybody on the roster.
+
+Which of the two words a message uses is decided by the person's own Trainings, never by the Program: anyone holding a progression rung is addressed as an Ishanga, on a Surya Kriya as much as on an IE 7 Day, and one Program Brief can carry a Conducting Ishanga and a Supporting teacher. An unfilled Teacher Slot borrows the word from the Training it requires.
 
 **Commitment**:
 Whether a Teacher is with the Foundation **full time** or gives their time **part time**. Full-time teachers move between regions as they are needed, so they belong to no one centre: their base is the Serving Region. 18 of the region's teachers are full time.

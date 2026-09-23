@@ -1,0 +1,36 @@
+/* Free stand-ins for Isha's fonts, all from Google Fonts under the SIL Open Font
+ * Licence (see OFL.txt in each folder). Isha's real font, Fedra, is paid and not
+ * included.
+ *
+ * Usage:  <link rel="stylesheet" href="brand/fonts/fonts.css">
+ *         then  font-family: "Mukta", sans-serif;
+ *
+ * Mukta covers Latin and Devanagari (Hindi). Mukta Malar covers Tamil.
+ * Merriweather and Open Sans are variable fonts: one file holds every weight.
+ */
+
+/* --- Mukta: main sans-serif, Latin + Hindi ------------------------------- */
+@font-face { font-family: "Mukta"; src: url("mukta/Mukta-ExtraLight.ttf") format("truetype"); font-weight: 200; font-style: normal; font-display: swap; }
+@font-face { font-family: "Mukta"; src: url("mukta/Mukta-Light.ttf") format("truetype");      font-weight: 300; font-style: normal; font-display: swap; }
+@font-face { font-family: "Mukta"; src: url("mukta/Mukta-Regular.ttf") format("truetype");    font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Mukta"; src: url("mukta/Mukta-Medium.ttf") format("truetype");     font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Mukta"; src: url("mukta/Mukta-SemiBold.ttf") format("truetype");   font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Mukta"; src: url("mukta/Mukta-Bold.ttf") format("truetype");       font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Mukta"; src: url("mukta/Mukta-ExtraBold.ttf") format("truetype");  font-weight: 800; font-style: normal; font-display: swap; }
+
+/* --- Mukta Malar: Latin + Tamil ------------------------------------------ */
+@font-face { font-family: "Mukta Malar"; src: url("mukta-malar/MuktaMalar-ExtraLight.ttf") format("truetype"); font-weight: 200; font-style: normal; font-display: swap; }
+@font-face { font-family: "Mukta Malar"; src: url("mukta-malar/MuktaMalar-Light.ttf") format("truetype");      font-weight: 300; font-style: normal; font-display: swap; }
+@font-face { font-family: "Mukta Malar"; src: url("mukta-malar/MuktaMalar-Regular.ttf") format("truetype");    font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Mukta Malar"; src: url("mukta-malar/MuktaMalar-Medium.ttf") format("truetype");     font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Mukta Malar"; src: url("mukta-malar/MuktaMalar-SemiBold.ttf") format("truetype");   font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Mukta Malar"; src: url("mukta-malar/MuktaMalar-Bold.ttf") format("truetype");       font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Mukta Malar"; src: url("mukta-malar/MuktaMalar-ExtraBold.ttf") format("truetype");  font-weight: 800; font-style: normal; font-display: swap; }
+
+/* --- Merriweather: serif, for headings and quotes ------------------------ */
+@font-face { font-family: "Merriweather"; src: url("merriweather/Merriweather-Variable.ttf") format("truetype");        font-weight: 300 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Merriweather"; src: url("merriweather/Merriweather-Italic-Variable.ttf") format("truetype"); font-weight: 300 900; font-style: italic; font-display: swap; }
+
+/* --- Open Sans: neutral sans-serif fallback ------------------------------ */
+@font-face { font-family: "Open Sans"; src: url("open-sans/OpenSans-Variable.ttf") format("truetype");        font-weight: 300 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Open Sans"; src: url("open-sans/OpenSans-Italic-Variable.ttf") format("truetype"); font-weight: 300 800; font-style: italic; font-display: swap; }

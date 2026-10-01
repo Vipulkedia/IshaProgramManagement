@@ -230,7 +230,12 @@ class TeacherTraining(models.Model):
 
 
 class BlackoutDate(models.Model):
-    """Dates a teacher has declared unavailable, independent of any Google Calendar."""
+    """Days a teacher has said they *cannot* teach.
+
+    How full-time teachers tell us about their time: they are free unless they say
+    otherwise. Anyone can add these, from the portal or with ``/away`` on the bot, and
+    coordinators are never offered somebody on a day they have blacked out.
+    """
 
     teacher = models.ForeignKey(Teacher, on_delete=models.CASCADE, related_name="blackouts")
     start_date = models.DateField()
@@ -242,6 +247,38 @@ class BlackoutDate(models.Model):
 
     def __str__(self):
         return f"{self.teacher}: {self.start_date} to {self.end_date}"
+
+    @property
+    def day_count(self):
+        return (self.end_date - self.start_date).days + 1
+
+    def clean(self):
+        if self.end_date < self.start_date:
+            raise ValidationError({"end_date": "End date cannot precede the start date."})
+
+
+class AvailableDate(models.Model):
+    """Days a part-time teacher has said they *can* teach.
+
+    The other way round from a blackout, because part-time teachers are busy unless they
+    say otherwise. A program that falls inside these days is a good fit; one outside them
+    is still offered, lower down, since people's plans change faster than their dates.
+    """
+
+    teacher = models.ForeignKey(Teacher, on_delete=models.CASCADE, related_name="available_dates")
+    start_date = models.DateField()
+    end_date = models.DateField()
+    note = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["start_date"]
+
+    def __str__(self):
+        return f"{self.teacher}: free {self.start_date} to {self.end_date}"
+
+    @property
+    def day_count(self):
+        return (self.end_date - self.start_date).days + 1
 
     def clean(self):
         if self.end_date < self.start_date:

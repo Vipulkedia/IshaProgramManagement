@@ -5,6 +5,7 @@ from .briefing import BriefRecipient
 from .catalog import ProgramCategory, ProgramType, SlotTemplate
 from .notifications import ChatAccount, Notification, Setting
 from .people import (
+    AvailableDate,
     BlackoutDate,
     CentreCoordinator,
     Language,
@@ -35,6 +36,7 @@ from .workflow import Assignment, Invitation, ShortlistEntry
 
 __all__ = [
     "Assignment",
+    "AvailableDate",
     "BlackoutDate",
     "BriefRecipient",
     "Centre",

@@ -72,7 +72,9 @@ This mirrors the roster exactly: someone recorded as `IE - 7D, 4D, IEC` holds th
 
 **teacher_language** — `teacher_id + language_id` (hard eligibility gate). **language** — `id, name`.
 
-**blackout_date** — `id, teacher_id, start_date, end_date, note`.
+**blackout_date** — `id, teacher_id, start_date, end_date, note` — days a teacher *cannot* teach.
+
+**available_date** — `id, teacher_id, start_date, end_date, note` — days a part-time teacher *can* teach. Both are kept as merged ranges; `core/dates.py` turns the days somebody taps on the calendar into ranges and back.
 
 **Role tables** (roles are rows, not flags):
 - **centre_coordinator** — `person_id, centre_id, kind ('representative' | 'logistic')`
@@ -156,7 +158,7 @@ No participant table by design — the Foundation supplies **counts only**, neve
 **invitation** — at most one `pending` per slot (partial unique index on `teacher_slot_id WHERE status='pending'`).
 `id, teacher_slot_id, teacher_id, status ('pending'|'accepted'|'declined'|'expired'|'withdrawn'), sent_at, deadline_at, responded_at, response_channel`
 
-Deadline = min(sent + 7 days, program start − 2 days). On decline or expiry the system *proposes* the next shortlist entry; a coordinator click creates the next invitation — never automatic.
+Deadline = min(sent + 7 days, program start − 2 days). Each invitation is queued as one `notification` row per channel the teacher can be reached on; `notification.send_by` pins a row to one channel (blank means "the first that works"). On decline or expiry the system *proposes* the next shortlist entry; a coordinator click creates the next invitation — never automatic.
 
 **assignment** — `id, teacher_slot_id (unique), teacher_id, invitation_id, created_at, withdrawn_at`. Withdrawal reopens the slot.
 

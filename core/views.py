@@ -22,7 +22,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from . import access, briefing, channels, inviting, lifecycle, models, notify, telegram_bot
+from . import access, briefing, channels, dates, inviting, lifecycle, models, notify, telegram_bot
 from .access import ADMIN, EDIT, STAFF, VIEW
 
 logger = logging.getLogger(__name__)
@@ -551,6 +551,7 @@ def teacher_detail(request, pk):
             "past": past[:PAST_PROGRAMS_SHOWN],
             "past_total": len(past),
             "blackouts": teacher.blackouts.filter(end_date__gte=today).order_by("start_date"),
+            "free_dates": teacher.available_dates.filter(end_date__gte=today).order_by("start_date"),
             "chat": teacher.person.chat_accounts.filter(
                 provider=models.ChatAccount.Provider.TELEGRAM
             ).first(),
@@ -620,6 +621,10 @@ def slot_detail(request, pk):
     for row in candidates:
         row["note"] = inviting.availability_note(row)
         row["can_invite"] = not (row["clashes"] or row["blacked_out"])
+        # Red: cannot be asked. Amber: can be, but something is worth knowing first.
+        row["tone"] = (
+            "danger" if not row["can_invite"] else "ok" if row["note"] == "free" else "warn"
+        )
         row["reachable"] = channels.reachable_on(row["teacher"].person)
 
     return render(
@@ -765,6 +770,104 @@ def my_programs(request):
             "past": past[:PAST_PROGRAMS_SHOWN],
             "past_total": len(past),
             "invitations": inviting.open_invitations_for(teacher),
+            "dates_kind": dates.kind_for(teacher),
+            "has_dates": dates.upcoming(teacher, dates.kind_for(teacher)).exists(),
+        },
+    )
+
+
+MONTHS_SHOWN = 6
+
+
+def calendar_months(marked, today, months=MONTHS_SHOWN):
+    """Month grids from this month on, each a list of weeks of seven days (or None).
+
+    Built here rather than in the template so the page is plain markup: one button per
+    day, already marked or not, with nothing left for the template to work out.
+    """
+    import calendar
+
+    grids = []
+    year, month = today.year, today.month
+    for _ in range(months):
+        weeks = []
+        for week in calendar.Calendar(firstweekday=0).monthdatescalendar(year, month):
+            weeks.append(
+                [
+                    {
+                        "date": day,
+                        "marked": day in marked,
+                        "past": day < today,
+                    }
+                    if day.month == month
+                    else None
+                    for day in week
+                ]
+            )
+        grids.append({"label": f"{calendar.month_name[month]} {year}", "weeks": weeks})
+        month += 1
+        if month > 12:
+            month, year = 1, year + 1
+    return grids
+
+
+def parse_day(text):
+    from datetime import date
+
+    try:
+        return date.fromisoformat((text or "").strip())
+    except ValueError:
+        return None
+
+
+@login_required
+def my_dates(request):
+    """Where a teacher marks their days. Full-time: days away. Part-time: days free.
+
+    Three ways to say it, because people think about their time three ways: tap days on
+    the calendar (single days, or press one then shift-press another for everything in
+    between); type a from–to range for a long stretch; or take a range back off. Every
+    change shows at once on the calendar, so what they see is what coordinators see.
+    """
+    login = access.login_for(request.user)
+    teacher = login.teacher if login else None
+    if teacher is None:
+        return redirect("dashboard")
+    kind = dates.kind_for(teacher)
+    today = timezone.localdate()
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "calendar":
+            picked = {parse_day(part) for part in request.POST.get("days", "").split(",")}
+            dates.replace(teacher, kind, {d for d in picked if d})
+            messages.success(request, "Saved. Coordinators will see these days straight away.")
+        elif action in {"add", "remove"}:
+            start = parse_day(request.POST.get("start"))
+            end = parse_day(request.POST.get("end")) or start
+            if not start or end < start:
+                messages.error(request, "Please give a start date, and an end date on or after it.")
+            elif end < today:
+                messages.error(request, "Those dates are already past.")
+            elif action == "add":
+                dates.add_range(teacher, kind, max(start, today), end)
+                messages.success(request, f"Added {start:%d %b %Y} to {end:%d %b %Y}.")
+            else:
+                dates.remove_range(teacher, kind, max(start, today), end)
+                messages.success(request, f"Removed {start:%d %b %Y} to {end:%d %b %Y}.")
+        return redirect("my_dates")
+
+    marked = dates.marked_days(teacher, kind, today)
+    return render(
+        request,
+        "my_dates.html",
+        {
+            "nav": "dates",
+            "teacher": teacher,
+            "kind": kind,
+            "months": calendar_months(marked, today),
+            "ranges": dates.upcoming(teacher, kind, today).order_by("start_date"),
+            "today": today,
         },
     )
 

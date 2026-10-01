@@ -397,7 +397,7 @@ centre.
 |---|---|
 | A **Program** | Its days *and their attendance figures*, its teacher slots *and their assignments*, its milestones, its registration counts |
 | A **Teacher slot** | Its assignments, invitations and shortlist |
-| A **Person** | Their teacher record, trainings, blackout dates |
+| A **Person** | Their teacher record, trainings, days away and days free |
 | A **Centre** | Its coordinator and volunteer records |
 
 **Prefer marking things inactive over deleting them.** Person, Teacher, Centre, Venue,

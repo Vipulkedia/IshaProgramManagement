@@ -28,6 +28,7 @@
         <nav>
           {% if me.is_teacher %}
             <a href="{% url 'my_programs' %}" class="{% if nav == 'mine' %}active{% endif %}">My programs</a>
+            <a href="{% url 'my_dates' %}" class="{% if nav == 'dates' %}active{% endif %}">My dates</a>
           {% elif me.can_view %}
             <a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}active{% endif %}">What's due</a>
             <a href="{% url 'program_list' %}" class="{% if nav == 'programs' %}active{% endif %}">Programs</a>

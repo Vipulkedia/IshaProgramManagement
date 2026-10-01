@@ -160,6 +160,15 @@ class TeacherTrainingInline(admin.TabularInline):
 class BlackoutDateInline(admin.TabularInline):
     model = models.BlackoutDate
     extra = 0
+    verbose_name = "day away"
+    verbose_name_plural = "days away (cannot teach)"
+
+
+class AvailableDateInline(admin.TabularInline):
+    model = models.AvailableDate
+    extra = 0
+    verbose_name = "free day"
+    verbose_name_plural = "days free (can teach) — part-time teachers"
 
 
 @admin.register(models.Person)
@@ -227,7 +236,7 @@ class TeacherAdmin(admin.ModelAdmin):
     search_fields = ["person__full_name", "person__email", "current_city"]
     autocomplete_fields = ["person", "home_centre"]
     filter_horizontal = ["languages"]
-    inlines = [TeacherTrainingInline, BlackoutDateInline]
+    inlines = [TeacherTrainingInline, BlackoutDateInline, AvailableDateInline]
     list_select_related = ["person", "home_centre", "serving_region"]
 
     @admin.display(description="Based at")

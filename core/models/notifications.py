@@ -43,6 +43,16 @@ class Notification(models.Model):
     )
     kind = models.CharField(max_length=30, choices=Kind.choices)
     channel = models.CharField(max_length=20, choices=Channel.choices, default=Channel.EMAIL)
+    send_by = models.CharField(
+        max_length=20,
+        choices=Channel.choices,
+        blank=True,
+        help_text=(
+            "Empty: the first way that reaches the person. Set: this way only. "
+            "Invitations go out once per channel, so a teacher sees them on Telegram "
+            "and in their inbox; staffing alerts go by email, where they can be kept."
+        ),
+    )
     program = models.ForeignKey(
         "core.Program", null=True, blank=True, on_delete=models.CASCADE, related_name="notifications"
     )

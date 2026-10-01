@@ -18,8 +18,8 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from . import briefing, notify
-from .models import Assignment, BlackoutDate, Invitation, Setting, ShortlistEntry
+from . import briefing, dates, notify
+from .models import Assignment, BlackoutDate, Invitation, Setting, ShortlistEntry, Teacher
 
 logger = logging.getLogger(__name__)
 
@@ -45,12 +45,35 @@ def is_blacked_out(teacher, program):
     ).exists()
 
 
+# How well a part-time teacher's own dates fit. Full-time teachers are free unless they
+# say otherwise, so for them only a blackout counts and this is always FITS.
+FITS = 0
+NO_DATES_GIVEN = 1
+NOT_ON_FREE_DATES = 2
+
+
+def date_fit(teacher, program):
+    """Whether a part-time teacher has said they are free on these days.
+
+    A part-time teacher who has marked no days at all is still offered, lower down and
+    tagged — missing data must never quietly hide somebody.
+    """
+    if teacher.commitment != Teacher.Commitment.PART_TIME:
+        return FITS
+    if not dates.has_given_free_dates(teacher):
+        return NO_DATES_GIVEN
+    if dates.covers(teacher, program.start_date, program.end_date):
+        return FITS
+    return NOT_ON_FREE_DATES
+
+
 def assess(teacher, program):
     """Everything the ranking cares about, worked out once per candidate."""
     return {
         "teacher": teacher,
         "clashes": clashes(teacher, program),
         "blacked_out": is_blacked_out(teacher, program),
+        "date_fit": date_fit(teacher, program),
         "is_local": bool(
             program.centre_id and teacher.home_centre_id == program.centre_id
         ),
@@ -69,9 +92,11 @@ def rank_candidates(slot):
     """Eligible teachers, best first, each annotated with why they sit where they do.
 
     Order of tie-breaks, most to least important: not already booked, not blacked out,
-    not already asked about this program, based at the host centre, then the lightest
-    upcoming load. Load last is deliberate — it spreads work across the roster instead
-    of sending every program to the same three willing people.
+    not already asked about this program, free by their own dates (part-time teachers
+    who gave none come next, then those whose free days miss this program), based at the
+    host centre, then the lightest upcoming load. Load last is deliberate — it spreads
+    work across the roster instead of sending every program to the same three willing
+    people.
     """
     program = slot.program
     candidates = slot.eligible_teachers()
@@ -81,6 +106,7 @@ def rank_candidates(slot):
             row["clashes"],
             row["blacked_out"],
             row["invited_before"],
+            row["date_fit"],
             not row["is_local"],
             row["load"],
             row["teacher"].person.full_name,
@@ -97,6 +123,10 @@ def availability_note(row):
         return "has declared these dates unavailable"
     if row["invited_before"]:
         return "already asked about this program"
+    if row["date_fit"] == NO_DATES_GIVEN:
+        return "no dates given"
+    if row["date_fit"] == NOT_ON_FREE_DATES:
+        return "not on the days they said they are free"
     return "free"
 
 

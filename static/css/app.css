@@ -748,3 +748,22 @@ td .sub {
 .mine-program h3 { margin: 0 0 6px; display: flex; gap: 10px; align-items: center; }
 .mine-program p { margin: 0 0 6px; }
 .mine-program .definition { margin-top: 10px; }
+
+/* A teacher's calendar: one button per day, tap to mark. */
+.month-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px; }
+.month h3 { margin: 0 0 8px; font-size: 15px; }
+.weekdays, .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.weekdays span { font-size: 10.5px; color: var(--ink-faint); text-align: center; text-transform: uppercase; letter-spacing: 0.06em; padding-bottom: 3px; }
+.week { margin-bottom: 3px; }
+.day {
+  aspect-ratio: 1; border: 1px solid var(--stone); background: #fff; border-radius: 4px;
+  font: inherit; font-size: 13px; cursor: pointer; padding: 0; color: inherit;
+}
+.day:hover:not([disabled]) { border-color: var(--stone-strong); }
+.day.is-blank { border: 0; background: none; cursor: default; }
+.day.is-past { opacity: 0.35; cursor: default; }
+.day.is-marked.kind-free { background: var(--ok); border-color: var(--ok); color: #fff; }
+.day.is-marked.kind-away { background: var(--saffron); border-color: var(--saffron); color: #fff; }
+.calendar-actions { margin: 18px 0 0; display: flex; gap: 14px; align-items: center; }
+.range-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.range-form .field { margin: 0; }

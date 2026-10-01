@@ -127,12 +127,26 @@ def stage_audience(stage_status):
 # ---------------------------------------------------------------------------- queueing
 
 
-def queue(kind, person, *, subject, body, scheduled_for, dedupe_key, program=None, invitation=None):
+def queue(
+    kind,
+    person,
+    *,
+    subject,
+    body,
+    scheduled_for,
+    dedupe_key,
+    program=None,
+    invitation=None,
+    send_by="",
+):
     """Write one scheduled message, unless an identical one is already on file.
 
     Returns the row, or ``None`` if it was already queued. The race between checking
     and inserting is settled by the database's unique index rather than by a lock, so
     two crons running at once cannot double-send.
+
+    ``send_by`` pins the message to one channel. Left empty, it goes the first way that
+    reaches the person.
     """
     if not person or not person.is_active:
         return None
@@ -147,9 +161,30 @@ def queue(kind, person, *, subject, body, scheduled_for, dedupe_key, program=Non
                 body=body,
                 scheduled_for=scheduled_for,
                 dedupe_key=dedupe_key,
+                send_by=send_by,
             )
     except IntegrityError:
         return None
+
+
+def queue_everywhere(kind, person, *, dedupe_key, **fields):
+    """One copy per channel the person can be reached on. Returns the rows queued.
+
+    For the messages that matter enough to arrive twice: an invitation should be in a
+    teacher's Telegram, where they will see it, and in their inbox, where they can find
+    it again. Somebody reachable nowhere still gets one row, so the message log shows it
+    was tried and why it could not go.
+    """
+    routes = channels.reachable_on(person) if person else []
+    if not routes:
+        row = queue(kind, person, dedupe_key=dedupe_key, **fields)
+        return [row] if row else []
+    rows = []
+    for route in routes:
+        row = queue(kind, person, dedupe_key=f"{dedupe_key}:{route}", send_by=route, **fields)
+        if row:
+            rows.append(row)
+    return rows
 
 
 def queue_stage_alerts(today=None):
@@ -316,8 +351,8 @@ def invitation_actions(invitation):
 
 
 def queue_invitation(invitation):
-    """Queue the invitation itself, to go out immediately."""
-    return queue(
+    """Queue the invitation itself, to go out immediately, on Telegram and by email."""
+    return queue_everywhere(
         Notification.Kind.INVITATION,
         invitation.teacher.person,
         subject=f"Invitation: {invitation.program.program_type.name}, {when(invitation.program)}",
@@ -359,7 +394,7 @@ def queue_invitation_nudges(now=None):
             f"A gentle reminder — this invitation is still open.\n\n"
             + invitation_message(invitation)
         )
-        row = queue(
+        rows = queue_everywhere(
             Notification.Kind.NUDGE,
             invitation.teacher.person,
             subject=f"Still open: {invitation.program.program_type.name}",
@@ -369,7 +404,7 @@ def queue_invitation_nudges(now=None):
             invitation=invitation,
             dedupe_key=f"nudge:{invitation.pk}:{days_since}",
         )
-        queued += bool(row)
+        queued += bool(rows)
     return queued
 
 
@@ -430,6 +465,9 @@ def queue_proposal(invitation, reason):
             program=program,
             invitation=invitation,
             dedupe_key=f"proposal:{invitation.pk}:{person.pk}",
+            # Somebody has to act on this, so it goes where it can be kept and found
+            # again, rather than scrolling away in a chat.
+            send_by=Notification.Channel.EMAIL,
         )
         queued += bool(row)
     return queued
@@ -564,7 +602,11 @@ def send_one(notification):
     """Deliver a single queued row and record what happened to it."""
     message = render(notification)
     try:
-        used = channels.deliver(message, notification.person)
+        used = channels.deliver(
+            message,
+            notification.person,
+            order=[notification.send_by] if notification.send_by else None,
+        )
     except Undeliverable as exc:
         notification.mark_skipped(str(exc))
         return None

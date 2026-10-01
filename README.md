@@ -38,6 +38,7 @@ Then open http://127.0.0.1:8000/ and sign in. The admin back office is at `/admi
 | `/teachers/<id>/` | One teacher: what they have coming up, what they have already taught, their trainings, languages and contact details, dates they have declared unavailable, and their Telegram connection |
 | `/notifications/` | **Messages** — everything the system has queued, sent, or could not deliver, with the reason |
 | `/my/` | **My programs** — a teacher's own page: invitations waiting on them, what is coming up and who else is on it, what they have taught |
+| `/my/dates/` | **My dates** — a teacher taps days on a calendar, or types a range. Full-time teachers mark days **away**; part-time teachers mark days they are **free** |
 | `/sign-in/` | Ask for a one-tap sign-in link by email or Telegram. No password needed |
 | `/reply/<token>/…` | The accept and decline links in an invitation. **No sign-in** — see below |
 
@@ -187,8 +188,11 @@ missed two days catches up on the next tick. No message queue, no worker, no Red
 
 Every offset is a row in the `Setting` table, editable in the admin.
 
-Messages go out over **Telegram first and email second**, per person, whichever they can
-be reached on. Setting that up takes about ten minutes and is written out step by step in
+Most messages go out over **Telegram first and email second**, per person, whichever they
+can be reached on. Two kinds are different on purpose. **Invitations and their nudges go
+both ways at once** — Telegram, where a teacher will see it, and email, where they can
+find it again. **Decline and no-reply alerts go by email only**, to the admins and to the
+staffing coordinators who cover that program, because somebody has to act on them. Setting that up takes about ten minutes and is written out step by step in
 **[docs/telegram-setup.md](docs/telegram-setup.md)**. With no bot token configured the
 whole thing quietly reduces to email, which is how it behaves today.
 
@@ -197,8 +201,9 @@ the email. Both land in the same place. A teacher can also send the bot `/schedu
 what they have coming up, or `/away 12 Aug 2026 to 20 Aug 2026` to take themselves out of
 consideration for some dates.
 
-When a teacher declines or lets an invitation expire, the system **proposes** the next
-name on the shortlist to the coordinators and stops. It never invites anybody by itself —
+Choosing a teacher on the slot page **is** the invitation — there is no separate send
+step. When a teacher declines or lets an invitation expire, the system **proposes** the
+next name on the shortlist to whoever does the staffing, and stops. It never invites anybody by itself —
 teacher selection is the one thing the region was clear should stay in human hands.
 
 ## Switching the invitation workflow on for the imported schedule
@@ -252,6 +257,12 @@ Hatha Yoga certification are checked *exactly* and never cascade.
 
 Geography is deliberately not a filter. Teachers travel, so nearby teachers sort first
 but distant ones are never hidden.
+
+**Their own dates** sort, and only one kind blocks. A day a teacher has marked **away**
+means they cannot be chosen for a program on it. A part-time teacher's **free** days only
+move them up or down: free on every day of the program ranks with everyone else; no days
+marked at all is shown lower, tagged *no dates given*; free days that miss this program
+are lower still. Missing data never hides anybody.
 
 ## Deploying later
 

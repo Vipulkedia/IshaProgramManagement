@@ -7,6 +7,15 @@
   <p>Your programs, and everyone you will be running them with.</p>
 </div>
 
+{% if dates_kind == 'free' and not has_dates %}
+  <div class="card">
+    <div class="card-body">
+      <p><strong>Tell us which days you can teach.</strong> Coordinators look at those days first when they choose who to invite.</p>
+      <a class="btn btn-primary" href="{% url 'my_dates' %}">Mark my free days</a>
+    </div>
+  </div>
+{% endif %}
+
 <div class="stats">
   <div class="stat {% if invitations %}is-warn{% endif %}">
     <div class="n">{{ invitations|length }}</div>

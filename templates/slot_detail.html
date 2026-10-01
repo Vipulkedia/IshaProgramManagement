@@ -86,11 +86,7 @@
                 {% if row.is_local %}<span class="pill pill-ok">local</span>{% endif %}
               </td>
               <td>
-                {% if row.can_invite %}
-                  <span class="pill pill-ok">{{ row.note }}</span>
-                {% else %}
-                  <span class="pill pill-danger">{{ row.note }}</span>
-                {% endif %}
+                <span class="pill pill-{{ row.tone }}">{{ row.note }}</span>
               </td>
               <td class="num">{{ row.load }}</td>
               <td>
@@ -102,7 +98,7 @@
                   <form method="post" action="{% url 'invite' slot.pk %}">
                     {% csrf_token %}
                     <input type="hidden" name="teacher" value="{{ row.teacher.pk }}">
-                    <button class="btn btn-small" type="submit">Invite</button>
+                    <button class="btn btn-small" type="submit" title="Puts them in the slot and sends the invitation on Telegram and by email">Choose &amp; invite</button>
                   </form>
                 {% endif %}
               </td>

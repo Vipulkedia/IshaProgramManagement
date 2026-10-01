@@ -170,7 +170,7 @@ Computed, never stored: a Venue suits a Program Type when it offers every requir
 ### Assignment workflow
 
 **Invitation**:
-A request to one specific teacher to fill one Teacher Slot — the "schedule email" of today's process, due 8 weeks ahead for IE/HY and 3 weeks for Satsang. Exactly one Invitation is outstanding per slot at a time. States: Pending → Accepted, Declined, or Expired.
+A request to one specific teacher to fill one Teacher Slot. Sent the moment a coordinator chooses the teacher — choosing *is* inviting — on Telegram and by email both. Exactly one Invitation is outstanding per slot at a time. Nudged on day 3 and day 6, expires on day 7, and never runs later than two days before the program. A decline or expiry emails the Admins and the Staffing Coordinators who cover the program. States: Pending → Accepted, Declined, or Expired.
 _Avoid_: Request, offer, schedule email
 
 **Shortlist**:
@@ -190,11 +190,15 @@ One person's answer on a Program Brief — Confirmed, Yet to confirm, or a Probl
 _Avoid_: Acknowledgement, RSVP, accept
 
 **Blackout Dates**:
-Date ranges a teacher has declared unavailable (holiday, travel), stored in this system.
+Days a teacher has said they *cannot* teach. How full-time teachers tell us about their time, since they are free unless they say otherwise. A blackout is the one date fact that stops a coordinator choosing somebody.
 _Avoid_: Leave, time off
 
+**Available Dates**:
+Days a part-time teacher has said they *can* teach — the other way round, because part-time teachers are busy unless they say otherwise. They sort, they never block: a part-time teacher who has marked none is still offered, lower down, as "no dates given".
+_Avoid_: Free time, slots
+
 **Availability**:
-A computed signal about whether a teacher can take a Program, layered by reliability: (1) existing Assignments — authoritative; (2) dates the teacher has declared themselves. Missing data is "unknown", never "unavailable": a teacher who has told us nothing is still shown.
+A computed signal about whether a teacher can take a Program, layered by reliability: (1) existing Assignments — authoritative; (2) the Blackout Dates or Available Dates the teacher has marked themselves, on their portal page or with `/away` on the bot. Missing data is "unknown", never "unavailable": a teacher who has told us nothing is still shown.
 
 **Stage Deadline**:
 The point by which a process milestone must be done, counted backwards in weeks from the Program's start: dates fixed ~1 year, Venue Confirmation 10 weeks, Teachers Invited 9 weeks, Teachers Confirmed 8 weeks, Weblisting 8 weeks. Short programs (Sadhana Support, Devi, Nurturing, Outreach, Events) run a compressed cycle: dates 12 weeks, venue 4, teachers invited 3, confirmed 3, weblisting 3. Picking a teacher sends the invitation, so Teachers Invited is ticked by the system once every slot has been asked, and Teachers Confirmed once every one has said yes. The venue milestone ticks itself when a venue is added, and weblisting when the weblisted date is filled in. A milestone a person ticks stays ticked; one the system ticked is unticked again if its fact stops being true. Programs are watched in buckets (>12 weeks, 10–12, 8–10, 6–8, 5–6, <5 weeks to start).

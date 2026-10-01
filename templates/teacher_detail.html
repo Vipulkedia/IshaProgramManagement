@@ -163,6 +163,31 @@
 
 <div class="card">
   <div class="card-head">
+    <h2>Days they say they are free</h2>
+    <span class="note">{% if teacher.commitment == 'part_time' %}part-time teachers mark the days they can do{% else %}full-time teachers usually mark days away instead{% endif %}</span>
+  </div>
+  {% if free_dates %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="nowrap">From</th><th class="nowrap">To</th><th class="num">Days</th></tr></thead>
+        <tbody>
+          {% for row in free_dates %}
+            <tr>
+              <td class="nowrap">{{ row.start_date|date:"j M Y" }}</td>
+              <td class="nowrap">{{ row.end_date|date:"j M Y" }}</td>
+              <td class="num">{{ row.day_count }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">{% if teacher.commitment == 'part_time' %}No dates given yet — they are still offered for programs, lower down.{% else %}None marked.{% endif %}</div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head">
     <h2>Already taught</h2>
     <span class="note">
       {% if past_total > past|length %}most recent {{ past|length }} of {{ past_total }}

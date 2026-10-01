@@ -24,9 +24,21 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from . import access, briefing, channels, dates, editing, inviting, lifecycle, models, notify, telegram_bot
-from .access import ADMIN, EDIT, LOCAL, STAFF, VIEW
-from .forms import LocalDetailsForm
+from . import (
+    access,
+    briefing,
+    channels,
+    dates,
+    editing,
+    inviting,
+    lifecycle,
+    models,
+    notify,
+    scheduling,
+    telegram_bot,
+)
+from .access import ADD, ADMIN, EDIT, LOCAL, STAFF, VIEW
+from .forms import AddProgramsForm, LocalDetailsForm
 
 logger = logging.getLogger(__name__)
 
@@ -229,6 +241,7 @@ def program_list(request):
         "program_list.html",
         {
             "nav": "programs",
+            "can_add": access.can(request.user, ADD),
             "page": page,
             "total": page.paginator.count,
             "statuses": models.Program.Status.choices,
@@ -582,6 +595,67 @@ def reconfirm_response(request, token, decision):
         request,
         "reconfirm_response.html",
         {"assignment": assignment, "can_come": can_come, "asking": False, "reply": reply},
+    )
+
+
+def addable(user):
+    """The program types and centres this person may add programs for."""
+    login = access.login_for(user)
+    types = models.ProgramType.objects.filter(is_active=True).select_related("category")
+    type_ids = login.program_type_ids() if login else set()
+    if type_ids is not None:
+        types = types.filter(pk__in=type_ids)
+    return types.order_by("category__name", "name"), visible_centres(user)
+
+
+@access.requires(ADD)
+def add_programs(request):
+    """Add one program, or the same program at many centres on many dates.
+
+    Two steps on purpose. The first works out the list — every centre on every date, with
+    anything already at that centre on those days called out — and saves nothing. The
+    second adds exactly the rows that are still ticked. A pattern that produces forty
+    programs deserves forty seconds of looking before it is real.
+    """
+    types, centres = addable(request.user)
+    form = AddProgramsForm(request.POST or None, program_types=types, centres=centres)
+    rows = None
+
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        rows = scheduling.preview(
+            data["program_type"], data["centres"], data["starts"], data["duration_days"]
+        )
+        for row in rows:
+            row.allowed = access.can(
+                request.user,
+                ADD,
+                models.Program(program_type=data["program_type"], centre=row.centre),
+            )
+        if request.POST.get("step") == "add":
+            chosen = set(request.POST.getlist("row"))
+            wanted = [row for row in rows if row.key in chosen and row.allowed]
+            if not wanted:
+                messages.error(request, "Nothing was ticked, so nothing was added.")
+            else:
+                created = scheduling.create(data["program_type"], wanted, language=data["language"])
+                messages.success(
+                    request,
+                    f"Added {len(created)} program(s) of {data['program_type'].name}. "
+                    "Each has its days, teacher slots and milestones, and the centre "
+                    "representatives will be asked for a venue.",
+                )
+                return redirect("program_list")
+
+    return render(
+        request,
+        "add_programs.html",
+        {
+            "nav": "programs",
+            "form": form,
+            "rows": rows,
+            "clash_count": sum(1 for row in rows or [] if row.clashes),
+        },
     )
 
 

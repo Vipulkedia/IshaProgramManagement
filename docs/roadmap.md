@@ -31,8 +31,8 @@ overdue/due-soon counts and one-click "mark done", a filterable program list, a 
 detail page showing milestones, teacher slots and day-wise attendance, a teacher roster
 with training and language filters, and sign-in. Nine more tests cover it (37 total).
 Theme lives in `static/css/app.css`; interface is English only.
-Still outstanding in this phase: a create-program form (the admin covers it meanwhile),
-and stage owners, which need names from the Process and Timelines tab entered as people.
+Still outstanding in this phase: stage owners, which need names from the Process and
+Timelines tab entered as people. (The create-program form arrived with Phase 8, batch 5.)
 
 ## Phase 2 (original scope note) — Programs, lifecycle & the stage-deadline board
 
@@ -108,7 +108,7 @@ seven batches, each tested and committed on its own.
 | 2 | **Automatic status**, the venue and teacher ticks, the renamed milestones and new short-cycle dates, cancelling frees teachers, only admins delete, past-and-never-weblisted flagged on the board | **built** |
 | 3 | **Invitations on Telegram and email both**, decline emails to staffing, teachers marking days away and days free on a tap-the-day calendar, ranking by those days | **built** |
 | 4 | **The centre representative's screen**, session timings per program type with the representative switch, venue-missing reminders, re-confirming teachers after a date change, support email on the brief | **built** |
-| 5 | Bulk scheduling | to do |
+| 5 | **Adding programs on the coordinator screens** — one, or in bulk: many centres, specific dates or a monthly/weekly pattern, a checked list with clashes before anything is saved | **built** |
 | 6 | The admin settings screen and message templates | to do |
 | 7 | The Sadhana Support open call | to do |
 

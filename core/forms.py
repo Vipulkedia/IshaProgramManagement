@@ -1,8 +1,112 @@
 """Forms for the coordinator-facing pages. The back office keeps its own, in admin.py."""
 
+import re
+from datetime import datetime
+
 from django import forms
 
-from .models import Language, Venue
+from . import scheduling
+from .models import Centre, Language, ProgramType, Venue
+
+WEEKDAYS = [(0, "Monday"), (1, "Tuesday"), (2, "Wednesday"), (3, "Thursday"),
+            (4, "Friday"), (5, "Saturday"), (6, "Sunday")]
+NTHS = [(1, "1st"), (2, "2nd"), (3, "3rd"), (4, "4th"), (scheduling.LAST, "Last")]
+DATE_FORMATS = ["%Y-%m-%d", "%d %b %Y", "%d %B %Y", "%d/%m/%Y", "%d-%m-%Y"]
+
+
+def parse_dates(text):
+    """Dates typed or picked into one box, separated by commas or new lines."""
+    found, bad = [], []
+    for part in re.split(r"[,\n;]+", text or ""):
+        part = part.strip()
+        if not part:
+            continue
+        for fmt in DATE_FORMATS:
+            try:
+                found.append(datetime.strptime(part, fmt).date())
+                break
+            except ValueError:
+                continue
+        else:
+            bad.append(part)
+    return found, bad
+
+
+class AddProgramsForm(forms.Form):
+    """One program, or the same program at many centres on many dates.
+
+    Tick one centre and give one date for a single program. Tick several, or give a
+    pattern, and the same form adds them all — after showing the list to check.
+    """
+
+    program_type = forms.ModelChoiceField(queryset=ProgramType.objects.none(), label="Program")
+    language = forms.ModelChoiceField(
+        queryset=Language.objects.all(),
+        required=False,
+        help_text="Leave empty to use the program's usual language.",
+    )
+    centres = forms.ModelMultipleChoiceField(
+        queryset=Centre.objects.none(), widget=forms.CheckboxSelectMultiple
+    )
+    mode = forms.ChoiceField(
+        choices=[
+            (scheduling.SPECIFIC, "On these dates"),
+            (scheduling.MONTHLY, "Every month, on a set day"),
+            (scheduling.WEEKLY, "Every week, on a set day"),
+        ],
+        initial=scheduling.SPECIFIC,
+        widget=forms.RadioSelect,
+        label="When",
+    )
+    specific_dates = forms.CharField(
+        required=False,
+        label="Dates",
+        widget=forms.Textarea(attrs={"rows": 2, "placeholder": "2026-11-15, 2026-12-20"}),
+        help_text="Each date a program starts. Pick them with the calendar, or type them separated by commas.",
+    )
+    nth = forms.TypedChoiceField(choices=NTHS, coerce=int, required=False, label="Which")
+    weekday = forms.TypedChoiceField(choices=WEEKDAYS, coerce=int, required=False, initial=6, label="Day")
+    first = forms.DateField(required=False, label="From", widget=forms.DateInput(attrs={"type": "date"}))
+    last = forms.DateField(required=False, label="Until", widget=forms.DateInput(attrs={"type": "date"}))
+    duration_days = forms.IntegerField(
+        required=False,
+        min_value=1,
+        max_value=30,
+        label="Days each",
+        help_text="Leave empty to use the program's usual length.",
+    )
+
+    def __init__(self, *args, program_types, centres, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["program_type"].queryset = program_types
+        self.fields["centres"].queryset = centres
+
+    def clean(self):
+        cleaned = super().clean()
+        mode = cleaned.get("mode")
+        if mode == scheduling.SPECIFIC:
+            found, bad = parse_dates(cleaned.get("specific_dates"))
+            if bad:
+                self.add_error("specific_dates", f"Could not read: {', '.join(bad)}.")
+            elif not found:
+                self.add_error("specific_dates", "Give at least one date.")
+            cleaned["starts"] = scheduling.start_dates(mode, specific=found)
+        elif mode in {scheduling.MONTHLY, scheduling.WEEKLY}:
+            first, last = cleaned.get("first"), cleaned.get("last")
+            if not first or not last:
+                self.add_error("first", "Give both a From and an Until date.")
+            elif last < first:
+                self.add_error("last", "Until must be on or after From.")
+            if cleaned.get("weekday") is None:
+                self.add_error("weekday", "Pick the day of the week.")
+            if mode == scheduling.MONTHLY and not cleaned.get("nth"):
+                self.add_error("nth", "Pick which one in the month.")
+            cleaned["starts"] = scheduling.start_dates(
+                mode, weekday=cleaned.get("weekday"), nth=cleaned.get("nth"), first=first, last=last
+            ) if not self.errors else []
+            if not self.errors and not cleaned["starts"]:
+                self.add_error(None, "That pattern gives no dates between From and Until.")
+        return cleaned
 
 
 class LocalDetailsForm(forms.Form):

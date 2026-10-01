@@ -9,6 +9,7 @@ urlpatterns = [
     path("sign-in/", views.request_sign_in, name="request_sign_in"),
     path("sign-in/<str:uid>/<str:token>/", views.sign_in, name="sign_in"),
     path("programs/", views.program_list, name="program_list"),
+    path("programs/add/", views.add_programs, name="add_programs"),
     path("programs/<int:pk>/", views.program_detail, name="program_detail"),
     path("programs/<int:pk>/brief/", views.circulate_brief, name="circulate_brief"),
     path("programs/<int:pk>/cancel/", views.cancel_program, name="cancel_program"),

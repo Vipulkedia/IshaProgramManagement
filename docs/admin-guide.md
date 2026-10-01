@@ -141,19 +141,30 @@ understand with its row number, so one typo never spoils the rest.
 
 ## 6. The routine jobs
 
-### 6.1 Add a program
+### 6.1 Add programs — one, or many at once
 
-**Admin → Core → Programs → Add program.**
+**Programs → Add programs** on the coordinator screens. Anyone whose login can add
+programs sees the button; a custom login sees only its own program types and centres.
 
-Fill in: program type, centre, dates, language. Venue can wait until the centre confirms
-a hall. Then **Save**.
+1. **Which program** — the type, and the language if it differs from the usual one.
+2. **Where** — tick one centre for a single program, or several (or **Tick all**).
+3. **When** — specific dates (pick them with the calendar), **every month** on a set day
+   ("3rd Sunday"), or **every week** on a set day, between two dates.
+4. **Check the list.** Nothing is saved yet. Every centre on every date is listed, with
+   anything already at that centre on those days. The same program on the same first day
+   is left unticked, since it is almost always a second click. Untick anything you do not
+   want, then **Add the ticked programs**.
 
-The system then does three things for you and tells you so in the green bar:
+The back office (**Admin → Core → Programs → Add program**) still works for a single
+program with unusual details. Either way, the system does the same things for you:
 
 - **Days** — one Session per day between the start and end dates
 - **Teacher slots** — copied from the program type's slot template
 - **Milestones** — one per process stage, with due dates counted backwards from the
   start date using that category's rules
+- **Session timings** — from the program type's defaults (§6.7)
+- **Status** — Planned, or Venue confirmed if it already has a hall; the centre
+  representative is then reminded to add one
 
 That last one matters most: **the "What's due" board is a query over milestones.** A
 program with no milestones is invisible on it, and nobody gets reminded about anything.
@@ -486,8 +497,6 @@ So you know where the edges are ([roadmap.md](roadmap.md) has the full plan):
   approval, and until then WhatsApp numbers are contact details rather than a way to send
 - **No live map link on most venues**, so most briefs currently say "Map: not on file".
   That is data entry, not code — see §6.3
-- **No create-program form** on the coordinator screens — the back office is how programs
-  get added, which is why §6.1 is your job
 - **Programs have no language set** from the import, because the workbook never recorded
   one. It matters from Phase 4, when language becomes a hard filter on who can teach
 - **Google sign-in** is not wired up; logins are a one-tap link or a password

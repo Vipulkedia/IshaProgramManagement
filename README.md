@@ -31,6 +31,7 @@ Then open http://127.0.0.1:8000/ and sign in. The admin back office is at `/admi
 |---|---|
 | `/` | **What's due** — the board. Milestones grouped by stage, overdue first, with one-click "mark done". Only shows programs that have not yet happened — plus **Past — needs closing**, for programs whose last day went by without being weblisted |
 | `/programs/` | Every program, filterable by status, category, centre, and free text |
+| `/programs/add/` | **Add programs** — one, or the same program at many centres on many dates (specific dates, or every month / every week on a set day). Shows the full list, with clashes, before anything is saved |
 | `/programs/<id>/` | One program: milestones, teacher slots, day-wise attendance, registration figures |
 | `/staffing/` | **Slots with no teacher**, soonest first — the queue the invitation cycle is worked from |
 | `/slots/<id>/` | One slot: everyone qualified, ranked, with the button that invites them |

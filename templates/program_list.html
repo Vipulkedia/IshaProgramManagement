@@ -4,6 +4,7 @@
 {% block content %}
 <div class="page-head">
   <h1>Programs</h1>
+  {% if can_add %}<p><a class="btn btn-primary" href="{% url 'add_programs' %}">Add programs</a></p>{% endif %}
   <p>{{ total }} matching {% if selected.when == 'upcoming' %}upcoming{% elif selected.when == 'past' %}past{% else %}total{% endif %}.</p>
 </div>
 

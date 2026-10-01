@@ -1,6 +1,6 @@
-# The back office — a guide for the data steward
+# The back office — a guide for admins
 
-For the volunteer who looks after the data: checking that what is in the system is
+For the admin who looks after the data: checking that what is in the system is
 right, correcting it when it is not, and adding new programs, teachers, centres and
 venues as the region's work goes on.
 
@@ -22,8 +22,8 @@ and the rest. This guide assumes those words mean what that file says they mean.
 | **Not losing it** | Backups happen, and personal data does not leak |
 
 You are **not** responsible for deciding *which* programs run or *who* teaches them.
-That is the regional coordinators' call. You make sure the system reflects what they
-decided.
+That is the call of the people running the region's programs. You make sure the system
+reflects what they decided.
 
 ---
 
@@ -37,10 +37,9 @@ python manage.py migrate
 python manage.py runserver
 ```
 
-Then http://127.0.0.1:8000/. You need a login — ask whoever set the system up to run
-`python manage.py createsuperuser`, or to create you an account with **staff** ticked.
-Staff sees only the models it has been given permissions for; **superuser** sees
-everything, which is what this role needs.
+Then http://127.0.0.1:8000/. You need an **Admin** login. The very first one is made
+with `python manage.py createsuperuser`; after that, admins make everyone else's under
+**Logins** in the back office (§6.10).
 
 `python manage.py seed_reference` creates the region, languages, trainings, program
 categories, process stages, deadline rules, facilities and settings. It never duplicates
@@ -58,7 +57,8 @@ rows, so it is safe to run when reference data looks missing.
 ## 3. The two front doors
 
 **The coordinator screens** (`/`, `/programs/`, `/teachers/`) are read-and-tick: see
-what is due, mark milestones done, browse. They are what everyone else uses.
+what is due, mark milestones done, browse. They are what everyone else uses, and each
+person sees only what their login covers.
 
 **The back office** (`/admin/`) is where you live. Everything is editable there, which
 is exactly why it is the part that needs care.
@@ -292,6 +292,28 @@ habit today. Leave it at `0` and briefs only go out when somebody presses the bu
 
 ---
 
+### 6.10 Give someone a login
+
+Back office → **Logins** → *Add login*.
+
+1. **Person** — pick them. Add them under People first if they are not there.
+2. **Role** — Admin, Staffing coordinator, Centre representative, Teacher, or Custom.
+3. **Username** — leave empty to use their email.
+4. **Password** — leave empty. They sign in with a link sent to their email or Telegram.
+   Fill it in only for somebody who would rather have a password.
+
+Then, depending on the role:
+
+| Role | Also set |
+|---|---|
+| Staffing coordinator | **Program types** and **Centres** they look after. Leave both empty for all |
+| Centre representative | Nothing here — but they must already be recorded as a **centre coordinator** for their centre. That record is what decides which centre they see |
+| Custom | What they may do — **add**, **edit** (which includes staffing), **delete** — and the program types and centres |
+| Teacher | Nothing. You rarely need this: a teacher who asks for a sign-in link gets a login by themselves |
+
+To take a login away, untick **Active** on their user, or delete the login. Changing
+somebody's role to Admin, or away from it, also gives or takes the back office.
+
 ## 7. What the system will not let you do
 
 These are enforced, not advisory. If you hit one, the system is telling you something
@@ -410,4 +432,4 @@ So you know where the edges are ([roadmap.md](roadmap.md) has the full plan):
   get added, which is why §6.1 is your job
 - **Programs have no language set** from the import, because the workbook never recorded
   one. It matters from Phase 4, when language becomes a hard filter on who can teach
-- **Google sign-in** is not wired up; logins are username and password
+- **Google sign-in** is not wired up; logins are a one-tap link or a password

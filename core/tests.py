@@ -401,7 +401,7 @@ class DashboardTests(TestCase):
         cls.program_type = models.ProgramType.objects.create(
             category=category, name="IEW - Hindi"
         )
-        cls.user = User.objects.create_user("coordinator", password="x", is_staff=True)
+        cls.user = User.objects.create_superuser("coordinator", "coordinator@example.org", "x")
 
     def make_program(self, start, status=models.Program.Status.PLANNED):
         program = models.Program.objects.create(
@@ -502,7 +502,7 @@ class TeacherDetailTests(TestCase):
         cls.program_type = models.ProgramType.objects.create(
             category=models.ProgramCategory.objects.get(code="IE"), name="IEW - Hindi"
         )
-        cls.user = User.objects.create_user("coordinator", password="x", is_staff=True)
+        cls.user = User.objects.create_superuser("coordinator", "coordinator@example.org", "x")
         person = models.Person.objects.create(full_name="Asha Verma")
         cls.teacher = models.Teacher.objects.create(person=person, home_centre=cls.centre)
 

@@ -248,21 +248,6 @@ class BlackoutDate(models.Model):
             raise ValidationError({"end_date": "End date cannot precede the start date."})
 
 
-class RegionalCoordinator(models.Model):
-    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="regional_roles")
-    region = models.ForeignKey(
-        "core.Region", on_delete=models.CASCADE, related_name="coordinators"
-    )
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=["person", "region"], name="unique_regional_coordinator")
-        ]
-
-    def __str__(self):
-        return f"{self.person} — {self.region}"
-
-
 class CentreCoordinator(models.Model):
     class Kind(models.TextChoices):
         REPRESENTATIVE = "representative", "Centre representative"
@@ -300,23 +285,3 @@ class Volunteer(models.Model):
 
     def __str__(self):
         return f"{self.person} — {self.centre}"
-
-
-class CalendarConnection(models.Model):
-    """Optional Google Calendar link. Absence means 'unknown', never 'unavailable'."""
-
-    class Status(models.TextChoices):
-        CONNECTED = "connected", "Connected"
-        REVOKED = "revoked", "Revoked"
-        ERROR = "error", "Error"
-
-    teacher = models.OneToOneField(
-        Teacher, on_delete=models.CASCADE, related_name="calendar_connection"
-    )
-    google_account_email = models.EmailField()
-    refresh_token = models.TextField(blank=True)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.CONNECTED)
-    connected_at = models.DateTimeField(auto_now_add=True)
-
-    def __str__(self):
-        return f"{self.teacher} — {self.google_account_email}"

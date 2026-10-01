@@ -93,9 +93,22 @@ _Avoid_: Vacancy, opening, C/S Ishanga
 **Person**:
 One record per human (name, contact, WhatsApp number, timezone). Roles attach to a Person as separate facts, so contact details live in exactly one place. Organizational rule: the same person cannot be both a Teacher and a Program Coordinator.
 
-**Regional Coordinator**:
-One of the region's dedicated core volunteers who create Programs and run the assignment process. Responsibilities split by Program Category (separate owners for IE, HY, and Satsang) and by process stage (dates, venue, allocation, schedule emails, weblisting). The primary hands-on users of the system.
-_Avoid_: Scheduler, admin
+**Login**:
+What lets a person sign in, and decides what they see and do once they have. Every Login has one Role. Each is three facts underneath — what they may do (view, add, edit, delete), which Program Types, and which Centres — and the fixed Roles are presets of those facts.
+_Avoid_: Account, user
+
+**Admin**:
+The Role that does everything: every Program, the back office, the settings, and other people's Logins. The region's core volunteers who create Programs and run the process are Admins. The old "regional coordinator" and "data steward" both fold in here, or into a Custom Login made to fit.
+_Avoid_: Regional coordinator, data steward, superuser
+
+**Staffing Coordinator**:
+The Role that picks teachers, sends Invitations and follows them up, for the Program Types and Centres they are given. Told by email when an Invitation is declined or runs out.
+_Avoid_: Allocator, scheduler
+
+**Custom Login**:
+A Login the Admin assembles for one person by ticking what they may do and where. The region's example: a Sadhana Support scheduler who adds those Programs and does their staffing, and touches nothing else.
+
+Process stages still have **Stage Owners** — the person in each category who is told when a milestone falls due. That is who gets the alert, not what they are allowed to do.
 
 **Centre Coordinator**:
 A standing role: the Centre Representatives responsible for a Centre (1–2 today, up to 3), plus a Logistic Contact. Receives reminders and lifecycle notifications for that Centre's Programs.
@@ -177,11 +190,11 @@ One person's answer on a Program Brief — Confirmed, Yet to confirm, or a Probl
 _Avoid_: Acknowledgement, RSVP, accept
 
 **Blackout Dates**:
-Date ranges a teacher has declared unavailable (holiday, travel), stored in this system — independent of their Google Calendar.
+Date ranges a teacher has declared unavailable (holiday, travel), stored in this system.
 _Avoid_: Leave, time off
 
 **Availability**:
-A computed signal about whether a teacher can take a Program, layered by reliability: (1) existing Assignments — authoritative; (2) Blackout Dates — reliable if entered; (3) Google Calendar free/busy — optional bonus shown only when the teacher has connected a calendar. Never a hard filter: an unconnected calendar shows as "unknown", not "unavailable".
+A computed signal about whether a teacher can take a Program, layered by reliability: (1) existing Assignments — authoritative; (2) dates the teacher has declared themselves. Missing data is "unknown", never "unavailable": a teacher who has told us nothing is still shown.
 
 **Stage Deadline**:
 The point by which a process milestone must be done, counted backwards in weeks from the Program's start: dates fixed ~1 year, Venue Confirmation 10 weeks, allocation 9 weeks, Invitations 8 weeks, Weblisting 8 weeks. Satsang and practice-correction programs run a compressed 3–4 week cycle. Programs are watched in buckets (>12 weeks, 10–12, 8–10, 6–8, 5–6, <5 weeks to start).

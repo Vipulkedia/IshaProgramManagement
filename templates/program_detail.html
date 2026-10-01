@@ -16,7 +16,7 @@
     <h2>Details</h2>
     <span class="note">
       <span class="pill status-{{ program.status }}">{{ program.get_status_display }}</span>
-      <a class="btn btn-small" href="/admin/core/program/{{ program.pk }}/change/">Edit</a>
+      {% if me.is_admin %}<a class="btn btn-small" href="/admin/core/program/{{ program.pk }}/change/">Edit</a>{% endif %}
     </span>
   </div>
   <div class="card-body">
@@ -78,12 +78,14 @@
               </td>
               <td>{% if stage.owner_names %}{{ stage.owner_names|join:", " }}{% else %}<span class="muted">not set</span>{% endif %}</td>
               <td class="num">
-                <form method="post" action="{% url 'toggle_stage' stage.pk %}">
-                  {% csrf_token %}
-                  <button class="btn btn-small" type="submit">
-                    {% if stage.status == 'done' %}Undo{% else %}Mark done{% endif %}
-                  </button>
-                </form>
+                {% if can_edit %}
+                  <form method="post" action="{% url 'toggle_stage' stage.pk %}">
+                    {% csrf_token %}
+                    <button class="btn btn-small" type="submit">
+                      {% if stage.status == 'done' %}Undo{% else %}Mark done{% endif %}
+                    </button>
+                  </form>
+                {% endif %}
               </td>
             </tr>
           {% endfor %}
@@ -100,12 +102,14 @@
     <h2>Program brief</h2>
     <span class="note">
       {% if brief_circulated %}{{ brief_confirmed }} of {{ brief|length }} confirmed{% else %}not circulated yet{% endif %}
-      <form method="post" action="{% url 'circulate_brief' program.pk %}" style="display:inline">
-        {% csrf_token %}
-        <button class="btn btn-small" type="submit">
-          {% if brief_circulated %}Send to anyone new &amp; refresh{% else %}Circulate the brief{% endif %}
-        </button>
-      </form>
+      {% if can_staff %}
+        <form method="post" action="{% url 'circulate_brief' program.pk %}" style="display:inline">
+          {% csrf_token %}
+          <button class="btn btn-small" type="submit">
+            {% if brief_circulated %}Send to anyone new &amp; refresh{% else %}Circulate the brief{% endif %}
+          </button>
+        </form>
+      {% endif %}
     </span>
   </div>
   {% if brief %}
@@ -142,7 +146,7 @@
                 {% endif %}
               </td>
               <td class="num">
-                {% if row.standing != 'confirmed' %}
+                {% if row.standing != 'confirmed' and can_staff %}
                   <form method="post" action="{% url 'record_brief_answer' row.pk %}">
                     {% csrf_token %}
                     <input type="hidden" name="decision" value="confirm">
@@ -206,7 +210,7 @@
                   {% endfor %}
                 </td>
                 <td class="num">
-                  {% if not slot.live_assignments %}
+                  {% if not slot.live_assignments and can_staff %}
                     <a class="btn btn-small" href="{% url 'slot_detail' slot.pk %}">Find a teacher</a>
                   {% endif %}
                 </td>

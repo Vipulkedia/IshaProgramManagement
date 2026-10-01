@@ -24,7 +24,7 @@ from datetime import datetime, time, timedelta
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from . import channels
+from . import access, channels
 from .channels import Action, Message, Undeliverable
 from .models import (
     Assignment,
@@ -33,7 +33,6 @@ from .models import (
     Notification,
     Program,
     ProgramStageStatus,
-    RegionalCoordinator,
     Setting,
     StageOwner,
 )
@@ -402,7 +401,7 @@ def expire_invitations(now=None):
 
 
 def queue_proposal(invitation, reason):
-    """Tell the coordinators a slot is open again, with the next name ready."""
+    """Tell whoever does the staffing that a slot is open again, with the next name ready."""
     program = invitation.program
     candidate = invitation.next_shortlist_candidate()
 
@@ -421,7 +420,7 @@ def queue_proposal(invitation, reason):
     ) + SIGNOFF
 
     queued = 0
-    for person in coordinator_audience(program):
+    for person in access.staffing_audience(program):
         row = queue(
             Notification.Kind.PROPOSAL,
             person,
@@ -434,20 +433,6 @@ def queue_proposal(invitation, reason):
         )
         queued += bool(row)
     return queued
-
-
-def coordinator_audience(program):
-    """Who decides about staffing — the program's coordinators, else the region's.
-
-    Falling back to the regional coordinators matters: most imported programs have no
-    coordinator named yet, and a proposal nobody receives is a slot silently left empty.
-    """
-    people = [c.person for c in program.coordinators.select_related("person")]
-    if not people:
-        people = [
-            c.person for c in RegionalCoordinator.objects.select_related("person")
-        ]
-    return [person for person in people if person.is_active]
 
 
 def queue_chat_link(person, provider=ChatAccount.Provider.TELEGRAM):
@@ -485,6 +470,28 @@ def queue_chat_link(person, provider=ChatAccount.Provider.TELEGRAM):
     )
 
 
+def queue_sign_in(person):
+    """A one-tap sign-in link, to go out at once.
+
+    The link is not in the stored body — :func:`render` adds it as the message is sent —
+    so nobody reading the message log can use it. No dedupe key: every request is its
+    own message, and an old link is spent the moment a newer one is used.
+    """
+    body = (
+        f"Namaskaram {person.full_name},\n\n"
+        "Here is your link to sign in to Isha program scheduling. It works once, and "
+        "only for the next few days. If you did not ask for it, you can ignore this."
+    ) + SIGNOFF
+    return queue(
+        Notification.Kind.SIGN_IN,
+        person,
+        subject="Your sign-in link",
+        body=body,
+        scheduled_for=timezone.now(),
+        dedupe_key="",
+    )
+
+
 def queue_all(today=None):
     """Every sweep, in one call. What the cron actually runs."""
     return {
@@ -506,7 +513,13 @@ def render(notification):
     accept link is derived from the invitation and would only go stale in a text field.
     """
     actions = []
-    if notification.invitation_id and notification.kind in {
+    if notification.kind == Notification.Kind.SIGN_IN:
+        from . import signin
+
+        login = getattr(notification.person, "login", None)
+        if login is not None:
+            actions = [Action("Sign in", url=signin.link_for(login.user))]
+    elif notification.invitation_id and notification.kind in {
         Notification.Kind.INVITATION,
         Notification.Kind.NUDGE,
     }:

@@ -35,6 +35,9 @@ erDiagram
     PERSON ||--o{ PROGRAM_COORDINATOR : "appointed as"
     PROCESS_STAGE ||--o{ STAGE_DEADLINE_RULE : "lead time per category"
     PROCESS_STAGE ||--o{ STAGE_OWNER : "owner per category"
+    PERSON ||--o| LOGIN : "may sign in as"
+    LOGIN }o--o{ PROGRAM_TYPE : "held to"
+    LOGIN }o--o{ CENTRE : "held to"
 ```
 
 ## Trainings — the qualification model
@@ -72,7 +75,6 @@ This mirrors the roster exactly: someone recorded as `IE - 7D, 4D, IEC` holds th
 **blackout_date** — `id, teacher_id, start_date, end_date, note`.
 
 **Role tables** (roles are rows, not flags):
-- **regional_coordinator** — `person_id, region_id`
 - **centre_coordinator** — `person_id, centre_id, kind ('representative' | 'logistic')`
 - **volunteer** — `person_id, centre_id` — directory only, by design
 - **program_coordinator** — `person_id, program_id` (1–2 per program)
@@ -176,4 +178,4 @@ Confirmation is deliberately not a column on `assignment`: coordinators confirm 
 
 **setting** — `key, value` — reminder offsets, nudge days, deadline rules, so tuning needs no developer.
 
-**calendar_connection** — `teacher_id, google_account_email, refresh_token (encrypted), status`. Absence means "unknown", never "unavailable".
+**login** — `user_id (FK→auth user), person_id (nullable), role ('admin' | 'staffing' | 'centre_rep' | 'teacher' | 'custom'), can_add, can_edit, can_delete` plus two optional many-to-many scopes, **program_types** and **centres** (empty means all). One row per person who may sign in. The fixed roles are presets of the same abilities; a centre representative's centre is read from their `centre_coordinator` row so the two cannot disagree. Admin also sets Django's `is_staff`/`is_superuser`, so the back office follows the role.

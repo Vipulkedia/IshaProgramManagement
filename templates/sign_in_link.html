@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Sign in with a link — Isha Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Sign in with a link</h1>
+  <p>No password needed. We send a one-tap link to the email or Telegram we already have for you.</p>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    {% if confirming %}
+      <p>Namaskaram{% if who.login.person %} {{ who.login.person.full_name }}{% endif %}.</p>
+      <form method="post">
+        {% csrf_token %}
+        <button class="btn btn-primary" type="submit">Sign me in</button>
+      </form>
+    {% elif spent %}
+      <p>That link has already been used, or it is too old.</p>
+      <p><a class="btn" href="{% url 'request_sign_in' %}">Send me a fresh one</a></p>
+    {% elif sent %}
+      <p>If that address is on our list, a link is on its way — by Telegram if you have connected it, otherwise by email.</p>
+      <p class="muted">It works once, for the next few days. Nothing came? Check the address with your coordinator.</p>
+    {% else %}
+      <form method="post">
+        {% csrf_token %}
+        <div class="field">
+          <label for="id_email">Your email address</label>
+          <input id="id_email" type="email" name="email" required autofocus>
+        </div>
+        <button class="btn btn-primary" type="submit">Send me a link</button>
+      </form>
+      <p class="muted">Already on Telegram with our bot? Send it <strong>/signin</strong> for a link straight away.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

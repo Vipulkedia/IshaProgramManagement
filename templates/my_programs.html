@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}My programs — Isha Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Namaskaram {{ teacher.person.full_name }}</h1>
+  <p>Your programs, and everyone you will be running them with.</p>
+</div>
+
+<div class="stats">
+  <div class="stat {% if invitations %}is-warn{% endif %}">
+    <div class="n">{{ invitations|length }}</div>
+    <div class="k">Waiting on your answer</div>
+  </div>
+  <div class="stat is-teal">
+    <div class="n">{{ upcoming|length }}</div>
+    <div class="k">Coming up</div>
+  </div>
+  <div class="stat is-ok">
+    <div class="n">{{ past_total }}</div>
+    <div class="k">Already taught</div>
+  </div>
+</div>
+
+{% if invitations %}
+  <div class="card">
+    <div class="card-head">
+      <h2>Waiting on your answer</h2>
+      <span class="note">please reply before the date shown</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th class="nowrap">Dates</th><th>Program</th><th>Where</th><th>Role</th><th>Reply by</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for invitation in invitations %}
+            {% with program=invitation.teacher_slot.program %}
+              <tr>
+                <td class="nowrap">
+                  {{ program.start_date|date:"D j M Y" }}
+                  {% if program.end_date != program.start_date %}<span class="sub">to {{ program.end_date|date:"D j M Y" }}</span>{% endif %}
+                </td>
+                <td>{{ program.program_type.name }}{% if program.language %} <span class="sub">{{ program.language.name }}</span>{% endif %}</td>
+                <td>{{ program.centre.name|default:"Region-wide / online" }}{% if program.venue %}<span class="sub">{{ program.venue.name }}</span>{% endif %}</td>
+                <td>{{ invitation.teacher_slot.get_role_display }}</td>
+                <td class="nowrap">{{ invitation.deadline_at|date:"j M, g:i A" }}</td>
+                <td class="nowrap">
+                  <a class="btn btn-small btn-primary" href="{% url 'invitation_response' invitation.token 'accept' %}">Accept</a>
+                  <a class="btn btn-small" href="{% url 'invitation_response' invitation.token 'decline' %}">Decline</a>
+                </td>
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}
+
+<div class="card">
+  <div class="card-head">
+    <h2>Coming up</h2>
+  </div>
+  {% if upcoming %}
+    <div class="card-body">
+      {% for assignment in upcoming %}
+        {% with program=assignment.teacher_slot.program %}
+          <div class="mine-program">
+            <h3>
+              {{ program.program_type.name }}
+              <span class="pill status-{{ program.status }}">{{ program.get_status_display }}</span>
+            </h3>
+            <p>
+              <strong>{{ program.start_date|date:"D j M Y" }}{% if program.end_date != program.start_date %} to {{ program.end_date|date:"D j M Y" }}{% endif %}</strong>
+              &middot; you are the {{ assignment.teacher_slot.get_role_display|lower }}
+              {% if program.language %}&middot; {{ program.language.name }}{% endif %}
+            </p>
+            <p>
+              {{ program.centre.name|default:"Region-wide / online" }}
+              {% if program.venue %}
+                &middot; {{ program.venue.name }}
+                {% if program.venue.address %}<span class="sub">{{ program.venue.address }}</span>{% endif %}
+                {% if program.venue.maps_url %}<a href="{{ program.venue.maps_url }}" target="_blank" rel="noopener">Open in maps</a>{% endif %}
+              {% else %}
+                <span class="muted">&middot; hall not confirmed yet</span>
+              {% endif %}
+            </p>
+            {% if assignment.others %}
+              <dl class="definition">
+                {% for row in assignment.others %}
+                  <dt>{{ row.label }}</dt>
+                  <dd>
+                    {% if row.person %}
+                      {{ row.person.full_name }}{% if row.person.whatsapp_number %} &middot; <a href="tel:{{ row.person.whatsapp_number }}">{{ row.person.whatsapp_number }}</a>{% endif %}
+                    {% elif row.fallback %}{{ row.fallback }}
+                    {% else %}<span class="muted">not yet allocated</span>{% endif %}
+                  </dd>
+                {% endfor %}
+              </dl>
+            {% endif %}
+          </div>
+        {% endwith %}
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty">Nothing coming up just now.</div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>Already taught</h2>
+    <span class="note">
+      {% if past_total > past|length %}most recent {{ past|length }} of {{ past_total }}
+      {% else %}{{ past_total }} in total{% endif %}
+    </span>
+  </div>
+  {% if past %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="nowrap">Dates</th><th>Program</th><th>Centre</th><th>Role</th></tr></thead>
+        <tbody>
+          {% for assignment in past %}
+            {% with program=assignment.teacher_slot.program %}
+              <tr>
+                <td class="nowrap">{{ program.start_date|date:"j M Y" }}</td>
+                <td>{{ program.program_type.name }}</td>
+                <td>{{ program.centre.name|default:"&mdash;" }}</td>
+                <td>{{ assignment.teacher_slot.get_role_display }}</td>
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">No past programs recorded.</div>
+  {% endif %}
+</div>
+{% endblock %}

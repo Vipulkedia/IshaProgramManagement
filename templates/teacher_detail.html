@@ -31,7 +31,7 @@
   <div class="card-head">
     <h2>Details</h2>
     <span class="note">
-      <a class="btn btn-small" href="/admin/core/teacher/{{ teacher.pk }}/change/">Edit</a>
+      {% if me.is_admin %}<a class="btn btn-small" href="/admin/core/teacher/{{ teacher.pk }}/change/">Edit</a>{% endif %}
     </span>
   </div>
   <div class="card-body">

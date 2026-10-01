@@ -538,7 +538,7 @@ class CoordinatorScreenTests(BriefFixture):
     """What a coordinator sees and can do about it."""
 
     def setUp(self):
-        User.objects.create_user("coord", "coord@example.org", "pw")
+        User.objects.create_superuser("coord", "coord@example.org", "pw")
         self.client.login(username="coord", password="pw")
 
     def test_the_program_page_shows_who_has_answered(self):

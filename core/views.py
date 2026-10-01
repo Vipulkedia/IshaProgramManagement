@@ -22,7 +22,8 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from . import briefing, channels, inviting, models, notify, telegram_bot
+from . import access, briefing, channels, inviting, models, notify, telegram_bot
+from .access import ADMIN, EDIT, STAFF, VIEW
 
 logger = logging.getLogger(__name__)
 
@@ -39,18 +40,18 @@ ROWS_PER_STAGE = 20
 PAST_PROGRAMS_SHOWN = 15
 
 
-def live_programs():
-    """Programs still ahead of us — the only ones whose milestones are actionable."""
-    return models.Program.objects.exclude(
+def live_programs(user):
+    """Programs still ahead of us that this person may see — the actionable ones."""
+    return access.programs_for(user).exclude(
         status__in=[models.Program.Status.COMPLETED, models.Program.Status.CANCELLED]
     ).filter(start_date__gte=timezone.localdate())
 
 
-def pending_stages():
+def pending_stages(user):
     return (
         models.ProgramStageStatus.objects.filter(
             status=models.ProgramStageStatus.Status.PENDING,
-            program__in=live_programs(),
+            program__in=live_programs(user),
             due_date__isnull=False,
         )
         .select_related(
@@ -93,11 +94,19 @@ def decorate(rows, owner_map, today):
     return rows
 
 
-@login_required
+def visible_centres(user):
+    """The centres worth offering in a filter: the ones this person can see programs at."""
+    centres = models.Centre.objects.filter(is_active=True).order_by("name")
+    login = access.login_for(user)
+    ids = login.centre_ids() if login else set()
+    return centres if ids is None else centres.filter(pk__in=ids)
+
+
+@access.requires(VIEW)
 def dashboard(request):
     today = timezone.localdate()
     owner_map = owners_by_key()
-    everything = pending_stages()
+    everything = pending_stages(request.user)
 
     overdue = decorate(list(everything.filter(due_date__lt=today)), owner_map, today)
     soon = decorate(
@@ -124,7 +133,7 @@ def dashboard(request):
 
     understaffed = [
         program
-        for program in live_programs()
+        for program in live_programs(request.user)
         .filter(start_date__lte=today + timedelta(days=HORIZON_DAYS))
         .select_related("program_type", "centre")
         .prefetch_related("teacher_slots__assignments")
@@ -144,16 +153,16 @@ def dashboard(request):
             "grouped": grouped,
             "understaffed": understaffed[:12],
             "understaffed_total": len(understaffed),
-            "upcoming_count": live_programs().count(),
+            "upcoming_count": live_programs(request.user).count(),
             "soon_days": SOON_DAYS,
             "horizon_days": HORIZON_DAYS,
         },
     )
 
 
-@login_required
+@access.requires(VIEW)
 def program_list(request):
-    programs = models.Program.objects.select_related(
+    programs = access.programs_for(request.user).select_related(
         "program_type", "program_type__category", "centre", "venue", "language"
     ).prefetch_related("teacher_slots__assignments")
 
@@ -195,7 +204,7 @@ def program_list(request):
             "total": page.paginator.count,
             "statuses": models.Program.Status.choices,
             "categories": models.ProgramCategory.objects.order_by("name"),
-            "centres": models.Centre.objects.filter(is_active=True).order_by("name"),
+            "centres": visible_centres(request.user),
             "selected": {
                 "status": status,
                 "category": category,
@@ -207,7 +216,7 @@ def program_list(request):
     )
 
 
-@login_required
+@access.requires(VIEW)
 def program_detail(request, pk):
     program = get_object_or_404(
         models.Program.objects.select_related(
@@ -215,6 +224,7 @@ def program_detail(request, pk):
         ),
         pk=pk,
     )
+    access.check_program(request.user, VIEW, program)
     today = timezone.localdate()
     owner_map = owners_by_key()
 
@@ -266,6 +276,8 @@ def program_detail(request, pk):
         {
             "nav": "programs",
             "program": program,
+            "can_staff": access.can(request.user, STAFF, program),
+            "can_edit": access.can(request.user, EDIT, program),
             "stages": stages,
             "slots": slots,
             "sessions": program.sessions.select_related("attendance").order_by("session_date"),
@@ -288,7 +300,7 @@ def program_detail(request, pk):
     )
 
 
-@login_required
+@access.requires(STAFF)
 @require_POST
 def circulate_brief(request, pk):
     """Send the program brief, or bring every copy of it up to date.
@@ -303,6 +315,7 @@ def circulate_brief(request, pk):
         ),
         pk=pk,
     )
+    access.check_program(request.user, STAFF, program)
     try:
         summary = briefing.circulate(program)
     except Exception as exc:  # noqa: BLE001 — reported on screen, not a 500
@@ -331,7 +344,7 @@ def circulate_brief(request, pk):
     return redirect("program_detail", pk=pk)
 
 
-@login_required
+@access.requires(STAFF)
 @require_POST
 def record_brief_answer(request, pk):
     """A coordinator entering an answer that arrived by phone or in person."""
@@ -347,6 +360,7 @@ def record_brief_answer(request, pk):
         ),
         pk=pk,
     )
+    access.check_program(request.user, STAFF, recipient.program)
     standing = (
         models.BriefRecipient.Standing.CONFIRMED
         if request.POST.get("decision") == "confirm"
@@ -362,11 +376,12 @@ def record_brief_answer(request, pk):
     return redirect("program_detail", pk=recipient.program_id)
 
 
-@login_required
+@access.requires(EDIT)
 @require_POST
 def toggle_stage(request, pk):
-    stage = get_object_or_404(models.ProgramStageStatus, pk=pk)
-    person = person_for(request.user)
+    stage = get_object_or_404(models.ProgramStageStatus.objects.select_related("program"), pk=pk)
+    access.check_program(request.user, EDIT, stage.program)
+    person = access.person_for(request.user)
 
     if stage.status == models.ProgramStageStatus.Status.DONE:
         stage.status = models.ProgramStageStatus.Status.PENDING
@@ -381,7 +396,7 @@ def toggle_stage(request, pk):
     return redirect("program_detail", pk=stage.program_id)
 
 
-@login_required
+@access.requires(STAFF)
 def teacher_list(request):
     teachers = (
         models.Teacher.objects.select_related("person", "home_centre", "serving_region")
@@ -419,7 +434,7 @@ def teacher_list(request):
     )
 
 
-@login_required
+@access.requires(STAFF)
 def teacher_detail(request, pk):
     """One teacher: what they are qualified for, and what they are committed to.
 
@@ -479,14 +494,17 @@ def teacher_detail(request, pk):
 # ---------------------------------------------------------------------------- staffing
 
 
-@login_required
+@access.requires(STAFF)
 def staffing(request):
     """Every slot still without a teacher, soonest first.
 
     The queue the invitation workflow is worked from. Slots on programs that have
     already started are left out — filling them is a phone call, not a workflow.
     """
-    slots = list(inviting.slots_needing_attention()[:200])
+    slots = list(
+        inviting.slots_needing_attention()
+        .filter(program__in=access.programs_for(request.user))[:200]
+    )
     today = timezone.localdate()
     for slot in slots:
         slot.days_away = (slot.program.start_date - today).days
@@ -501,18 +519,19 @@ def staffing(request):
             "nav": "staffing",
             "slots": slots,
             "awaiting_reply": models.Invitation.objects.filter(
-                status=models.Invitation.Status.PENDING
+                status=models.Invitation.Status.PENDING,
+                teacher_slot__program__in=access.programs_for(request.user),
             ).count(),
             # An empty board means one of two very different things — everything is
             # staffed, or most programs have no slots to staff. Say which.
-            "programs_without_slots": live_programs()
+            "programs_without_slots": live_programs(request.user)
             .filter(teacher_slots__isnull=True)
             .count(),
         },
     )
 
 
-@login_required
+@access.requires(STAFF)
 def slot_detail(request, pk):
     """One slot, its candidates in order, and the button that invites one of them."""
     slot = get_object_or_404(
@@ -527,6 +546,7 @@ def slot_detail(request, pk):
         ),
         pk=pk,
     )
+    access.check_program(request.user, STAFF, slot.program)
 
     candidates = inviting.rank_candidates(slot)
     for row in candidates:
@@ -554,10 +574,11 @@ def slot_detail(request, pk):
     )
 
 
-@login_required
+@access.requires(STAFF)
 @require_POST
 def invite(request, pk):
-    slot = get_object_or_404(models.TeacherSlot, pk=pk)
+    slot = get_object_or_404(models.TeacherSlot.objects.select_related("program"), pk=pk)
+    access.check_program(request.user, STAFF, slot.program)
     teacher = get_object_or_404(models.Teacher, pk=request.POST.get("teacher"))
     try:
         invitation = inviting.send_invitation(slot, teacher)
@@ -574,10 +595,11 @@ def invite(request, pk):
     return redirect("slot_detail", pk=slot.pk)
 
 
-@login_required
+@access.requires(STAFF)
 @require_POST
 def withdraw_invitation(request, pk):
     invitation = get_object_or_404(models.Invitation, pk=pk)
+    access.check_program(request.user, STAFF, invitation.program)
     try:
         inviting.withdraw_invitation(invitation)
     except ValueError as exc:
@@ -589,11 +611,12 @@ def withdraw_invitation(request, pk):
     return redirect("slot_detail", pk=invitation.teacher_slot_id)
 
 
-@login_required
+@access.requires(STAFF)
 @require_POST
 def record_reply(request, pk):
     """A coordinator entering an answer that arrived by phone or in person."""
     invitation = get_object_or_404(models.Invitation, pk=pk)
+    access.check_program(request.user, STAFF, invitation.program)
     accepted = request.POST.get("decision") == "accept"
     applied, reply = inviting.record_response(
         invitation, accepted=accepted, channel=models.Invitation.Channel.WEB
@@ -602,11 +625,12 @@ def record_reply(request, pk):
     return redirect("slot_detail", pk=invitation.teacher_slot_id)
 
 
-@login_required
+@access.requires(STAFF)
 @require_POST
 def build_shortlist(request, pk):
-    slot = get_object_or_404(models.TeacherSlot, pk=pk)
-    person = person_for(request.user)
+    slot = get_object_or_404(models.TeacherSlot.objects.select_related("program"), pk=pk)
+    access.check_program(request.user, STAFF, slot.program)
+    person = access.person_for(request.user)
     entries = inviting.build_shortlist(slot, added_by=person)
     messages.success(
         request,
@@ -617,16 +641,113 @@ def build_shortlist(request, pk):
     return redirect("slot_detail", pk=slot.pk)
 
 
+# ------------------------------------------------------------------- a teacher's own
+
+
+@login_required
+def my_programs(request):
+    """A teacher's own page: what they are on, what they have been asked, who else is on it.
+
+    Built for one person looking at their own week, so everything is about them: the
+    programs ahead, with every other teacher and coordinator and how to reach them;
+    invitations still waiting on their answer; and what they have already taught.
+    """
+    login = access.login_for(request.user)
+    teacher = login.teacher if login else None
+    if teacher is None:
+        return redirect("dashboard")
+    today = timezone.localdate()
+
+    assignments = (
+        models.Assignment.objects.filter(teacher=teacher, withdrawn_at__isnull=True)
+        .select_related(
+            "teacher_slot",
+            "teacher_slot__program",
+            "teacher_slot__program__program_type",
+            "teacher_slot__program__centre",
+            "teacher_slot__program__venue",
+            "teacher_slot__program__language",
+        )
+        .order_by("teacher_slot__program__start_date")
+    )
+    upcoming, past = [], []
+    for assignment in assignments:
+        program = assignment.teacher_slot.program
+        if program.status == models.Program.Status.CANCELLED:
+            continue
+        if program.end_date >= today:
+            assignment.others = [
+                row
+                for row in briefing.roster(program)
+                if not row["duplicate"]
+                and not (row["person"] and row["person"].pk == teacher.pk)
+            ]
+            upcoming.append(assignment)
+        else:
+            past.append(assignment)
+    past.reverse()
+
+    return render(
+        request,
+        "my_programs.html",
+        {
+            "nav": "mine",
+            "teacher": teacher,
+            "upcoming": upcoming,
+            "past": past[:PAST_PROGRAMS_SHOWN],
+            "past_total": len(past),
+            "invitations": inviting.open_invitations_for(teacher),
+        },
+    )
+
+
+# ------------------------------------------------------------------- signing in by link
+
+
+def request_sign_in(request):
+    """Email or Telegram a one-tap sign-in link to whoever owns this address.
+
+    The reply is the same whether or not the address is known, so the page cannot be
+    used to find out who is on the roster.
+    """
+    if request.method == "POST":
+        from . import signin
+
+        person = signin.person_for_email(request.POST.get("email"))
+        if person is not None:
+            signin.send_link(person)
+        return render(request, "sign_in_link.html", {"sent": True})
+    return render(request, "sign_in_link.html", {"sent": False})
+
+
+def sign_in(request, uid, token):
+    """Use a sign-in link. GET asks; POST signs in.
+
+    Mail clients and chat apps open links to build previews. If opening the link signed
+    somebody in, the preview would spend it before the person ever tapped it.
+    """
+    from django.contrib.auth import login as sign_user_in
+
+    from . import signin
+
+    user = signin.user_from(uid, token)
+    if user is None:
+        return render(request, "sign_in_link.html", {"spent": True})
+    if request.method != "POST":
+        return render(request, "sign_in_link.html", {"confirming": True, "who": user})
+    sign_user_in(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    return redirect("dashboard")
+
+
 # ---------------------------------------------------------- answering without a login
 
 
 def invitation_response(request, token, decision):
     """The accept and decline links in an invitation email. No sign-in, by design.
 
-    Teachers are not users of this system and never will be; asking them to hold a
-    password to answer one question would lose more replies than it protects. The
-    unguessable token in the URL is the authorisation, and it can only ever do these
-    two things to one invitation.
+    Teachers can sign in now, to see their programs and mark their dates — but answering
+    one invitation must never wait on that. The unguessable token in the URL is the
+    authorisation, and it can only ever do these two things to one invitation.
     """
     invitation = get_object_or_404(
         models.Invitation.objects.select_related(
@@ -671,9 +792,9 @@ def invitation_response(request, token, decision):
 def brief_response(request, token, decision):
     """The Confirm link in a brief that went out by email. No sign-in, by design.
 
-    Same reasoning as the invitation links above: the people answering are not users of
-    this system and never will be. The unguessable token is the authorisation, and all
-    it can do is set one person's standing on one program.
+    Same reasoning as the invitation links above: answering must not wait on signing in.
+    The unguessable token is the authorisation, and all it can do is set one person's
+    standing on one program.
     """
     recipient = get_object_or_404(
         models.BriefRecipient.objects.select_related(
@@ -724,7 +845,7 @@ def brief_response(request, token, decision):
 # ----------------------------------------------------------------------- notifications
 
 
-@login_required
+@access.requires(ADMIN)
 def notification_log(request):
     """What went out, what is queued, and what could not be delivered."""
     rows = models.Notification.objects.select_related("person", "program__program_type")
@@ -760,7 +881,7 @@ def notification_log(request):
 # --------------------------------------------------------------------------- Telegram
 
 
-@login_required
+@access.requires(STAFF)
 @require_POST
 def connect_telegram(request, pk):
     """Issue a personal connection link and email it to the teacher.
@@ -822,9 +943,3 @@ def telegram_webhook(request, secret):
         logger.exception("Telegram webhook could not handle update")
     return HttpResponse("ok")
 
-
-def person_for(user):
-    """The Person row behind a signed-in user, matched on email. May be None."""
-    if not user.email:
-        return None
-    return models.Person.objects.filter(email__iexact=user.email).first()

@@ -17,8 +17,8 @@ import re
 
 from django.utils import timezone
 
-from . import briefing, inviting, notify
-from .channels import telegram
+from . import briefing, inviting, notify, signin
+from .channels import Action, telegram
 from .models import BlackoutDate, BriefRecipient, ChatAccount, Invitation
 
 logger = logging.getLogger(__name__)
@@ -27,6 +27,7 @@ COMMANDS = [
     {"command": "schedule", "description": "What you have coming up"},
     {"command": "invitations", "description": "Invitations awaiting your answer"},
     {"command": "away", "description": "Tell us dates you are unavailable"},
+    {"command": "signin", "description": "A link to sign in to the website"},
     {"command": "connect", "description": "Connect using the code you were sent"},
     {"command": "help", "description": "What this bot can do"},
     {"command": "stop", "description": "Stop messages on Telegram"},
@@ -41,6 +42,7 @@ HELP = (
     "/schedule — the programs you are confirmed for\n"
     "/invitations — anything waiting on your answer\n"
     "/away 12 Aug 2026 to 20 Aug 2026 — dates you are not available\n"
+    "/signin — a link to open your page on the website\n"
     "/stop — stop messages here (email carries on)\n\n"
     "Invitations arrive here with Accept and Decline buttons. "
     "For anything else, please contact your coordinator."
@@ -55,7 +57,7 @@ UNKNOWN_CHAT = (
     "If you were sent a connection link, tap the link itself — pressing Start here does "
     "not carry the part that identifies you.\n\n"
     "Or simply paste your connection code into this chat and I will connect you.\n\n"
-    "If you have neither, please ask your regional coordinator."
+    "If you have neither, please ask your coordinator."
 )
 
 
@@ -105,6 +107,24 @@ def reply_invitations(teacher):
         (notify.invitation_message(invitation), notify.invitation_actions(invitation))
         for invitation in invitations
     ]
+
+
+def reply_sign_in(account):
+    """A one-tap sign-in button, straight into this chat.
+
+    The chat is already tied to the person, so it is as safe a place to send the link as
+    their inbox — and quicker for somebody who has it open.
+    """
+    login = signin.login_for_person(account.person)
+    if login is None:
+        return (
+            "You do not have a login on the website yet. Please ask your coordinator.",
+            [],
+        )
+    return (
+        "Tap below to sign in. The link works once, for the next few days.",
+        [Action("Sign in", url=signin.link_for(login.user))],
+    )
 
 
 def away_help():
@@ -282,6 +302,9 @@ def handle_message(message):
                 [],
             )
         ]
+
+    if command == "/signin":
+        return [reply_sign_in(account)]
 
     teacher = teacher_for(account)
     if command in {"/schedule", "/invitations", "/away"} and not teacher:

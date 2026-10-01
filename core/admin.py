@@ -1,13 +1,150 @@
 """Admin screens.
 
-These are the working screens for Phase 1 — reference data, the roster, and the
-program schedule. Purpose-built coordinator pages come in later phases; the admin
-stays as the back office.
+The back office: reference data, the roster, the program schedule, and who may sign in.
+Day-to-day work happens on the coordinator pages; only admins reach this.
 """
 
+from django import forms
 from django.contrib import admin
+from django.contrib.auth import get_user_model
 
 from . import models
+
+
+# --------------------------------------------------------------------------- logins
+
+
+class LoginForm(forms.ModelForm):
+    """Make a login for somebody in one step, without visiting Django's user screens.
+
+    The username defaults to the person's email, and the password may be left empty:
+    anybody with an email or Telegram on file can sign in with a one-tap link instead,
+    which is how most volunteers will.
+    """
+
+    username = forms.CharField(
+        required=False,
+        help_text="Leave empty to use their email address.",
+    )
+    password = forms.CharField(
+        required=False,
+        widget=forms.PasswordInput(render_value=False),
+        help_text=(
+            "Optional. Without one they sign in with a link sent to their email or "
+            "Telegram. Filling this in on an existing login replaces their password."
+        ),
+    )
+
+    class Meta:
+        model = models.Login
+        fields = [
+            "person",
+            "role",
+            "can_add",
+            "can_edit",
+            "can_delete",
+            "program_types",
+            "centres",
+        ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.fields["username"].initial = self.instance.user.get_username()
+
+    def clean(self):
+        cleaned = super().clean()
+        User = get_user_model()
+        person = cleaned.get("person")
+        username = (cleaned.get("username") or "").strip()
+        if not username and person is not None:
+            username = (person.email or "").strip().lower()
+        if not username:
+            raise forms.ValidationError(
+                "Give a username — this person has no email address to use instead."
+            )
+        clash = User.objects.filter(username__iexact=username)
+        if self.instance.pk:
+            clash = clash.exclude(pk=self.instance.user_id)
+        if clash.exists():
+            raise forms.ValidationError(f"The username {username} is already taken.")
+        cleaned["username"] = username
+        return cleaned
+
+    def save(self, commit=True):
+        User = get_user_model()
+        login = super().save(commit=False)
+        person = self.cleaned_data.get("person")
+        if login.pk:
+            user = login.user
+            user.username = self.cleaned_data["username"]
+        else:
+            user = User(username=self.cleaned_data["username"])
+        if person is not None and person.email:
+            user.email = person.email
+        if self.cleaned_data.get("password"):
+            user.set_password(self.cleaned_data["password"])
+        elif not user.pk:
+            user.set_unusable_password()
+        user.save()
+        login.user = user
+        if commit:
+            login.save()
+            self.save_m2m()
+        return login
+
+
+@admin.register(models.Login)
+class LoginAdmin(admin.ModelAdmin):
+    form = LoginForm
+    list_display = ["__str__", "username", "role", "scope", "active"]
+    list_filter = ["role"]
+    search_fields = ["person__full_name", "user__username", "user__email"]
+    autocomplete_fields = ["person"]
+    filter_horizontal = ["program_types", "centres"]
+    list_select_related = ["person", "user"]
+    fieldsets = [
+        (None, {"fields": ["person", "role", "username", "password"]}),
+        (
+            "Custom logins — what they may do",
+            {
+                "fields": ["can_add", "can_edit", "can_delete"],
+                "description": "Every login may view. These matter only for the Custom role.",
+            },
+        ),
+        (
+            "Staffing coordinators and custom logins — which programs",
+            {
+                "fields": ["program_types", "centres"],
+                "description": "Leave both empty for every program.",
+            },
+        ),
+    ]
+
+    def save_model(self, request, obj, form, change):
+        # The form has already built the user; it only needs the login written.
+        obj.save()
+
+    @admin.display(description="Username")
+    def username(self, obj):
+        return obj.user.get_username()
+
+    @admin.display(description="Active", boolean=True)
+    def active(self, obj):
+        return obj.user.is_active
+
+    @admin.display(description="Sees")
+    def scope(self, obj):
+        if obj.role == obj.Role.ADMIN:
+            return "Everything"
+        if obj.role == obj.Role.TEACHER:
+            return "Their own programs"
+        if obj.role == obj.Role.CENTRE_REP:
+            centres = obj.person.centre_roles.values_list("centre__name", flat=True) if obj.person_id else []
+            return ", ".join(sorted(set(centres))) or "No centre recorded"
+        types = ", ".join(obj.program_types.values_list("name", flat=True)) or "every type"
+        centres = ", ".join(obj.centres.values_list("name", flat=True)) or "every centre"
+        return f"{types} · {centres}"
 
 
 # --------------------------------------------------------------------------- people
@@ -33,12 +170,13 @@ class PersonAdmin(admin.ModelAdmin):
     @admin.display(description="Roles")
     def roles(self, obj):
         found = []
+        login = getattr(obj, "login", None)
+        if login is not None:
+            found.append(f"Login: {login.get_role_display()}")
         if hasattr(obj, "teacher"):
             found.append("Teacher")
         if obj.centre_roles.exists():
             found.append("Centre coordinator")
-        if obj.regional_roles.exists():
-            found.append("Regional coordinator")
         if obj.volunteer_roles.exists():
             found.append("Volunteer")
         if obj.program_coordinator_roles.exists():
@@ -112,12 +250,6 @@ class LanguageAdmin(admin.ModelAdmin):
     @admin.display(description="Teachers")
     def teacher_count(self, obj):
         return obj.teachers.count()
-
-
-@admin.register(models.RegionalCoordinator)
-class RegionalCoordinatorAdmin(admin.ModelAdmin):
-    list_display = ["person", "region"]
-    autocomplete_fields = ["person"]
 
 
 @admin.register(models.CentreCoordinator)

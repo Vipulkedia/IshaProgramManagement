@@ -37,14 +37,38 @@ Then open http://127.0.0.1:8000/ and sign in. The admin back office is at `/admi
 | `/teachers/` | The roster, filterable by training and home centre; flags teachers with no email |
 | `/teachers/<id>/` | One teacher: what they have coming up, what they have already taught, their trainings, languages and contact details, dates they have declared unavailable, and their Telegram connection |
 | `/notifications/` | **Messages** — everything the system has queued, sent, or could not deliver, with the reason |
+| `/my/` | **My programs** — a teacher's own page: invitations waiting on them, what is coming up and who else is on it, what they have taught |
+| `/sign-in/` | Ask for a one-tap sign-in link by email or Telegram. No password needed |
 | `/reply/<token>/…` | The accept and decline links in an invitation. **No sign-in** — see below |
 
 The interface is English only; Hindi appears solely as program data.
 
-Teachers are not users of this system and never will be. They answer an invitation by
-tapping a button in Telegram or a link in an email; the unguessable token in that link is
-the authorisation. Asking a volunteer teacher to hold a password in order to answer one
-question would lose more replies than it would protect.
+## Who can sign in
+
+Every login has one role. Each person sees only the pages and the programs their role
+covers; a program outside it simply does not exist for them.
+
+| Role | Can | Sees |
+|---|---|---|
+| **Admin** | Everything, including the back office, the message log and other people's logins | Every program |
+| **Staffing coordinator** | Pick teachers, send invitations, follow up, circulate the brief | The program types and centres they are given — none ticked means all |
+| **Centre representative** | Look after their own centre's programs | Their own centre, read from their centre representative record |
+| **Teacher** | See their own programs and answer invitations | Only the programs they are on |
+| **Custom** | Whatever the admin ticks: add, edit (which includes staffing), delete | The program types and centres the admin picks |
+
+Admins make logins in the back office under **Logins**: pick the person, pick the role,
+save. Teachers need no one to make theirs — anybody on the roster who asks for a sign-in
+link gets a teacher login on the spot.
+
+Most volunteers sign in with a **link** rather than a password: they type their email at
+`/sign-in/`, or send `/signin` to the Telegram bot, and tap what arrives. A link works
+once and lapses after three days. The rules are in [core/models/access.py](core/models/access.py)
+and are applied in one place, [core/access.py](core/access.py).
+
+Answering an invitation never needs a login. A teacher taps a button in Telegram or a
+link in an email; the unguessable token in that link is the authorisation. Asking a
+volunteer to sign in first to answer one question would lose more replies than it would
+protect.
 
 ## The look
 
@@ -204,7 +228,9 @@ the program types still missing a template.
 | [docs/roadmap.md](docs/roadmap.md) | The seven build phases |
 | [docs/interview-notes.md](docs/interview-notes.md) | Every requirement decision and why it was made |
 | [docs/adr/](docs/adr/) | The two decisions that would be expensive to reverse |
-| `core/models/` | The domain, split by area: people, places, catalog, programs, workflow, process, notifications |
+| `core/models/` | The domain, split by area: people, places, catalog, programs, workflow, process, notifications, access |
+| `core/access.py` | Who may see and do what — every screen asks here |
+| `core/signin.py` | Signing in with a one-tap link |
 | `core/channels/` | The only code that knows what a Telegram chat id or an SMTP server is. One file per channel |
 | `core/notify.py` | What to say, who to say it to, and when — the queueing sweeps and the sender |
 | `core/inviting.py` | Ranking candidates, sending an invitation, and applying whatever answer comes back |

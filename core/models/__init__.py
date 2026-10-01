@@ -1,15 +1,14 @@
 """Domain models, grouped by area. See docs/schema.md for the design and CONTEXT.md for the vocabulary."""
 
+from .access import Login
 from .briefing import BriefRecipient
 from .catalog import ProgramCategory, ProgramType, SlotTemplate
 from .notifications import ChatAccount, Notification, Setting
 from .people import (
     BlackoutDate,
-    CalendarConnection,
     CentreCoordinator,
     Language,
     Person,
-    RegionalCoordinator,
     Teacher,
     TeacherTraining,
     Training,
@@ -38,13 +37,13 @@ __all__ = [
     "Assignment",
     "BlackoutDate",
     "BriefRecipient",
-    "CalendarConnection",
     "Centre",
     "CentreCoordinator",
     "ChatAccount",
     "Facility",
     "Invitation",
     "Language",
+    "Login",
     "Notification",
     "Person",
     "ProcessStage",
@@ -55,7 +54,6 @@ __all__ = [
     "ProgramStageStatus",
     "ProgramType",
     "Region",
-    "RegionalCoordinator",
     "Session",
     "SessionAttendance",
     "Setting",

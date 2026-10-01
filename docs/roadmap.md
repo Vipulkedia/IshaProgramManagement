@@ -1,6 +1,6 @@
 # Build roadmap — v1 pilot
 
-Stack (per [ADR-0001](adr/0001-custom-web-app-over-no-code.md)): **Django + PostgreSQL**, server-rendered pages (phone-friendly), hosted on a managed platform (Railway/Render tier ~$5/mo), managed Postgres free tier (Supabase/Neon), Google sign-in for coordinators, Gmail/Workspace SMTP for email, WhatsApp Cloud API later ([ADR-0002](adr/0002-whatsapp-first-pluggable-chat.md)).
+Stack (per [ADR-0001](adr/0001-custom-web-app-over-no-code.md)): **Django + PostgreSQL**, server-rendered pages (phone-friendly), hosted on a managed platform (Railway/Render tier ~$5/mo), managed Postgres free tier (Supabase/Neon), sign-in by one-tap link, Gmail/Workspace SMTP for email, WhatsApp Cloud API later ([ADR-0002](adr/0002-whatsapp-first-pluggable-chat.md)).
 
 Why Django specifically: Python (matches the maintainer's environment), the most-documented "boring" web framework alive, and its built-in admin gives all reference-data screens (levels, languages, facilities, venues…) for free. No message queue, no Redis — scheduled jobs are a simple every-few-minutes cron hitting a "send due notifications" command.
 
@@ -21,7 +21,6 @@ and the venue/facility data-entry pass with centre representatives.
 - Coordinator-facing pages: centres, venues (with facilities), teachers with their Trainings and languages, program types with slot templates.
 - **Migrate the existing sheet** (593 programs, 65 Ishangas, 15 HYTs) per the issues listed in [sheet-analysis.md](sheet-analysis.md): split `Location/Center` into centre + venue, normalise duplicate centre and language spellings, and run a human-reviewed pass to match first-name-only teacher references against the roster.
 - **Venue and facility data must be created, not migrated** — a data-entry pass with centre representatives, since today's `Venue` column holds a booking status, not a place.
-- Google sign-in for regional coordinators.
 
 *Value shipped: the "everything dumped in a sheet" problem is over — one organized, searchable source of truth.*
 
@@ -92,12 +91,26 @@ Still outstanding — **WhatsApp**:
 - Registration counts per program (registered, confirmed, dropout, no-show, attended) brought in from the Foundation feed — manual paste to begin with.
 - Simple reports: day-wise drop-off within a program, programs per teacher, activity per centre.
 
-## Phase 7 — Availability polish (optional, data-driven)
+## Phase 7 — Availability polish — **replaced**
 
-- Google Calendar free/busy enrichment: domain-wide grant for org accounts, opt-in connect link for personal Gmail; shown as Free/Busy/Unknown — never a hard filter.
-- Teacher self-service blackout entry via WhatsApp bot.
+Google Calendar free/busy was dropped in the October 2026 review: teachers now mark their
+own dates in the portal (Phase 8, batch 3), which is simpler and asks nothing of their
+Google accounts. The unused `CalendarConnection` table was removed.
 
-*Only build this if Phase 4 usage shows coordinators actually wanting it.*
+## Phase 8 — The October 2026 review ([workflow.md](workflow.md))
+
+The region reviewed the whole flow and asked for thirteen changes. They are built in
+seven batches, each tested and committed on its own.
+
+| # | Batch | State |
+|---|---|---|
+| 1 | **Logins and roles** — admin, staffing coordinator, centre representative, teacher, custom logins; sign-in by one-tap link; a teacher's own page. Regional coordinator folded into Admin | **built** |
+| 2 | Automatic status, the venue and teacher ticks, the renamed milestones and new short-cycle dates, cancelling frees teachers, only admins delete | to do |
+| 3 | Invitations on Telegram and email both, decline emails to staffing, teachers marking blackout and available dates | to do |
+| 4 | The centre representative's screen, session timings per program type, venue-missing reminders, re-confirming after a date change | to do |
+| 5 | Bulk scheduling | to do |
+| 6 | The admin settings screen and message templates | to do |
+| 7 | The Sadhana Support open call | to do |
 
 ## What is actually blocking progress now
 

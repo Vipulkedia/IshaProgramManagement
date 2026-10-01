@@ -377,11 +377,16 @@ class InvitationWorkflowTests(ChannelFixture):
         self.assertIn("already", reply)
         self.assertEqual(models.Assignment.objects.count(), 1)
 
-    def test_declining_tells_the_coordinators_and_names_the_next_candidate(self):
-        coordinator = models.Person.objects.create(
-            full_name="Coordinator", email="c@example.org"
-        )
-        models.ProgramCoordinator.objects.create(person=coordinator, program=self.program)
+    def make_login(self, name, role, **extra):
+        person = models.Person.objects.create(full_name=name, email=f"{name.lower()}@example.org")
+        user = User.objects.create_user(name.lower(), person.email, "pw")
+        return models.Login.objects.create(user=user, person=person, role=role, **extra)
+
+    def test_declining_tells_whoever_does_the_staffing_and_names_the_next_candidate(self):
+        staffing = self.make_login("Staffer", models.Login.Role.STAFFING)
+        admin = self.make_login("Admin", models.Login.Role.ADMIN)
+        local = models.Person.objects.create(full_name="Local volunteer", email="v@example.org")
+        models.ProgramCoordinator.objects.create(person=local, program=self.program)
         models.ShortlistEntry.objects.create(
             teacher_slot=self.slot, teacher=self.other, rank=1
         )
@@ -389,15 +394,31 @@ class InvitationWorkflowTests(ChannelFixture):
         invitation = inviting.send_invitation(self.slot, self.teacher)
         inviting.record_response(invitation, accepted=False, channel="email")
 
-        proposal = models.Notification.objects.get(kind=models.Notification.Kind.PROPOSAL)
-        self.assertEqual(proposal.person, coordinator)
+        told = set(
+            models.Notification.objects.filter(
+                kind=models.Notification.Kind.PROPOSAL
+            ).values_list("person", flat=True)
+        )
+        self.assertEqual(told, {staffing.person_id, admin.person_id})
+        proposal = models.Notification.objects.filter(kind=models.Notification.Kind.PROPOSAL).first()
         self.assertIn(self.other.person.full_name, proposal.body)
 
-    def test_the_next_name_is_proposed_and_never_invited_automatically(self):
-        models.RegionalCoordinator.objects.create(
-            person=models.Person.objects.create(full_name="RC", email="rc@example.org"),
-            region=self.region,
+    def test_a_staffing_coordinator_for_other_centres_is_not_told(self):
+        elsewhere = models.Centre.objects.create(name="Elsewhere", region=self.region)
+        staffing = self.make_login("Staffer", models.Login.Role.STAFFING)
+        staffing.centres.add(elsewhere)
+
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        inviting.record_response(invitation, accepted=False, channel="email")
+
+        self.assertFalse(
+            models.Notification.objects.filter(
+                kind=models.Notification.Kind.PROPOSAL, person=staffing.person
+            ).exists()
         )
+
+    def test_the_next_name_is_proposed_and_never_invited_automatically(self):
+        self.make_login("Admin", models.Login.Role.ADMIN)
         models.ShortlistEntry.objects.create(
             teacher_slot=self.slot, teacher=self.other, rank=1
         )
@@ -1136,7 +1157,7 @@ class BackfillTests(ChannelFixture):
 
 class StaffingScreenTests(ChannelFixture):
     def setUp(self):
-        User.objects.create_user("coordinator", "c@example.org", "pw")
+        User.objects.create_superuser("coordinator", "c@example.org", "pw")
         self.client.login(username="coordinator", password="pw")
 
     def test_the_staffing_queue_lists_slots_with_no_teacher(self):

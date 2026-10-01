@@ -23,6 +23,7 @@ class Notification(models.Model):
         STAGE_DUE = "stage_due", "Stage due"
         PROPOSAL = "proposal", "Next candidate proposed"
         CHAT_LINK = "chat_link", "Chat connection link"
+        SIGN_IN = "sign_in", "Sign-in link"
 
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"

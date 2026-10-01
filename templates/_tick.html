@@ -1,0 +1,5 @@
+<div class="field field-tick{% if field.errors %} has-error{% endif %}">
+  <label for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>
+  {% if field.help_text %}<span class="sub">{{ field.help_text }}</span>{% endif %}
+  {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+</div>

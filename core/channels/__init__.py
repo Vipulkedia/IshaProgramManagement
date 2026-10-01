@@ -64,6 +64,9 @@ def deliver_tracked(message, person, order=None):
 
     Raises :class:`Undeliverable` if every channel refused, with all the reasons — a
     message nobody could deliver must never look like one nobody tried to.
+
+    ``message`` may also be a function of the channel's name, for a message whose words
+    differ by channel — a short Telegram version beside a fuller email.
     """
     problems = []
     for name in order or channel_order():
@@ -73,7 +76,7 @@ def deliver_tracked(message, person, order=None):
             problems.append(f"{name}: no address on file")
             continue
         try:
-            reference = channel.send(message, address)
+            reference = channel.send(message(name) if callable(message) else message, address)
             return name, str(reference or "")
         except Exception as exc:  # noqa: BLE001 — the reason is reported, not swallowed
             problems.append(f"{name}: {exc}")

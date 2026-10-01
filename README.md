@@ -38,6 +38,7 @@ Then open http://127.0.0.1:8000/ and sign in. The admin back office is at `/admi
 | `/teachers/` | The roster, filterable by training and home centre; flags teachers with no email |
 | `/teachers/<id>/` | One teacher: what they have coming up, what they have already taught, their trainings, languages and contact details, dates they have declared unavailable, and their Telegram connection |
 | `/notifications/` | **Messages** — everything the system has queued, sent, or could not deliver, with the reason |
+| `/settings/` | **Settings** (admins) — every reminder and timing in plain words, and **Message templates**: each message's wording for email and for Telegram |
 | `/my/` | **My programs** — a teacher's own page: invitations waiting on them, what is coming up and who else is on it, what they have taught |
 | `/my/dates/` | **My dates** — a teacher taps days on a calendar, or types a range. Full-time teachers mark days **away**; part-time teachers mark days they are **free** |
 | `/programs/<id>/details/` | **Venue & details** — the centre representative's screen: hall, address, map link, capacity, dates, language, enrolment meeting, two coordinators, support email, and session timings where the program type allows |
@@ -189,13 +190,23 @@ has come due. Both halves are safe to repeat: every queued message carries a key
 describing what it is *about*, so a second sweep queues nothing twice, and a cron that
 missed two days catches up on the next tick. No message queue, no worker, no Redis.
 
-Every offset is a row in the `Setting` table, editable in the admin.
+Every offset is a row in the `Setting` table. Admins change them on the **Settings**
+screen (`/settings/`), in plain words, including switching pre-program reminders off.
+
+**What every message says** lives in [core/wording.py](core/wording.py), one template per
+message for email and one for Telegram. Admins rewrite them on **Settings → Message
+templates** (`/settings/messages/`), with a live preview; until they do, the built-in
+wording is used. Templates use fill-in words — `{name}`, `{program}`, `{dates}`,
+`{role_word}` — that the system fills in, and a line whose fill-ins are all empty is
+left out. A misspelt fill-in word is refused when the template is saved.
 
 Most messages go out over **Telegram first and email second**, per person, whichever they
 can be reached on. Two kinds are different on purpose. **Invitations and their nudges go
 both ways at once** — Telegram, where a teacher will see it, and email, where they can
 find it again. **Decline and no-reply alerts go by email only**, to the admins and to the
-staffing coordinators who cover that program, because somebody has to act on them. Setting that up takes about ten minutes and is written out step by step in
+staffing coordinators who cover that program, because somebody has to act on them.
+
+Setting up Telegram takes about ten minutes and is written out step by step in
 **[docs/telegram-setup.md](docs/telegram-setup.md)**. With no bot token configured the
 whole thing quietly reduces to email, which is how it behaves today.
 
@@ -241,7 +252,8 @@ the program types still missing a template.
 | `core/access.py` | Who may see and do what — every screen asks here |
 | `core/signin.py` | Signing in with a one-tap link |
 | `core/channels/` | The only code that knows what a Telegram chat id or an SMTP server is. One file per channel |
-| `core/notify.py` | What to say, who to say it to, and when — the queueing sweeps and the sender |
+| `core/notify.py` | Who to tell, and when — the queueing sweeps and the sender |
+| `core/wording.py` | What every message says, per channel — the built-in templates and the fill-in words |
 | `core/inviting.py` | Ranking candidates, sending an invitation, and applying whatever answer comes back |
 | `core/telegram_bot.py` | The bot's side of the conversation — one handler for both the webhook and the poller |
 | `core/admin.py` | The back-office screens |

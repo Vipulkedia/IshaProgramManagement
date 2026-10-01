@@ -24,7 +24,7 @@ from datetime import datetime, time, timedelta
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from . import access, channels
+from . import access, channels, wording
 from .channels import Action, Message, Undeliverable
 from .models import (
     Assignment,
@@ -138,6 +138,8 @@ def queue(
     program=None,
     invitation=None,
     send_by="",
+    chat_subject="",
+    chat_body="",
 ):
     """Write one scheduled message, unless an identical one is already on file.
 
@@ -146,7 +148,8 @@ def queue(
     two crons running at once cannot double-send.
 
     ``send_by`` pins the message to one channel. Left empty, it goes the first way that
-    reaches the person.
+    reaches the person. ``chat_subject`` and ``chat_body`` are the Telegram wording, used
+    whenever it goes by chat; usually both come from :func:`worded`.
     """
     if not person or not person.is_active:
         return None
@@ -159,12 +162,26 @@ def queue(
                 invitation=invitation,
                 subject=subject,
                 body=body,
+                chat_subject=chat_subject,
+                chat_body=chat_body,
                 scheduled_for=scheduled_for,
                 dedupe_key=dedupe_key,
                 send_by=send_by,
             )
     except IntegrityError:
         return None
+
+
+def worded(kind, context):
+    """A message's subject and body for email and for chat, ready to pass to :func:`queue`.
+
+    The words come from the admin's template for this message, or the built-in one —
+    see ``core/wording.py``. Nothing in this module writes a sentence of its own.
+    """
+    versions = wording.compose(kind, context)
+    subject, body = versions[wording.EMAIL]
+    chat_subject, chat_body = versions[wording.CHAT]
+    return {"subject": subject, "body": body, "chat_subject": chat_subject, "chat_body": chat_body}
 
 
 def queue_everywhere(kind, person, *, dedupe_key, **fields):
@@ -239,16 +256,20 @@ def queue_stage_alerts(today=None):
             continue
 
         for person in stage_audience(status):
-            body = (
-                f"{status.process_stage.name} for {describe(status.program)} "
-                f"{urgency}.\n\n{program_lines(status.program)}\n"
-                f"Due: {status.due_date.strftime('%d %b %Y')}"
-            ) + SIGNOFF
+            words = worded(
+                "stage_due",
+                wording.context_for(
+                    status.program,
+                    person,
+                    milestone=status.process_stage.name,
+                    urgency=urgency,
+                    due_date=status.due_date.strftime("%d %b %Y"),
+                ),
+            )
             row = queue(
                 Notification.Kind.STAGE_DUE,
                 person,
-                subject=f"{status.process_stage.name} {urgency}",
-                body=body,
+                **words,
                 scheduled_for=moment,
                 program=status.program,
                 dedupe_key=f"stage:{status.pk}:{person.pk}:{tag}",
@@ -258,8 +279,13 @@ def queue_stage_alerts(today=None):
 
 
 def queue_program_reminders(today=None):
-    """Remind everyone involved as a program approaches, at the configured offsets."""
+    """Remind everyone involved as a program approaches, at the configured offsets.
+
+    The admin can switch these off altogether with the ``program-reminders-on`` setting.
+    """
     today = today or timezone.localdate()
+    if not Setting.get_bool("program-reminders-on", True):
+        return 0
     offsets = Setting.get_int_list("program-reminder-days", [28, 14, 7, 3, 1])
     if not offsets:
         return 0
@@ -278,15 +304,11 @@ def queue_program_reminders(today=None):
             continue
         counted = "tomorrow" if days_away == 1 else f"in {days_away} days"
         for person in program_audience(program):
-            body = (
-                f"{describe(program)} starts {counted}.\n\n{program_lines(program)}"
-                + SIGNOFF
-            )
+            words = worded("program_reminder", wording.context_for(program, person, starts_in=counted))
             row = queue(
                 Notification.Kind.PROGRAM_REMINDER,
                 person,
-                subject=f"{program.program_type.name} starts {counted}",
-                body=body,
+                **words,
                 scheduled_for=at_local_hour(today),
                 program=program,
                 dedupe_key=f"reminder:{program.pk}:{person.pk}:{days_away}",
@@ -307,14 +329,11 @@ def queue_weblisted(today=None):
 
     for program in programs:
         for person in program_audience(program):
-            body = f"{describe(program)} is now weblisted.\n\n{program_lines(program)}"
-            if program.event_link:
-                body += f"\nPublic page: {program.event_link}"
+            words = worded("weblisted", wording.context_for(program, person, link=program.event_link))
             row = queue(
                 Notification.Kind.WEBLISTED,
                 person,
-                subject=f"{program.program_type.name} is now weblisted",
-                body=body + SIGNOFF,
+                **words,
                 scheduled_for=timezone.now(),
                 program=program,
                 dedupe_key=f"weblisted:{program.pk}:{person.pk}",
@@ -323,22 +342,26 @@ def queue_weblisted(today=None):
     return queued
 
 
-def invitation_message(invitation):
-    """The invitation body and its two buttons.
-
-    Built here rather than in the channel so the exact words a teacher was sent are the
-    words stored in the log, whichever way they went out.
-    """
-    program = invitation.program
+def invitation_context(invitation):
     slot = invitation.teacher_slot
-    body = (
-        f"Namaskaram {invitation.teacher.person.full_name},\n\n"
-        f"You are invited to be the {slot.get_role_display().lower()} teacher for "
-        f"{describe(program)}.\n\n{program_lines(program)}"
+    return wording.context_for(
+        invitation.program,
+        invitation.teacher.person,
+        role_word=role_word_for(invitation.teacher, slot.required_training),
+        role=slot.get_role_display().lower(),
+        deadline=wording.deadline_words(invitation.deadline_at),
     )
-    if invitation.deadline_at:
-        body += f"\n\nPlease reply by {timezone.localtime(invitation.deadline_at).strftime('%d %b, %I:%M %p')}."
-    return body + SIGNOFF
+
+
+def role_word_for(teacher, required_training=None):
+    from .briefing import role_word
+
+    return role_word(teacher=teacher, required_training=required_training)
+
+
+def invitation_message(invitation, channel=wording.CHAT):
+    """The invitation's words, as the bot shows them when somebody asks for their list."""
+    return wording.compose("invitation", invitation_context(invitation))[channel][1]
 
 
 def invitation_actions(invitation):
@@ -355,8 +378,7 @@ def queue_invitation(invitation):
     return queue_everywhere(
         Notification.Kind.INVITATION,
         invitation.teacher.person,
-        subject=f"Invitation: {invitation.program.program_type.name}, {when(invitation.program)}",
-        body=invitation_message(invitation),
+        **worded("invitation", invitation_context(invitation)),
         scheduled_for=timezone.now(),
         program=invitation.program,
         invitation=invitation,
@@ -390,15 +412,10 @@ def queue_invitation_nudges(now=None):
             continue
         if invitation.deadline_at and invitation.deadline_at <= now:
             continue
-        body = (
-            f"A gentle reminder — this invitation is still open.\n\n"
-            + invitation_message(invitation)
-        )
         rows = queue_everywhere(
             Notification.Kind.NUDGE,
             invitation.teacher.person,
-            subject=f"Still open: {invitation.program.program_type.name}",
-            body=body,
+            **worded("nudge", invitation_context(invitation)),
             scheduled_for=now,
             program=invitation.program,
             invitation=invitation,
@@ -437,34 +454,47 @@ def expire_invitations(now=None):
 
 def queue_proposal(invitation, reason):
     """Tell whoever does the staffing that a slot is open again, with the next name ready."""
-    program = invitation.program
     candidate = invitation.next_shortlist_candidate()
-
     if candidate:
-        suggestion = (
+        next_step = (
             f"Next on the shortlist: {candidate.teacher.person.full_name}. "
             "Open the program to send the invitation."
         )
     else:
-        suggestion = "The shortlist is empty — open the program to pick someone."
+        next_step = "The shortlist is empty — open the program to pick someone."
+    return queue_slot_open(
+        invitation.teacher_slot,
+        invitation.teacher,
+        reason,
+        next_step,
+        dedupe=f"proposal:{invitation.pk}",
+        invitation=invitation,
+    )
 
-    body = (
-        f"{invitation.teacher.person.full_name} {reason} for the "
-        f"{invitation.teacher_slot.get_role_display().lower()} slot on "
-        f"{describe(program)}.\n\n{program_lines(program)}\n\n{suggestion}"
-    ) + SIGNOFF
 
+def queue_slot_open(slot, teacher, reason, next_step, *, dedupe, invitation=None):
+    """The staffing side's email when a slot opens again, however it opened."""
+    program = slot.program
     queued = 0
     for person in access.staffing_audience(program):
         row = queue(
             Notification.Kind.PROPOSAL,
             person,
-            subject=f"Slot open again: {program.program_type.name}",
-            body=body,
+            **worded(
+                "proposal",
+                wording.context_for(
+                    program,
+                    person,
+                    teacher=teacher.person.full_name,
+                    reason=reason,
+                    role=slot.get_role_display().lower(),
+                    next_step=next_step,
+                ),
+            ),
             scheduled_for=timezone.now(),
             program=program,
             invitation=invitation,
-            dedupe_key=f"proposal:{invitation.pk}:{person.pk}",
+            dedupe_key=f"{dedupe}:{person.pk}",
             # Somebody has to act on this, so it goes where it can be kept and found
             # again, rather than scrolling away in a chat.
             send_by=Notification.Channel.EMAIL,
@@ -510,16 +540,10 @@ def queue_chat_link(person, provider=ChatAccount.Provider.TELEGRAM):
 
 def queue_cancellation(program, person):
     """Tell a teacher a program they were on has been cancelled, and they are free."""
-    body = (
-        f"Namaskaram {person.full_name},\n\n"
-        f"{describe(program)} has been cancelled, so you are no longer needed for it "
-        f"and those dates are free again.\n\n{program_lines(program)}"
-    ) + SIGNOFF
     return queue(
         Notification.Kind.CANCELLED,
         person,
-        subject=f"Cancelled: {program.program_type.name}, {when(program)}",
-        body=body,
+        **worded("cancelled", wording.context_for(program, person)),
         scheduled_for=timezone.now(),
         program=program,
         dedupe_key=f"cancelled:{program.pk}:{person.pk}",
@@ -590,17 +614,10 @@ def queue_venue_reminders(today=None):
             )
             if last and (today - timezone.localtime(last).date()).days < gap:
                 continue
-            body = (
-                f"Namaskaram {person.full_name},\n\n"
-                f"{describe(program)} has no venue yet, and it starts in {days_left} days. "
-                "Please add the hall, its address and its map link, so the teachers know "
-                f"where to go.\n\n{program_lines(program)}"
-            ) + SIGNOFF
             rows = queue_everywhere(
                 Notification.Kind.VENUE_REMINDER,
                 person,
-                subject=f"Venue needed: {program.program_type.name}, {when(program)}",
-                body=body,
+                **worded("venue_reminder", wording.context_for(program, person, days_left=days_left)),
                 scheduled_for=at_local_hour(today),
                 program=program,
                 dedupe_key=f"venue:{program.pk}:{person.pk}:{today.isoformat()}",
@@ -611,19 +628,12 @@ def queue_venue_reminders(today=None):
 
 def queue_dates_changed(program, before):
     """Tell whoever does the staffing that a staffed program's dates have moved."""
-    body = (
-        f"The dates of {describe(program)} have changed, from {before} to {when(program)}. "
-        "Its teachers have been asked to confirm they can still come. Anyone who cannot "
-        "will free their slot, and you will hear about it."
-        f"\n\n{program_lines(program)}"
-    ) + SIGNOFF
     queued = 0
     for person in access.staffing_audience(program):
         row = queue(
             Notification.Kind.DATES_CHANGED,
             person,
-            subject=f"Dates changed: {program.program_type.name}, now {when(program)}",
-            body=body,
+            **worded("dates_changed", wording.context_for(program, person, old_dates=before)),
             scheduled_for=timezone.now(),
             program=program,
             dedupe_key=f"dates:{program.pk}:{person.pk}:{program.start_date}:{program.end_date}",
@@ -637,16 +647,10 @@ def queue_reconfirm(assignment, before):
     """Ask a teacher who already said yes whether the new dates still work for them."""
     program = assignment.teacher_slot.program
     person = assignment.teacher.person
-    body = (
-        f"Namaskaram {person.full_name},\n\n"
-        f"The dates of {describe(program)} have changed. It was {before}; it is now "
-        f"{when(program)}. Can you still come?\n\n{program_lines(program)}"
-    ) + SIGNOFF
     return queue_everywhere(
         Notification.Kind.RECONFIRM,
         person,
-        subject=f"New dates — can you still come? {program.program_type.name}",
-        body=body,
+        **worded("reconfirm", wording.context_for(program, person, old_dates=before)),
         scheduled_for=timezone.now(),
         program=program,
         dedupe_key=f"reconfirm:{assignment.pk}:{assignment.reconfirm_token[:16]}",
@@ -664,26 +668,13 @@ def reconfirm_actions(assignment):
 
 def queue_slot_freed(assignment, reason):
     """Tell whoever does the staffing that a teacher has stepped off a slot."""
-    program = assignment.teacher_slot.program
-    body = (
-        f"{assignment.teacher.person.full_name} {reason} for the "
-        f"{assignment.teacher_slot.get_role_display().lower()} slot on {describe(program)}. "
-        f"The slot is open again — open the program to choose someone.\n\n{program_lines(program)}"
-    ) + SIGNOFF
-    queued = 0
-    for person in access.staffing_audience(program):
-        row = queue(
-            Notification.Kind.PROPOSAL,
-            person,
-            subject=f"Slot open again: {program.program_type.name}",
-            body=body,
-            scheduled_for=timezone.now(),
-            program=program,
-            dedupe_key=f"freed:{assignment.pk}:{person.pk}",
-            send_by=Notification.Channel.EMAIL,
-        )
-        queued += bool(row)
-    return queued
+    return queue_slot_open(
+        assignment.teacher_slot,
+        assignment.teacher,
+        reason,
+        "The slot is open again — open the program to choose someone.",
+        dedupe=f"freed:{assignment.pk}",
+    )
 
 
 def queue_sign_in(person):
@@ -768,9 +759,26 @@ def render(notification):
     return Message(subject=notification.subject, body=notification.body, actions=actions)
 
 
+def render_for(notification):
+    """A function giving the message for each channel, for the channel layer to call.
+
+    Worked out per channel because the words differ: the chat template is shorter and
+    may carry emojis. A row queued before templates existed has no chat wording, and
+    goes out in its email wording everywhere, as it always did.
+    """
+    base = render(notification)
+
+    def message_for(channel_name):
+        if channel_name == Notification.Channel.EMAIL or not notification.chat_body:
+            return base
+        return Message(subject=notification.chat_subject, body=notification.chat_body, actions=base.actions)
+
+    return message_for
+
+
 def send_one(notification):
     """Deliver a single queued row and record what happened to it."""
-    message = render(notification)
+    message = render_for(notification)
     try:
         used = channels.deliver(
             message,

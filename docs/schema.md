@@ -182,6 +182,8 @@ The last five columns are what make the card live. `copy_reference` is the provi
 
 Confirmation is deliberately not a column on `assignment`: coordinators confirm too, and they hold no assignment. See ADR-0003.
 
-**setting** — `key, value` — reminder offsets, nudge days, deadline rules, so tuning needs no developer.
+**setting** — `key, value` — reminder offsets, nudge days, the reminder on/off switch, so tuning needs no developer. Edited on the `/settings/` screen.
+
+**message_template** — `kind, channel ('email' | 'chat'), subject, body, is_active` — an admin's own wording for one message; absent means the built-in wording in `core/wording.py`. Each queued `notification` stores both versions it was rendered to (`subject`/`body` and `chat_subject`/`chat_body`), so the log shows exactly what each channel sent.
 
 **login** — `user_id (FK→auth user), person_id (nullable), role ('admin' | 'staffing' | 'centre_rep' | 'teacher' | 'custom'), can_add, can_edit, can_delete` plus two optional many-to-many scopes, **program_types** and **centres** (empty means all). One row per person who may sign in. The fixed roles are presets of the same abilities; a centre representative's centre is read from their `centre_coordinator` row so the two cannot disagree. Admin also sets Django's `is_staff`/`is_superuser`, so the back office follows the role.

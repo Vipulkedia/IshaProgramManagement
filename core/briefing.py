@@ -32,7 +32,7 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from . import channels, notify
+from . import channels, notify, wording
 from .channels import Action, Message, Undeliverable
 from .models import (
     Assignment,
@@ -352,43 +352,45 @@ def own_standing_line(recipient):
     return "Please confirm below, so everyone above can see you are coming."
 
 
-def card_for(recipient, marks_by_person=None):
-    """The whole message one person sees, and the buttons under it."""
+def template_channel(channel_name):
+    """Which of a message's two templates a delivery channel uses."""
+    return wording.EMAIL if channel_name in ("", None, "email") else wording.CHAT
+
+
+def card_for(recipient, marks_by_person=None, channel="email"):
+    """The whole message one person sees, and the buttons under it.
+
+    The words around the roster come from the brief's template for that channel, which
+    the admin can rewrite. The roster, the tally and the person's own line are always
+    worked out here and filled in, so no template can leave somebody off the card.
+    """
     program = recipient.program
     marks = marks_by_person if marks_by_person is not None else standings(program)
     confirmed, total = tally(marks)
     moved = last_change(marks)
 
-    body = "\n".join(
-        [
-            f"Namaskaram {recipient.person.full_name},",
-            "",
-            f"You are the {recipient.role_label} for this program.",
-            "",
-            headline(program),
-            dates(program),
-            "",
-            *where_lines(program),
-            "",
-            roster_block(program, marks),
-            "",
-            f"{confirmed} of {total} confirmed.  "
-            f"{CONFIRMED} confirmed, {AWAITING} yet to confirm, {PROBLEM} see the note.",
-            *(
-                [f"Last answer {timezone.localtime(moved):%d %b, %I:%M %p}."]
-                if moved
-                else []
-            ),
-            "",
-            "For set-up time, volunteer details and organising, please contact the "
-            "program coordinator.",
-            "",
-            own_standing_line(recipient),
-            "",
-            SIGNOFF,
-        ]
+    tally_lines = [
+        f"{confirmed} of {total} confirmed.  "
+        f"{CONFIRMED} confirmed, {AWAITING} yet to confirm, {PROBLEM} see the note."
+    ]
+    if moved:
+        tally_lines.append(f"Last answer {timezone.localtime(moved):%d %b, %I:%M %p}.")
+
+    context = wording.context_for(
+        program,
+        recipient.person,
+        role_label=recipient.role_label,
+        headline=headline(program),
+        dates=dates(program),
+        where="\n".join(where_lines(program)),
+        roster=roster_block(program, marks),
+        tally="\n".join(tally_lines),
+        own_line=own_standing_line(recipient),
     )
-    return Message(subject=subject_for(program), body=body, actions=actions_for(recipient))
+    subject, body = wording.compose("brief", context)[template_channel(channel)]
+    return Message(
+        subject=subject or subject_for(program), body=body, actions=actions_for(recipient)
+    )
 
 
 def preview(program):
@@ -483,8 +485,10 @@ def send_card(recipient, marks_by_person=None):
     the caller counts rather than treats as a failure of the circulation — somebody with
     neither email nor Telegram is a gap in the roster, not a broken send.
     """
-    message = card_for(recipient, marks_by_person)
-    channel_name, reference = channels.deliver_tracked(message, recipient.person)
+    channel_name, reference = channels.deliver_tracked(
+        lambda name: card_for(recipient, marks_by_person, channel=name), recipient.person
+    )
+    message = card_for(recipient, marks_by_person, channel=channel_name)
     recipient.record_copy(
         channel_name,
         channels.CHANNELS[channel_name].address_for(recipient.person),
@@ -571,7 +575,7 @@ def refresh(program):
     for recipient in recipients:
         if not recipient.has_live_copy:
             continue
-        message = card_for(recipient, marks)
+        message = card_for(recipient, marks, channel=recipient.copy_channel)
         digest = fingerprint(message)
         if digest == recipient.copy_fingerprint:
             continue

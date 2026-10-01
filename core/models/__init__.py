@@ -3,7 +3,7 @@
 from .access import Login
 from .briefing import BriefRecipient
 from .catalog import ProgramCategory, ProgramType, SessionTemplate, SlotTemplate
-from .notifications import ChatAccount, Notification, Setting
+from .notifications import ChatAccount, MessageTemplate, Notification, Setting
 from .people import (
     AvailableDate,
     BlackoutDate,
@@ -46,6 +46,7 @@ __all__ = [
     "Invitation",
     "Language",
     "Login",
+    "MessageTemplate",
     "Notification",
     "Person",
     "ProcessStage",

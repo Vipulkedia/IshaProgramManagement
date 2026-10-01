@@ -27,6 +27,13 @@ urlpatterns = [
     path("invitations/<int:pk>/withdraw/", views.withdraw_invitation, name="withdraw_invitation"),
     path("invitations/<int:pk>/reply/", views.record_reply, name="record_reply"),
     path("notifications/", views.notification_log, name="notification_log"),
+    path("settings/", views.settings_page, name="settings_page"),
+    path("settings/messages/", views.message_templates, name="message_templates"),
+    path(
+        "settings/messages/<str:kind>/<str:channel>/",
+        views.message_template_edit,
+        name="message_template_edit",
+    ),
     # No login: the token in the path is the teacher's authorisation. See the view.
     # Kept on its own prefix so it can never be shadowed by the coordinator routes above.
     path(

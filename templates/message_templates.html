@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Message templates — Isha Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Message templates</h1>
+  <p>
+    Every message the system sends, with a version for email and one for Telegram. You write the greeting, the tone and the closing;
+    the system fills in the details. &middot; <a href="{% url 'settings_page' %}">Back to settings</a>
+  </p>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Message</th><th>Who gets it</th><th>Email</th><th>Telegram</th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td><strong>{{ row.label }}</strong></td>
+            <td>{{ row.audience }}</td>
+            <td class="nowrap">
+              <a class="btn btn-small" href="{% url 'message_template_edit' row.kind 'email' %}">Edit</a>
+              {% if row.email_custom %}<span class="pill pill-ok">your wording</span>{% else %}<span class="pill pill-quiet">built-in</span>{% endif %}
+            </td>
+            <td class="nowrap">
+              <a class="btn btn-small" href="{% url 'message_template_edit' row.kind 'chat' %}">Edit</a>
+              {% if row.chat_custom %}<span class="pill pill-ok">your wording</span>{% else %}<span class="pill pill-quiet">built-in</span>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-foot">
+    <span>WhatsApp will use the Telegram version when it arrives. Sign-in and Telegram-connection messages are fixed, because they carry a private link.</span>
+  </div>
+</div>
+{% endblock %}

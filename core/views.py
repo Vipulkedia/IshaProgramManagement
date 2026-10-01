@@ -18,7 +18,7 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Prefetch, Q
-from django.http import HttpResponse, HttpResponseForbidden
+from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -36,9 +36,10 @@ from . import (
     notify,
     scheduling,
     telegram_bot,
+    wording,
 )
 from .access import ADD, ADMIN, EDIT, LOCAL, STAFF, VIEW
-from .forms import AddProgramsForm, LocalDetailsForm
+from .forms import AddProgramsForm, LocalDetailsForm, MessageTemplateForm, SettingsForm
 
 logger = logging.getLogger(__name__)
 
@@ -1276,6 +1277,103 @@ def notification_log(request):
             "statuses": models.Notification.Status.choices,
             "kinds": models.Notification.Kind.choices,
             "selected": {"status": status, "kind": kind},
+        },
+    )
+
+
+# ---------------------------------------------------------------------- admin settings
+
+
+@access.requires(ADMIN)
+def settings_page(request):
+    """Every reminder and timing the admin controls, on one screen, in plain words.
+
+    The values live in the Setting table, as they always have; this is the friendly
+    front to it. What is set per program type — default slots, session timings, whether
+    the centre may change them — stays on the program type, and is linked from here.
+    """
+    form = SettingsForm(request.POST or None, initial=SettingsForm.current())
+    if request.method == "POST" and form.is_valid():
+        changed = form.save()
+        messages.success(
+            request,
+            f"Saved — {changed} setting(s) changed." if changed else "Nothing had changed.",
+        )
+        return redirect("settings_page")
+    return render(request, "settings.html", {"nav": "settings", "form": form})
+
+
+@access.requires(ADMIN)
+def message_templates(request):
+    """Every message the system sends, and whether its wording is the admin's own."""
+    custom = {
+        (row.kind, row.channel)
+        for row in models.MessageTemplate.objects.filter(is_active=True)
+    }
+    rows = [
+        {
+            "kind": kind,
+            "label": spec["label"],
+            "audience": spec["audience"],
+            "email_custom": (kind, wording.EMAIL) in custom,
+            "chat_custom": (kind, wording.CHAT) in custom,
+        }
+        for kind, spec in wording.MESSAGES.items()
+    ]
+    return render(request, "message_templates.html", {"nav": "settings", "rows": rows})
+
+
+@access.requires(ADMIN)
+def message_template_edit(request, kind, channel):
+    """Rewrite one message on one channel, with a live preview on made-up facts."""
+    if kind not in wording.MESSAGES or channel not in dict(wording.CHANNELS):
+        raise Http404("No such message.")
+    spec = wording.MESSAGES[kind]
+    row = models.MessageTemplate.objects.filter(kind=kind, channel=channel).first()
+    built_in_subject, built_in_body = spec[channel]
+
+    if request.method == "POST" and request.POST.get("action") == "reset":
+        if row is not None:
+            row.delete()
+        messages.success(request, f"{spec['label']} is back to the built-in wording.")
+        return redirect("message_template_edit", kind=kind, channel=channel)
+
+    initial = {
+        "subject": row.subject if row else built_in_subject,
+        "body": row.body if row else built_in_body,
+    }
+    form = MessageTemplateForm(request.POST or None, kind=kind, channel=channel, initial=initial)
+    if request.method == "POST" and request.POST.get("action") == "save" and form.is_valid():
+        models.MessageTemplate.objects.update_or_create(
+            kind=kind,
+            channel=channel,
+            defaults={
+                "subject": form.cleaned_data["subject"],
+                "body": form.cleaned_data["body"],
+                "is_active": True,
+                "updated_by": access.person_for(request.user),
+            },
+        )
+        messages.success(request, f"Saved. {spec['label']} now uses your wording.")
+        return redirect("message_template_edit", kind=kind, channel=channel)
+
+    shown = form.data if form.is_bound else initial
+    sample = wording.sample_context(kind)
+    return render(
+        request,
+        "message_template_edit.html",
+        {
+            "nav": "settings",
+            "kind": kind,
+            "channel": channel,
+            "channel_label": dict(wording.CHANNELS)[channel],
+            "other_channel": wording.CHAT if channel == wording.EMAIL else wording.EMAIL,
+            "spec": spec,
+            "form": form,
+            "custom": row is not None,
+            "words": spec["words"].items(),
+            "preview_subject": wording.fill(shown.get("subject", ""), sample),
+            "preview_body": wording.fill(shown.get("body", ""), sample),
         },
     )
 

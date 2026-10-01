@@ -119,6 +119,7 @@ FACILITIES = [
 ]
 
 SETTINGS = [
+    ("program-reminders-on", "yes", "Send reminders before programs at all. 'no' switches every one of them off"),
     ("program-reminder-days", "28,14,7,3,1", "Days before a program to remind teachers and coordinators"),
     ("invitation-response-days", "7", "Days a teacher has to answer an invitation"),
     ("invitation-nudge-days", "3,6", "Days after sending to nudge an unanswered invitation"),

@@ -783,3 +783,8 @@ td .sub {
 .centre-ticks label, .mode-choice label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; cursor: pointer; }
 .mode-choice { margin-bottom: 16px; }
 [hidden] { display: none !important; }
+
+/* Settings and message templates. */
+.field-tick label { flex-direction: row; display: flex; gap: 8px; align-items: center; text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--ink); font-weight: 600; }
+.field textarea { width: 100%; box-sizing: border-box; }
+.message-preview { white-space: pre-wrap; font: inherit; font-size: 14px; margin: 0; background: var(--paper); border: 1px solid var(--stone); border-radius: var(--radius); padding: 14px; }

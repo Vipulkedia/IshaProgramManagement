@@ -356,6 +356,20 @@ habit today. Leave it at `0` and briefs only go out when somebody presses the bu
 
 ---
 
+### 6.9a Change a reminder, or what a message says
+
+**Settings** (in the menu, admins only) has every timing in plain words: which days
+before a program everyone is reminded (and an off switch), when invitations are nudged
+and when they expire, when milestone owners are warned, how often centres are chased
+for a missing venue, and whether the brief goes out by itself.
+
+**Settings → Message templates** lists every message the system sends. Each has an
+**Email** and a **Telegram** version. Open one to rewrite it; the preview beside it shows
+the result with made-up details. Words in curly brackets — `{name}`, `{program}`,
+`{dates}` — are filled in by the system; the list of the ones each message knows is
+under the editor. **Back to built-in** removes your version. WhatsApp, when it comes,
+will use the Telegram version.
+
 ### 6.10 Give someone a login
 
 Back office → **Logins** → *Add login*.

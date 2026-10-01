@@ -1,0 +1,427 @@
+"""What every message says — the one place its words live.
+
+Each message the system sends has a template per channel: one for **email**, which can
+be longer and plainer, and one for **chat** (Telegram today, WhatsApp later), which can be
+short and carry emojis. The admin can rewrite either on the Message templates screen.
+Until they do, the built-in wording below is used.
+
+A template is plain text with fill-in words in curly brackets — ``{name}``,
+``{program}``, ``{dates}``. The system fills them in. The admin writes the greeting,
+the tone and the closing; the facts come from the program. Two rules keep templates
+simple to write:
+
+- A **line whose fill-in words all come out empty is left out**. "Public page: {link}"
+  disappears when there is no link yet, rather than ending in a dangling colon.
+- **Unknown words are refused** when a template is saved, with the list of the ones that
+  message knows, so a typo is caught by the admin and not by fifty teachers.
+
+``{role_word}`` is "Ishanga" or "teacher", chosen by the person's own trainings — never
+written by hand, so no template can call a Hatha Yoga teacher an Ishanga.
+"""
+
+import re
+
+from django.utils import timezone
+
+EMAIL = "email"
+CHAT = "chat"
+CHANNELS = [(EMAIL, "Email"), (CHAT, "Telegram (and WhatsApp, later)")]
+
+SIGNATURE = "Isha Delhi/UP program scheduling"
+
+# Fill-in words every program message knows.
+PROGRAM_WORDS = {
+    "program": "The program's name — IEW, Monthly Satsang",
+    "centre": "The centre, or 'region-wide'",
+    "venue": "The hall, or 'hall to be confirmed'",
+    "venue_address": "The hall's address",
+    "map_link": "The hall's Google Maps link",
+    "language": "The program's language",
+    "dates": "Its dates, e.g. 12 Apr to 13 Apr 2026",
+    "start_date": "Its first day, e.g. Sun 12 Apr 2026",
+    "end_date": "Its last day",
+    "details": "The usual block of facts: program, dates, centre, venue, language",
+}
+
+PERSON_WORDS = {
+    "name": "The person's name",
+    "role_word": "Ishanga or teacher — decided by their trainings",
+}
+
+MESSAGES = {
+    "invitation": {
+        "label": "Invitation to teach",
+        "audience": "The teacher chosen for a slot",
+        "words": {
+            **PERSON_WORDS,
+            **PROGRAM_WORDS,
+            "role": "The slot — conducting, supporting, practice correction",
+            "deadline": "When they must reply by",
+        },
+        EMAIL: (
+            "Invitation: {program}, {dates}",
+            "Namaskaram {name},\n\n"
+            "You are invited to be the {role} {role_word} for {program} at {centre}.\n\n"
+            "{details}\n\n"
+            "Please reply by {deadline}.\n\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "",
+            "🙏 Namaskaram {name},\n\n"
+            "You are invited as {role} {role_word} for {program}\n"
+            "📍 {centre} · {venue}\n"
+            "📅 {dates}\n\n"
+            "Please reply by {deadline}.",
+        ),
+    },
+    "nudge": {
+        "label": "Invitation nudge",
+        "audience": "A teacher who has not answered yet (day 3 and day 6)",
+        "words": {
+            **PERSON_WORDS,
+            **PROGRAM_WORDS,
+            "role": "The slot — conducting, supporting, practice correction",
+            "deadline": "When they must reply by",
+        },
+        EMAIL: (
+            "Still open: {program}",
+            "A gentle reminder — this invitation is still open.\n\n"
+            "Namaskaram {name},\n\n"
+            "You are invited to be the {role} {role_word} for {program} at {centre}.\n\n"
+            "{details}\n\n"
+            "Please reply by {deadline}.\n\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "",
+            "🔔 A gentle reminder, {name}\n\n"
+            "Your invitation as {role} {role_word} for {program} is still open.\n"
+            "📍 {centre} · {venue}\n"
+            "📅 {dates}\n\n"
+            "Please reply by {deadline}.",
+        ),
+    },
+    "program_reminder": {
+        "label": "Reminder before the program",
+        "audience": "Teachers, program coordinators and centre coordinators (28, 14, 7, 3, 1 days before)",
+        "words": {
+            **PERSON_WORDS,
+            **PROGRAM_WORDS,
+            "starts_in": "'tomorrow' or 'in 7 days'",
+        },
+        EMAIL: (
+            "{program} starts {starts_in}",
+            "{program} at {centre} starts {starts_in}.\n\n{details}\n\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "",
+            "⏰ {program} starts {starts_in}\n"
+            "📍 {centre} · {venue}\n"
+            "🗺️ {map_link}\n"
+            "📅 {dates}",
+        ),
+    },
+    "weblisted": {
+        "label": "Now weblisted",
+        "audience": "Everyone on the program, once it is listed publicly",
+        "words": {**PERSON_WORDS, **PROGRAM_WORDS, "link": "The public isha.co page"},
+        EMAIL: (
+            "{program} is now weblisted",
+            "{program} at {centre} is now weblisted.\n\n{details}\nPublic page: {link}\n\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "",
+            "🌐 {program} at {centre} is now open for registration.\n"
+            "📅 {dates}\n"
+            "🔗 {link}",
+        ),
+    },
+    "venue_reminder": {
+        "label": "Venue still needed",
+        "audience": "The centre representative, while a program has no hall",
+        "words": {**PERSON_WORDS, **PROGRAM_WORDS, "days_left": "Days until the program starts"},
+        EMAIL: (
+            "Venue needed: {program}, {dates}",
+            "Namaskaram {name},\n\n"
+            "{program} at {centre} has no venue yet, and it starts in {days_left} days. "
+            "Please add the hall, its address and its map link, so the teachers know "
+            "where to go.\n\n{details}\n\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "",
+            "🏛️ Namaskaram {name},\n\n"
+            "{program} at {centre} still needs a venue.\n"
+            "📅 {dates} — in {days_left} days\n\n"
+            "Please add the hall, its address and its map link.",
+        ),
+    },
+    "proposal": {
+        "label": "Decline or no reply — slot open again",
+        "audience": "Admins and staffing coordinators, by email",
+        "words": {
+            **PERSON_WORDS,
+            **PROGRAM_WORDS,
+            "teacher": "The teacher who declined or did not reply",
+            "reason": "'declined', 'did not reply in time'…",
+            "role": "The slot — conducting, supporting, practice correction",
+            "next_step": "Who is next on the shortlist, or that it is empty",
+        },
+        EMAIL: (
+            "Slot open again: {program}",
+            "{teacher} {reason} for the {role} slot on {program} at {centre}.\n\n"
+            "{details}\n\n{next_step}\n\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "",
+            "⚠️ {teacher} {reason} for the {role} slot on {program} at {centre}.\n"
+            "📅 {dates}\n\n{next_step}",
+        ),
+    },
+    "brief": {
+        "label": "Program brief",
+        "audience": "Everyone on the program — the card each person confirms on",
+        "words": {
+            **PERSON_WORDS,
+            **PROGRAM_WORDS,
+            "role_label": "Their line on the card — 'Conducting Ishanga', 'Program coordinator'",
+            "headline": "The program and its language",
+            "where": "Centre, hall, address, map link and support email, one per line",
+            "roster": "Who is on the program and who has confirmed (always filled in)",
+            "tally": "How many have confirmed so far",
+            "own_line": "What this person still needs to do",
+        },
+        EMAIL: (
+            "Program schedule: {program} at {centre}, {dates}",
+            "Namaskaram {name},\n\n"
+            "You are the {role_label} for this program.\n\n"
+            "{headline}\n{dates}\n\n"
+            "{where}\n\n"
+            "{roster}\n\n"
+            "{tally}\n\n"
+            "For set-up time, volunteer details and organising, please contact the "
+            "program coordinator.\n\n"
+            "{own_line}\n\n"
+            "In Love, Light and Laughter,\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "Program schedule: {program} at {centre}, {dates}",
+            "Namaskaram {name},\n\n"
+            "You are the {role_label} for this program.\n\n"
+            "{headline}\n{dates}\n\n"
+            "{where}\n\n"
+            "{roster}\n\n"
+            "{tally}\n\n"
+            "For set-up time, volunteer details and organising, please contact the "
+            "program coordinator.\n\n"
+            "{own_line}\n\n"
+            "In Love, Light and Laughter,\n" + SIGNATURE,
+        ),
+    },
+    "cancelled": {
+        "label": "Program cancelled",
+        "audience": "Teachers who were on a program that is cancelled",
+        "words": {**PERSON_WORDS, **PROGRAM_WORDS},
+        EMAIL: (
+            "Cancelled: {program}, {dates}",
+            "Namaskaram {name},\n\n"
+            "{program} at {centre} has been cancelled, so you are no longer needed for it "
+            "and those dates are free again.\n\n{details}\n\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "",
+            "❌ Namaskaram {name},\n\n"
+            "{program} at {centre} on {dates} has been cancelled. Those dates are free again.",
+        ),
+    },
+    "reconfirm": {
+        "label": "New dates — can you still come?",
+        "audience": "Teachers who had said yes, when the dates move",
+        "words": {**PERSON_WORDS, **PROGRAM_WORDS, "old_dates": "The dates it had before"},
+        EMAIL: (
+            "New dates — can you still come? {program}",
+            "Namaskaram {name},\n\n"
+            "The dates of {program} at {centre} have changed. It was {old_dates}; it is now "
+            "{dates}. Can you still come?\n\n{details}\n\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "",
+            "📅 Namaskaram {name},\n\n"
+            "{program} at {centre} has moved.\n"
+            "Was: {old_dates}\nNow: {dates}\n\n"
+            "Can you still come?",
+        ),
+    },
+    "dates_changed": {
+        "label": "Dates changed — staffing told",
+        "audience": "Admins and staffing coordinators, by email",
+        "words": {**PERSON_WORDS, **PROGRAM_WORDS, "old_dates": "The dates it had before"},
+        EMAIL: (
+            "Dates changed: {program}, now {dates}",
+            "The dates of {program} at {centre} have changed, from {old_dates} to {dates}. "
+            "Its teachers have been asked to confirm they can still come. Anyone who cannot "
+            "will free their slot, and you will hear about it.\n\n{details}\n\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "",
+            "📅 {program} at {centre} moved from {old_dates} to {dates}. "
+            "Its teachers have been asked to re-confirm.",
+        ),
+    },
+    "stage_due": {
+        "label": "Milestone due",
+        "audience": "The stage owner, before a milestone falls due and weekly while late",
+        "words": {
+            **PERSON_WORDS,
+            **PROGRAM_WORDS,
+            "milestone": "The milestone — Venue confirmation, Weblisting…",
+            "urgency": "'is due in 7 days', 'is due today', 'is 14 days late'",
+            "due_date": "When it is due",
+        },
+        EMAIL: (
+            "{milestone} {urgency}",
+            "{milestone} for {program} at {centre} {urgency}.\n\n{details}\nDue: {due_date}\n\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "",
+            "📌 {milestone} for {program} at {centre} {urgency}.\n📅 Due {due_date}",
+        ),
+    },
+}
+
+KIND_CHOICES = [(kind, spec["label"]) for kind, spec in MESSAGES.items()]
+
+WORD = re.compile(r"\{(\w+)\}")
+
+
+def words_in(text):
+    return set(WORD.findall(text or ""))
+
+
+def unknown_words(kind, *texts):
+    """Fill-in words a template uses that this message does not know."""
+    known = set(MESSAGES[kind]["words"])
+    used = set()
+    for text in texts:
+        used |= words_in(text)
+    return sorted(used - known)
+
+
+def fill(text, context):
+    """Put the facts into a template. Lines whose fill-ins all came out empty are dropped."""
+    lines = []
+    for line in (text or "").split("\n"):
+        names = words_in(line)
+        values = {name: str(context.get(name) or "") for name in names}
+        if names and not any(values.values()):
+            continue
+        lines.append(WORD.sub(lambda m: values.get(m.group(1), ""), line))
+    filled = "\n".join(lines)
+    return re.sub(r"\n{3,}", "\n\n", filled).strip()
+
+
+def template_for(kind, channel):
+    """The admin's own (subject, body) for this message, or the built-in one."""
+    from .models import MessageTemplate
+
+    custom = MessageTemplate.objects.filter(kind=kind, channel=channel, is_active=True).first()
+    if custom is not None:
+        return custom.subject, custom.body
+    return MESSAGES[kind][channel]
+
+
+def compose(kind, context):
+    """Every version of one message: ``{"email": (subject, body), "chat": (subject, body)}``.
+
+    The chat version falls back to the email subject when it has none of its own, so
+    a Telegram message always opens with something to say what it is about.
+    """
+    result = {}
+    for channel in (EMAIL, CHAT):
+        subject, body = template_for(kind, channel)
+        result[channel] = (fill(subject, context), fill(body, context))
+    if not result[CHAT][0]:
+        result[CHAT] = ("", result[CHAT][1])
+    return result
+
+
+# ------------------------------------------------------------------------ the facts
+
+
+def day(date):
+    return f"{date.strftime('%a')} {date.day} {date.strftime('%b %Y')}"
+
+
+def program_context(program):
+    """The fill-in words every program message shares."""
+    from .notify import program_lines, when
+
+    venue = program.venue
+    return {
+        "program": program.program_type.name,
+        "centre": program.centre.name if program.centre else "region-wide",
+        "venue": venue.name if venue else "hall to be confirmed",
+        "venue_address": venue.address if venue else "",
+        "map_link": venue.maps_url if venue else "",
+        "language": program.language.name if program.language_id else "",
+        "dates": when(program),
+        "start_date": day(program.start_date),
+        "end_date": day(program.end_date),
+        "details": program_lines(program),
+    }
+
+
+def person_context(person, teacher=None, required_training=None):
+    from .briefing import role_word
+
+    teacher = teacher if teacher is not None else getattr(person, "teacher", None)
+    return {
+        "name": person.full_name,
+        "role_word": role_word(teacher=teacher, required_training=required_training),
+    }
+
+
+def context_for(program, person, **extra):
+    ctx = program_context(program)
+    ctx.update(person_context(person))
+    ctx.update(extra)
+    return ctx
+
+
+def deadline_words(moment):
+    return timezone.localtime(moment).strftime("%d %b, %I:%M %p") if moment else ""
+
+
+def sample_context(kind):
+    """Made-up facts for the preview on the templates screen."""
+    sample = {
+        "name": "Anita Sharma",
+        "role_word": "Ishanga",
+        "program": "IEW",
+        "centre": "Noida",
+        "venue": "Sector 62 Community Hall",
+        "venue_address": "Block C, Sector 62, Noida",
+        "map_link": "https://maps.app.goo.gl/example",
+        "language": "Hindi",
+        "dates": "14 Nov to 15 Nov 2026",
+        "start_date": "Sat 14 Nov 2026",
+        "end_date": "Sun 15 Nov 2026",
+        "details": "Program: IEW\nDates: 14 Nov to 15 Nov 2026\nCentre: Noida\nVenue: Sector 62 Community Hall\nLanguage: Hindi",
+        "role": "conducting",
+        "deadline": "07 Nov, 06:00 PM",
+        "starts_in": "in 7 days",
+        "link": "https://isha.co/example",
+        "days_left": "30",
+        "teacher": "Bhavesh Rao",
+        "reason": "declined",
+        "next_step": "Next on the shortlist: Kavita Jain. Open the program to send the invitation.",
+        "role_label": "Conducting Ishanga",
+        "headline": "IEW — Hindi",
+        "where": "Noida\nSector 62 Community Hall\nBlock C, Sector 62, Noida\nMap: https://maps.app.goo.gl/example",
+        "roster": "WHO IS ON THIS PROGRAM\n\n ✓ Conducting Ishanga\n   Anita Sharma · +91 98765 43210",
+        "tally": "1 of 3 confirmed.",
+        "own_line": "Please confirm below, so everyone above can see you are coming.",
+        "old_dates": "07 Nov to 08 Nov 2026",
+        "milestone": "Venue confirmation",
+        "urgency": "is due in 7 days",
+        "due_date": "07 Nov 2026",
+    }
+    return {name: sample.get(name, "") for name in MESSAGES[kind]["words"]}

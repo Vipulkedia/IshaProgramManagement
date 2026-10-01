@@ -109,7 +109,7 @@ seven batches, each tested and committed on its own.
 | 3 | **Invitations on Telegram and email both**, decline emails to staffing, teachers marking days away and days free on a tap-the-day calendar, ranking by those days | **built** |
 | 4 | **The centre representative's screen**, session timings per program type with the representative switch, venue-missing reminders, re-confirming teachers after a date change, support email on the brief | **built** |
 | 5 | **Adding programs on the coordinator screens** — one, or in bulk: many centres, specific dates or a monthly/weekly pattern, a checked list with clashes before anything is saved | **built** |
-| 6 | The admin settings screen and message templates | to do |
+| 6 | **The admin settings screen**, with the reminder on/off switch, and **message templates** — every message's wording moved to one place, an email and a Telegram version each, editable with a live preview | **built** |
 | 7 | The Sadhana Support open call | to do |
 
 ## What is actually blocking progress now

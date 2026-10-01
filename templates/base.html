@@ -38,6 +38,7 @@
             {% endif %}
             {% if me.is_admin %}
               <a href="{% url 'notification_log' %}" class="{% if nav == 'notifications' %}active{% endif %}">Messages</a>
+              <a href="{% url 'settings_page' %}" class="{% if nav == 'settings' %}active{% endif %}">Settings</a>
               <a href="/admin/">Admin</a>
             {% endif %}
           {% endif %}

@@ -210,6 +210,10 @@ The point by which a process milestone must be done, counted backwards in weeks 
 These come from the region's Process and Timelines tab. Some cells there carry a stray "NOT CONFIRMED" note; the region has confirmed that note is a mistake and the figures stand.
 _Avoid_: SLA, due date
 
+**Message Template**:
+The wording of one kind of message on one channel — email, or chat (Telegram, and WhatsApp later). The Admin writes the greeting, the tone and the closing; the system fills in the facts through fill-in words such as `{name}`, `{program}` and `{role_word}`. Until an Admin rewrites one, the built-in wording is used.
+_Avoid_: Script, copy
+
 ### Foundation systems
 
 **ASAAN**:

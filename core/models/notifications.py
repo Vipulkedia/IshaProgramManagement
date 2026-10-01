@@ -64,6 +64,16 @@ class Notification(models.Model):
     )
     subject = models.CharField(max_length=250, blank=True)
     body = models.TextField(blank=True)
+    chat_subject = models.CharField(
+        max_length=250, blank=True, help_text="The Telegram version's heading, if it has its own."
+    )
+    chat_body = models.TextField(
+        blank=True,
+        help_text=(
+            "The Telegram version, from the message's chat template. Empty means the "
+            "email wording is used on every channel."
+        ),
+    )
     scheduled_for = models.DateTimeField()
     sent_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.SCHEDULED)
@@ -203,6 +213,36 @@ class ChatAccount(models.Model):
         self.save(update_fields=["is_active"])
 
 
+class MessageTemplate(models.Model):
+    """The admin's own wording for one message on one channel.
+
+    Absent means the built-in wording in ``core/wording.py`` is used. Deleting a row is
+    how a message goes back to it.
+    """
+
+    kind = models.CharField(max_length=30)
+    channel = models.CharField(
+        max_length=10,
+        choices=[("email", "Email"), ("chat", "Telegram (and WhatsApp, later)")],
+    )
+    subject = models.CharField(max_length=250, blank=True)
+    body = models.TextField()
+    is_active = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(
+        "core.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["kind", "channel"]
+        constraints = [
+            models.UniqueConstraint(fields=["kind", "channel"], name="one_template_per_message_channel")
+        ]
+
+    def __str__(self):
+        return f"{self.kind} ({self.get_channel_display()})"
+
+
 class Setting(models.Model):
     """Tunable values — reminder offsets, nudge days — so changes need no developer."""
 
@@ -228,6 +268,23 @@ class Setting(models.Model):
             return int(str(raw).strip())
         except (TypeError, ValueError):
             return default
+
+    @classmethod
+    def get_bool(cls, key, default=False):
+        raw = cls.get(key)
+        if raw is None or str(raw).strip() == "":
+            return default
+        return str(raw).strip().lower() in {"1", "yes", "true", "on"}
+
+    @classmethod
+    def put(cls, key, value, description=""):
+        """Write one setting, keeping its description unless a new one is given."""
+        row, _ = cls.objects.get_or_create(key=key, defaults={"value": str(value), "description": description})
+        row.value = str(value)
+        if description:
+            row.description = description
+        row.save()
+        return row
 
     @classmethod
     def get_int_list(cls, key, default=None):

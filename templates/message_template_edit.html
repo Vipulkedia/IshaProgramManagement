@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ spec.label }} — message template{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>{{ spec.label }}</h1>
+  <p>
+    {{ channel_label }} version &middot; goes to: {{ spec.audience }}
+    &middot; {% if custom %}<span class="pill pill-ok">your wording</span>{% else %}<span class="pill pill-quiet">built-in wording</span>{% endif %}
+    &middot; <a href="{% url 'message_template_edit' kind other_channel %}">{% if other_channel == 'chat' %}Telegram{% else %}Email{% endif %} version</a>
+    &middot; <a href="{% url 'message_templates' %}">All messages</a>
+  </p>
+</div>
+
+<div class="two-col">
+  <div>
+    <form method="post" class="card">
+      {% csrf_token %}
+      <div class="card-head"><h2>Wording</h2></div>
+      <div class="card-body">
+        {% if form.non_field_errors %}
+          <ul class="messages">{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% include "_field.html" with field=form.subject %}
+        {% include "_field.html" with field=form.body %}
+        <p class="calendar-actions">
+          <button class="btn btn-primary" type="submit" name="action" value="save">Save</button>
+          <button class="btn" type="submit" name="action" value="preview">Show the preview</button>
+          {% if custom %}
+            <button class="btn" type="submit" name="action" value="reset" formnovalidate
+                    onclick="return confirm('Go back to the built-in wording? Your version will be removed.');">Back to built-in</button>
+          {% endif %}
+        </p>
+      </div>
+    </form>
+
+    <div class="card">
+      <div class="card-head"><h2>Words the system fills in</h2><span class="note">type them with the curly brackets</span></div>
+      <div class="card-body">
+        <dl class="definition">
+          {% for word, meaning in words %}<dt>{{ "{" }}{{ word }}{{ "}" }}</dt><dd>{{ meaning }}</dd>{% endfor %}
+        </dl>
+        <p class="muted">A line whose fill-in words are all empty is left out — "Public page: {link}" disappears when there is no link yet.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Preview</h2><span class="note">with made-up details</span></div>
+    <div class="card-body">
+      {% if preview_subject %}<p><strong>{{ preview_subject }}</strong></p>{% endif %}
+      <pre class="message-preview">{{ preview_body }}</pre>
+    </div>
+  </div>
+</div>
+{% endblock %}

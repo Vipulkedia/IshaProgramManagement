@@ -5,8 +5,8 @@ from datetime import datetime
 
 from django import forms
 
-from . import scheduling
-from .models import Centre, Language, ProgramType, Venue
+from . import scheduling, wording
+from .models import Centre, Language, ProgramType, Setting, Venue
 
 WEEKDAYS = [(0, "Monday"), (1, "Tuesday"), (2, "Wednesday"), (3, "Thursday"),
             (4, "Friday"), (5, "Saturday"), (6, "Sunday")]
@@ -187,4 +187,135 @@ class LocalDetailsForm(forms.Form):
             begins, ends = cleaned.get(f"start_{session.pk}"), cleaned.get(f"end_{session.pk}")
             if begins and ends and ends <= begins:
                 self.add_error(f"end_{session.pk}", "It must end after it starts.")
+        return cleaned
+
+
+def day_list(text):
+    """'28, 14, 7' -> [28, 14, 7]. Raises ValidationError on anything else."""
+    try:
+        days = sorted({int(part) for part in re.split(r"[,\s]+", text or "") if part.strip()}, reverse=True)
+    except ValueError:
+        raise forms.ValidationError("Use whole numbers separated by commas, like 28, 14, 7.")
+    if any(day < 0 for day in days):
+        raise forms.ValidationError("Days cannot be negative.")
+    return days
+
+
+class SettingsForm(forms.Form):
+    """Every timing the admin controls, in words rather than setting keys.
+
+    Each field maps to one row of the Setting table; :data:`KEYS` is that map. Saving
+    writes only what changed, so a setting nobody touched keeps its own history.
+    """
+
+    program_reminders_on = forms.BooleanField(required=False, label="Send reminders before programs")
+    program_reminder_days = forms.CharField(
+        label="Days before a program to remind everyone",
+        help_text="Teachers, program coordinators and centre coordinators. Example: 28, 14, 7, 3, 1",
+    )
+    invitation_nudge_days = forms.CharField(
+        label="Nudge an unanswered invitation on these days after sending",
+        help_text="Example: 3, 6",
+    )
+    invitation_response_days = forms.IntegerField(min_value=1, max_value=60, label="An invitation expires after (days)")
+    invitation_min_lead_days = forms.IntegerField(
+        min_value=0, max_value=30, label="…but always this many days before the program, at the latest"
+    )
+    stage_alert_lead_days = forms.IntegerField(
+        min_value=0, max_value=60,
+        label="Warn a milestone's owner this many days before it is due",
+        help_text="Then on the day, and weekly while it is late.",
+    )
+    venue_reminder_every_days = forms.IntegerField(
+        min_value=1, max_value=60, label="Remind the centre about a missing venue every (days)"
+    )
+    venue_reminder_urgent_every_days = forms.IntegerField(
+        min_value=1, max_value=30, label="…and every (days) once the venue is nearly due"
+    )
+    venue_reminder_urgent_within_days = forms.IntegerField(
+        min_value=0, max_value=90, label="'Nearly due' means within this many days of the venue milestone"
+    )
+    brief_auto_on = forms.BooleanField(required=False, label="Send the program brief by itself")
+    brief_lead_days = forms.IntegerField(
+        min_value=1, max_value=60, required=False,
+        label="…this many days before the program",
+        help_text="Otherwise it goes only when somebody presses Circulate.",
+    )
+
+    KEYS = {
+        "program_reminder_days": "program-reminder-days",
+        "invitation_nudge_days": "invitation-nudge-days",
+        "invitation_response_days": "invitation-response-days",
+        "invitation_min_lead_days": "invitation-min-lead-days",
+        "stage_alert_lead_days": "stage-alert-lead-days",
+        "venue_reminder_every_days": "venue-reminder-every-days",
+        "venue_reminder_urgent_every_days": "venue-reminder-urgent-every-days",
+        "venue_reminder_urgent_within_days": "venue-reminder-urgent-within-days",
+    }
+
+    @classmethod
+    def current(cls):
+        """The form's starting values, read from the Setting table."""
+        initial = {field: Setting.get(key, "") for field, key in cls.KEYS.items()}
+        initial["program_reminders_on"] = Setting.get_bool("program-reminders-on", True)
+        lead = Setting.get_int("brief-lead-days", 0)
+        initial["brief_auto_on"] = lead > 0
+        initial["brief_lead_days"] = lead or 7
+        return initial
+
+    def clean_program_reminder_days(self):
+        return day_list(self.cleaned_data["program_reminder_days"])
+
+    def clean_invitation_nudge_days(self):
+        return day_list(self.cleaned_data["invitation_nudge_days"])
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("brief_auto_on") and not cleaned.get("brief_lead_days"):
+            self.add_error("brief_lead_days", "Say how many days before.")
+        nudges, expiry = cleaned.get("invitation_nudge_days"), cleaned.get("invitation_response_days")
+        if nudges and expiry and max(nudges) >= expiry:
+            self.add_error("invitation_nudge_days", "Nudges must come before the invitation expires.")
+        return cleaned
+
+    def save(self):
+        """Write the settings that changed. Returns how many did."""
+        data = self.cleaned_data
+        values = {}
+        for field, key in self.KEYS.items():
+            value = data[field]
+            values[key] = ",".join(str(v) for v in value) if isinstance(value, list) else str(value)
+        values["program-reminders-on"] = "yes" if data["program_reminders_on"] else "no"
+        values["brief-lead-days"] = str(data["brief_lead_days"] if data["brief_auto_on"] else 0)
+        changed = 0
+        for key, value in values.items():
+            if Setting.get(key) != value:
+                Setting.put(key, value)
+                changed += 1
+        return changed
+
+
+class MessageTemplateForm(forms.Form):
+    """One message's wording on one channel."""
+
+    subject = forms.CharField(required=False, max_length=250)
+    body = forms.CharField(widget=forms.Textarea(attrs={"rows": 14}))
+
+    def __init__(self, *args, kind, channel, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.kind = kind
+        self.channel = channel
+        if channel == wording.CHAT:
+            self.fields["subject"].help_text = "Optional on Telegram. Leave empty to start straight with the message."
+
+    def clean(self):
+        cleaned = super().clean()
+        unknown = wording.unknown_words(self.kind, cleaned.get("subject", ""), cleaned.get("body", ""))
+        if unknown:
+            known = ", ".join("{" + word + "}" for word in wording.MESSAGES[self.kind]["words"])
+            self.add_error(
+                None,
+                f"This message does not know {', '.join('{' + w + '}' for w in unknown)}. "
+                f"It can use: {known}.",
+            )
         return cleaned

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Settings — Isha Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Settings</h1>
+  <p>Every reminder and timing the system works to. Changes apply from the next time it checks, a few minutes from now.</p>
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+    <ul class="messages">{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}</ul>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-head"><h2>Reminders before a program</h2></div>
+    <div class="card-body form-grid">
+      {% include "_tick.html" with field=form.program_reminders_on %}
+      {% include "_field.html" with field=form.program_reminder_days %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Invitations</h2></div>
+    <div class="card-body form-grid">
+      {% include "_field.html" with field=form.invitation_nudge_days %}
+      {% include "_field.html" with field=form.invitation_response_days %}
+      {% include "_field.html" with field=form.invitation_min_lead_days %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Milestones and venues</h2></div>
+    <div class="card-body form-grid">
+      {% include "_field.html" with field=form.stage_alert_lead_days %}
+      {% include "_field.html" with field=form.venue_reminder_every_days %}
+      {% include "_field.html" with field=form.venue_reminder_urgent_every_days %}
+      {% include "_field.html" with field=form.venue_reminder_urgent_within_days %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Program brief</h2></div>
+    <div class="card-body form-grid">
+      {% include "_tick.html" with field=form.brief_auto_on %}
+      {% include "_field.html" with field=form.brief_lead_days %}
+    </div>
+  </div>
+
+  <p><button class="btn btn-primary" type="submit">Save settings</button></p>
+</form>
+
+<div class="card">
+  <div class="card-head"><h2>Set elsewhere</h2><span class="note">these belong to one program type or one person, so they live there</span></div>
+  <div class="card-body">
+    <dl class="definition">
+      <dt>Message wording</dt><dd><a href="{% url 'message_templates' %}">Message templates</a> — every message, for email and for Telegram</dd>
+      <dt>Per program type</dt><dd><a href="/admin/core/programtype/">Program types</a> — default teacher slots, default session timings, and whether the centre may change them</dd>
+      <dt>Deadlines</dt><dd><a href="/admin/core/stagedeadlinerule/">Deadline rules</a> — how many weeks before a program each milestone is due, per category</dd>
+      <dt>Who is told</dt><dd><a href="/admin/core/stageowner/">Stage owners</a> — who gets each milestone's warnings</dd>
+      <dt>Who can sign in</dt><dd><a href="/admin/core/login/">Logins</a> — roles, and what each person can see and do</dd>
+    </dl>
+  </div>
+</div>
+{% endblock %}

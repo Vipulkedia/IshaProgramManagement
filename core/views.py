@@ -14,7 +14,9 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
@@ -22,8 +24,9 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from . import access, briefing, channels, dates, inviting, lifecycle, models, notify, telegram_bot
-from .access import ADMIN, EDIT, STAFF, VIEW
+from . import access, briefing, channels, dates, editing, inviting, lifecycle, models, notify, telegram_bot
+from .access import ADMIN, EDIT, LOCAL, STAFF, VIEW
+from .forms import LocalDetailsForm
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +134,18 @@ def dashboard(request):
         for name, rows in sorted(by_stage.items(), key=lambda item: -len(item[1]))
     ]
 
+    # A centre representative's top job: programs at their centre with no hall yet.
+    no_venue = []
+    if access.can(request.user, LOCAL):
+        no_venue = [
+            program
+            for program in live_programs(request.user)
+            .filter(venue__isnull=True, centre__isnull=False)
+            .select_related("program_type", "centre", "centre__region")
+            .order_by("start_date")[:60]
+            if not lifecycle.ticks(program)["venue"]
+        ]
+
     # Last day gone, never weblisted. The system will not call these Completed on a
     # guess, so somebody has to look: close them, or cancel them if they never ran.
     past_due = (
@@ -161,6 +176,8 @@ def dashboard(request):
             "soon": soon,
             "later_count": later_count,
             "grouped": grouped,
+            "no_venue": no_venue[:12],
+            "no_venue_more": len(no_venue) > 12,
             "past_due": past_due[:12],
             "past_due_total": past_due.count(),
             "understaffed": understaffed[:12],
@@ -292,6 +309,9 @@ def program_detail(request, pk):
             "needs_closing": lifecycle.needs_closing(program, today),
             "can_cancel": access.can(request.user, EDIT, program)
             and program.status not in lifecycle.SETTLED,
+            "can_local": access.can(request.user, LOCAL, program)
+            and program.status not in lifecycle.SETTLED,
+            "awaiting_reconfirm": [s for s in slots for a in s.live_assignments if a.awaiting_reconfirm],
             "can_staff": access.can(request.user, STAFF, program),
             "can_edit": access.can(request.user, EDIT, program),
             "stages": stages,
@@ -426,6 +446,143 @@ def toggle_stage(request, pk):
     # ticked straight back by this, which is right: the milestone follows the fact.
     lifecycle.sync(program)
     return redirect("program_detail", pk=stage.program_id)
+
+
+def local_initial(program):
+    """The form as it stands today, so the representative changes rather than retypes."""
+    venue = program.venue
+    coordinators = list(program.coordinators.select_related("person").order_by("pk")[:2])
+    initial = {
+        "language": program.language_id,
+        "start_date": program.start_date,
+        "end_date": program.end_date,
+        "venue": venue.pk if venue else None,
+        "venue_address": venue.address if venue else "",
+        "venue_maps_url": venue.maps_url if venue else "",
+        "venue_capacity": venue.hall_capacity if venue else None,
+        "enrolment_meeting_date": program.enrolment_meeting_date,
+        "support_email": program.support_email,
+    }
+    for n, row in enumerate(coordinators, start=1):
+        initial[f"coordinator_{n}_name"] = row.person.full_name
+        initial[f"coordinator_{n}_phone"] = row.person.whatsapp_number
+    for session in program.sessions.all():
+        initial[f"start_{session.pk}"] = session.start_time
+        initial[f"end_{session.pk}"] = session.end_time
+    return initial
+
+
+@access.requires(LOCAL)
+def program_local(request, pk):
+    """The centre representative's screen for one program: venue and local details.
+
+    The representative's top job is the venue, so it comes first. Session timings appear
+    only where the admin has allowed representatives to change them for this program
+    type — most programs run to fixed hours and must not drift centre by centre.
+    """
+    program = get_object_or_404(
+        models.Program.objects.select_related("program_type", "centre", "venue", "language"),
+        pk=pk,
+    )
+    access.check_program(request.user, LOCAL, program)
+    if program.status in lifecycle.SETTLED:
+        messages.error(request, f"This program is {program.get_status_display().lower()}, so its details are closed.")
+        return redirect("program_detail", pk=pk)
+
+    login = access.login_for(request.user)
+    timings_allowed = login.is_admin or program.program_type.cr_can_edit_timings
+    sessions = program.sessions.order_by("session_date")
+    form = LocalDetailsForm(
+        request.POST or None,
+        program=program,
+        sessions=sessions,
+        timings_allowed=timings_allowed,
+        initial=local_initial(program),
+    )
+
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        before = notify.when(program)
+        moved = (data["start_date"], data["end_date"]) != (program.start_date, program.end_date)
+        said = []
+        try:
+            with transaction.atomic():
+                if program.centre_id:
+                    program.venue = editing.venue_for(
+                        program,
+                        chosen=data["venue"],
+                        new_name=data["new_venue_name"],
+                        address=data["venue_address"],
+                        maps_url=data["venue_maps_url"],
+                        capacity=data["venue_capacity"],
+                    )
+                program.language = data["language"]
+                program.start_date = data["start_date"]
+                program.end_date = data["end_date"]
+                program.enrolment_meeting_date = data["enrolment_meeting_date"]
+                program.support_email = data["support_email"]
+                program.save()
+
+                editing.set_coordinators(
+                    program,
+                    [
+                        (data["coordinator_1_name"], data["coordinator_1_phone"]),
+                        (data["coordinator_2_name"], data["coordinator_2_phone"]),
+                    ],
+                )
+                if moved:
+                    said += editing.dates_changed(program, before)
+                for session in program.sessions.all():
+                    key = f"start_{session.pk}"
+                    if key in data:
+                        session.start_time = data[key]
+                        session.end_time = data[f"end_{session.pk}"]
+                        session.save(update_fields=["start_time", "end_time"])
+                lifecycle.sync(program)
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            inviting.refresh_brief(program)
+            messages.success(request, " ".join(["Saved."] + said))
+            return redirect("program_detail", pk=pk)
+
+    return render(
+        request,
+        "program_local.html",
+        {
+            "nav": "programs",
+            "program": program,
+            "form": form,
+            "timings_allowed": timings_allowed,
+        },
+    )
+
+
+def reconfirm_response(request, token, decision):
+    """The two links in a "your program's dates changed" message. No sign-in, by design.
+
+    Same reasoning as the invitation links: answering must not wait on signing in. GET
+    asks, POST records — a link preview must not free somebody's place.
+    """
+    assignment = get_object_or_404(
+        models.Assignment.objects.select_related(
+            "teacher__person", "teacher_slot__program__program_type", "teacher_slot__program__centre"
+        ),
+        reconfirm_token=token,
+    )
+    can_come = decision == "yes"
+    if request.method != "POST":
+        return render(
+            request,
+            "reconfirm_response.html",
+            {"assignment": assignment, "can_come": can_come, "asking": True},
+        )
+    applied, reply = editing.record_reconfirm(assignment, can_come)
+    return render(
+        request,
+        "reconfirm_response.html",
+        {"assignment": assignment, "can_come": can_come, "asking": False, "reply": reply},
+    )
 
 
 @access.requires(EDIT)

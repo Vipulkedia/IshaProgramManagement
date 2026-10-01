@@ -13,6 +13,7 @@ urlpatterns = [
     path("programs/<int:pk>/brief/", views.circulate_brief, name="circulate_brief"),
     path("programs/<int:pk>/cancel/", views.cancel_program, name="cancel_program"),
     path("programs/<int:pk>/close/", views.close_program, name="close_program"),
+    path("programs/<int:pk>/details/", views.program_local, name="program_local"),
     path("brief-lines/<int:pk>/record/", views.record_brief_answer, name="record_brief_answer"),
     path("stages/<int:pk>/toggle/", views.toggle_stage, name="toggle_stage"),
     path("teachers/", views.teacher_list, name="teacher_list"),
@@ -31,6 +32,11 @@ urlpatterns = [
         "reply/<str:token>/<str:decision>/",
         views.invitation_response,
         name="invitation_response",
+    ),
+    path(
+        "reconfirm/<str:token>/<str:decision>/",
+        views.reconfirm_response,
+        name="reconfirm_response",
     ),
     path(
         "brief/<str:token>/<str:decision>/",

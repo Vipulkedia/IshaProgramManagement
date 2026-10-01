@@ -4,12 +4,14 @@ The back office: reference data, the roster, the program schedule, and who may s
 Day-to-day work happens on the coordinator pages; only admins reach this.
 """
 
+from types import SimpleNamespace
+
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from . import lifecycle, models
+from . import editing, lifecycle, models, notify
 
 
 # --------------------------------------------------------------------------- logins
@@ -339,6 +341,15 @@ class VenueAdmin(admin.ModelAdmin):
 # -------------------------------------------------------------------------- catalog
 
 
+class SessionTemplateInline(admin.TabularInline):
+    model = models.SessionTemplate
+    extra = 1
+    verbose_name_plural = (
+        "default session timings — copied onto each day of a new program; "
+        "the last day listed carries on for longer programs"
+    )
+
+
 class SlotTemplateInline(admin.TabularInline):
     model = models.SlotTemplate
     extra = 1
@@ -363,13 +374,14 @@ class ProgramTypeAdmin(admin.ModelAdmin):
         "category",
         "typical_duration_days",
         "slot_summary",
+        "cr_can_edit_timings",
         "review_pending",
         "is_active",
     ]
-    list_filter = ["review_pending", "category", "is_active"]
+    list_filter = ["review_pending", "cr_can_edit_timings", "category", "is_active"]
     search_fields = ["name", "mapping_note"]
     filter_horizontal = ["required_facilities"]
-    inlines = [SlotTemplateInline]
+    inlines = [SlotTemplateInline, SessionTemplateInline]
     list_select_related = ["category"]
 
     @admin.display(description="Default slots")
@@ -487,15 +499,6 @@ class ProgramAdmin(admin.ModelAdmin):
             )
             return
 
-        if "start_date" in form.changed_data or "end_date" in form.changed_data:
-            obj.create_sessions()
-            moved = models.refresh_stage_due_dates(obj)
-            self.message_user(
-                request,
-                f"Dates changed: {moved} outstanding milestone(s) moved with them. "
-                "Days already recorded were kept — check the Sessions below if the "
-                "program got shorter.",
-            )
 
         if status_by_hand and obj.status == models.Program.Status.CANCELLED:
             freed = lifecycle.free_everyone(obj)
@@ -514,6 +517,16 @@ class ProgramAdmin(admin.ModelAdmin):
         """
         super().save_related(request, form, formsets, change)
         program = form.instance
+        # After the inlines, not before: moving the dates removes days, and the sessions
+        # inline would otherwise write a removed day straight back.
+        if change and ("start_date" in form.changed_data or "end_date" in form.changed_data):
+            before = notify.when(
+                SimpleNamespace(
+                    start_date=form.initial["start_date"], end_date=form.initial["end_date"]
+                )
+            )
+            for line in editing.dates_changed(program, before):
+                self.message_user(request, f"Dates changed: {line}")
         if not (change and "status" in form.changed_data):
             lifecycle.sync(program)
             program.refresh_from_db(fields=["status"])

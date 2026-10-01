@@ -145,6 +145,8 @@ def where_lines(program):
             lines.append("Map: not on file — please ask the program coordinator.")
     else:
         lines.append("Hall not confirmed yet.")
+    if program.support_email:
+        lines.append(f"Questions: {program.support_email}")
     return lines
 
 

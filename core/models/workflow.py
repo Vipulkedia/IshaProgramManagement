@@ -162,6 +162,14 @@ class Assignment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     withdrawn_at = models.DateTimeField(null=True, blank=True)
 
+    # When a program's dates move after a teacher has said yes, they are asked again.
+    reconfirm_requested_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Set when the program's dates changed and this teacher was asked to re-confirm.",
+    )
+    reconfirm_token = models.CharField(max_length=64, blank=True, db_index=True)
+
     class Meta:
         ordering = ["-created_at"]
         constraints = [
@@ -174,3 +182,25 @@ class Assignment(models.Model):
 
     def __str__(self):
         return f"{self.teacher} — {self.teacher_slot}"
+
+    @property
+    def awaiting_reconfirm(self):
+        return self.reconfirm_requested_at is not None and self.withdrawn_at is None
+
+    def ask_to_reconfirm(self):
+        self.reconfirm_requested_at = timezone.now()
+        self.reconfirm_token = secrets.token_urlsafe(32)
+        self.save(update_fields=["reconfirm_requested_at", "reconfirm_token"])
+
+    def reconfirm(self):
+        """They can still do it, on the new dates."""
+        self.reconfirm_requested_at = None
+        self.reconfirm_token = ""
+        self.save(update_fields=["reconfirm_requested_at", "reconfirm_token"])
+
+    def withdraw(self):
+        """They step away. The slot opens again for the shortlist cycle."""
+        self.withdrawn_at = timezone.now()
+        self.reconfirm_requested_at = None
+        self.reconfirm_token = ""
+        self.save(update_fields=["withdrawn_at", "reconfirm_requested_at", "reconfirm_token"])

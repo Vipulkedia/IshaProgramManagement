@@ -21,6 +21,7 @@
         <span class="pill {% if ticks.venue %}pill-ok{% else %}pill-quiet{% endif %}">Venue {% if ticks.venue %}&#10003;{% else %}&ndash;{% endif %}</span>
         <span class="pill {% if ticks.teachers %}pill-ok{% else %}pill-quiet{% endif %}">Teachers {% if ticks.teachers %}&#10003;{% else %}&ndash;{% endif %}</span>
       {% endif %}
+      {% if can_local %}<a class="btn btn-small {% if not ticks.venue %}btn-primary{% endif %}" href="{% url 'program_local' program.pk %}">{% if ticks.venue %}Venue &amp; details{% else %}Add the venue{% endif %}</a>{% endif %}
       {% if me.is_admin %}<a class="btn btn-small" href="/admin/core/program/{{ program.pk }}/change/">Edit</a>{% endif %}
       {% if needs_closing and can_cancel %}
         <form method="post" action="{% url 'close_program' program.pk %}" style="display:inline">
@@ -46,7 +47,20 @@
     <div class="two-col">
       <dl class="definition">
         <dt>Centre</dt><dd>{{ program.centre.name|default:"Not set — region-wide or online" }}</dd>
-        <dt>Venue</dt><dd>{{ program.venue.name|default:"Not confirmed yet" }}</dd>
+        <dt>Venue</dt>
+        <dd>
+          {{ program.venue.name|default:"Not confirmed yet" }}
+          {% if program.venue.address %}<span class="sub">{{ program.venue.address }}</span>{% endif %}
+          {% if program.venue.maps_url %}<a href="{{ program.venue.maps_url }}" target="_blank" rel="noopener">Open in maps</a>{% endif %}
+          {% if program.venue.hall_capacity %}<span class="sub">holds {{ program.venue.hall_capacity }}</span>{% endif %}
+        </dd>
+        <dt>Coordinators</dt>
+        <dd>
+          {% for row in program.coordinators.all %}{{ row.person.full_name }}{% if row.person.whatsapp_number %} &middot; {{ row.person.whatsapp_number }}{% endif %}{% if not forloop.last %}<br>{% endif %}
+          {% empty %}<span class="muted">Not named yet</span>{% endfor %}
+        </dd>
+        <dt>Enrolment meeting</dt><dd>{{ program.enrolment_meeting_date|date:"j M Y"|default:"Not set" }}</dd>
+        <dt>Support email</dt><dd>{{ program.support_email|default:"Not set" }}</dd>
         <dt>Language</dt><dd>{{ program.language.name|default:"Not set" }}</dd>
         <dt>Days</dt><dd>{{ program.duration_days }}</dd>
       </dl>
@@ -218,6 +232,7 @@
                 <td>
                   {% for assignment in slot.live_assignments %}
                     <a class="row-link" href="{% url 'teacher_detail' assignment.teacher.pk %}">{{ assignment.teacher.person.full_name }}</a>
+                    {% if assignment.awaiting_reconfirm %}<span class="pill pill-warn">asked to confirm the new dates</span>{% endif %}
                   {% empty %}
                     {% if slot.open_invitations %}
                       {% for invitation in slot.open_invitations %}

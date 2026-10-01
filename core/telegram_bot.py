@@ -17,9 +17,9 @@ import re
 
 from django.utils import timezone
 
-from . import briefing, inviting, notify, signin
+from . import briefing, editing, inviting, notify, signin
 from .channels import Action, telegram
-from .models import BlackoutDate, BriefRecipient, ChatAccount, Invitation
+from .models import Assignment, BlackoutDate, BriefRecipient, ChatAccount, Invitation
 
 logger = logging.getLogger(__name__)
 
@@ -369,6 +369,21 @@ def handle_brief_button(account, decision, raw_id):
     return sentence, None
 
 
+def handle_reconfirm_button(account, decision, raw_id):
+    """Yes or no to a program's new dates."""
+    assignment = (
+        Assignment.objects.filter(pk=raw_id)
+        .select_related("teacher__person", "teacher_slot__program__program_type")
+        .first()
+    )
+    if not assignment:
+        return "", "That program no longer exists."
+    if assignment.teacher.person_id != account.person_id:
+        return "Not yours", "That message was addressed to somebody else."
+    applied, reply = editing.record_reconfirm(assignment, can_come=(decision == "yes"))
+    return ("Noted" if applied else ""), reply
+
+
 def handle_callback(callback):
     """A button press. Returns ``(alert_text, replacement_text)``.
 
@@ -387,6 +402,8 @@ def handle_callback(callback):
         return "", "Sorry, I could not read that button."
     if parts[0] == "brief":
         return handle_brief_button(account, parts[1], parts[2])
+    if parts[0] == "rec":
+        return handle_reconfirm_button(account, parts[1], parts[2])
     if parts[0] != "inv":
         return "", "Sorry, I could not read that button."
 

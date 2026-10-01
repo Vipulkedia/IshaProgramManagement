@@ -55,6 +55,14 @@ class ProgramType(models.Model):
             "teacher shows as eligible."
         ),
     )
+    cr_can_edit_timings = models.BooleanField(
+        default=False,
+        verbose_name="Centre representative may change session timings",
+        help_text=(
+            "Tick for programs whose times genuinely vary by centre — most Hatha Yoga. "
+            "Otherwise the timings below are used as they are, and only an admin changes them."
+        ),
+    )
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -62,6 +70,44 @@ class ProgramType(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class SessionTemplate(models.Model):
+    """Default start and end time for one day of this program type.
+
+    Copied onto each day of a new Program. Day 1 is the first day; a program running
+    longer than the days set here uses the last one for the rest, so a five-day program
+    with the same hours every day needs only one row.
+    """
+
+    program_type = models.ForeignKey(
+        ProgramType, on_delete=models.CASCADE, related_name="session_templates"
+    )
+    day_number = models.PositiveSmallIntegerField(default=1)
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+
+    class Meta:
+        ordering = ["program_type", "day_number"]
+        verbose_name = "default session timing"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["program_type", "day_number"], name="one_timing_per_day"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.program_type} day {self.day_number}: {self.start_time:%H:%M}–{self.end_time:%H:%M}"
+
+    @classmethod
+    def timing_for(cls, program_type, day_number):
+        """The (start, end) for a day, or (None, None) if the type has no timings."""
+        row = (
+            cls.objects.filter(program_type=program_type, day_number__lte=day_number)
+            .order_by("-day_number")
+            .first()
+        )
+        return (row.start_time, row.end_time) if row else (None, None)
 
 
 class SlotTemplate(models.Model):

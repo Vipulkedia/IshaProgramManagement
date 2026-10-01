@@ -64,6 +64,15 @@ class Program(models.Model):
     )
     foundation_event_id = models.CharField(max_length=30, blank=True)
     weblisted_at = models.DateTimeField(null=True, blank=True)
+    enrolment_meeting_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text="When the centre meets its volunteers to plan enrolment for this program.",
+    )
+    support_email = models.EmailField(
+        blank=True,
+        help_text="The centre's email for participants' questions, printed on the brief.",
+    )
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -137,16 +146,40 @@ class Program(models.Model):
         return created
 
     def create_sessions(self):
-        """One Session per day of the program."""
+        """One Session per day of the program, with the type's default timings.
+
+        Days that already exist are left as they are — somebody may have set their times
+        by hand, or recorded a headcount against them.
+        """
         from datetime import timedelta
 
+        from .catalog import SessionTemplate
+
         created = []
-        day = self.start_date
+        day, number = self.start_date, 1
         while day <= self.end_date:
-            session, _ = Session.objects.get_or_create(program=self, session_date=day)
+            start, end = SessionTemplate.timing_for(self.program_type_id, number)
+            session, _ = Session.objects.get_or_create(
+                program=self,
+                session_date=day,
+                defaults={"start_time": start, "end_time": end},
+            )
             created.append(session)
             day += timedelta(days=1)
+            number += 1
         return created
+
+    def drop_sessions_outside_dates(self):
+        """Remove days that no longer fall inside the program, unless they hold a headcount.
+
+        Returns the days kept because they did — somebody must decide about those.
+        """
+        outside = self.sessions.exclude(
+            session_date__gte=self.start_date, session_date__lte=self.end_date
+        )
+        kept = list(outside.filter(attendance__isnull=False))
+        outside.filter(attendance__isnull=True).delete()
+        return kept
 
 
 class Session(models.Model):

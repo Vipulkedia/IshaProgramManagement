@@ -25,6 +25,9 @@ class Notification(models.Model):
         CHAT_LINK = "chat_link", "Chat connection link"
         SIGN_IN = "sign_in", "Sign-in link"
         CANCELLED = "cancelled", "Program cancelled"
+        VENUE_REMINDER = "venue_reminder", "Venue still needed"
+        DATES_CHANGED = "dates_changed", "Dates changed"
+        RECONFIRM = "reconfirm", "Please re-confirm new dates"
 
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"

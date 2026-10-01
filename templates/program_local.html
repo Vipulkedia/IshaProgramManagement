@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Venue and details — {{ program.program_type.name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>{{ program.program_type.name }}</h1>
+  <p>
+    {{ program.centre.name|default:"Region-wide / online" }} &middot;
+    {{ program.start_date|date:"j F Y" }}{% if program.end_date != program.start_date %} to {{ program.end_date|date:"j F Y" }}{% endif %}
+    &middot; <a href="{% url 'program_detail' program.pk %}">Back to the program</a>
+  </p>
+</div>
+
+<form method="post" class="local-form">
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+    <ul class="messages">{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}</ul>
+  {% endif %}
+
+  {% if program.centre %}
+    <div class="card">
+      <div class="card-head">
+        <h2>Venue</h2>
+        <span class="note">{% if not program.venue %}<span class="pill pill-warn">still needed</span>{% else %}the address and map link go on everyone's brief{% endif %}</span>
+      </div>
+      <div class="card-body form-grid">
+        {% include "_field.html" with field=form.venue %}
+        {% include "_field.html" with field=form.new_venue_name %}
+        {% include "_field.html" with field=form.venue_address %}
+        {% include "_field.html" with field=form.venue_maps_url %}
+        {% include "_field.html" with field=form.venue_capacity %}
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Program</h2>
+      <span class="note">if the dates change after teachers have said yes, each of them is asked to confirm again</span>
+    </div>
+    <div class="card-body form-grid">
+      {% include "_field.html" with field=form.language %}
+      {% include "_field.html" with field=form.start_date %}
+      {% include "_field.html" with field=form.end_date %}
+      {% include "_field.html" with field=form.enrolment_meeting_date %}
+      {% include "_field.html" with field=form.support_email %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Program coordinators</h2><span class="note">up to two local volunteers for this run</span></div>
+    <div class="card-body form-grid">
+      {% include "_field.html" with field=form.coordinator_1_name %}
+      {% include "_field.html" with field=form.coordinator_1_phone %}
+      {% include "_field.html" with field=form.coordinator_2_name %}
+      {% include "_field.html" with field=form.coordinator_2_phone %}
+    </div>
+  </div>
+
+  {% if timings_allowed %}
+    <div class="card">
+      <div class="card-head"><h2>Session timings</h2><span class="note">filled in from the program type; change any day that differs</span></div>
+      <div class="card-body form-grid">
+        {% for start, end in form.timing_fields %}
+          {% include "_field.html" with field=start %}
+          {% include "_field.html" with field=end %}
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  <p><button class="btn btn-primary" type="submit">Save</button></p>
+</form>
+{% endblock %}

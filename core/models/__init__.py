@@ -2,7 +2,7 @@
 
 from .access import Login
 from .briefing import BriefRecipient
-from .catalog import ProgramCategory, ProgramType, SlotTemplate
+from .catalog import ProgramCategory, ProgramType, SessionTemplate, SlotTemplate
 from .notifications import ChatAccount, Notification, Setting
 from .people import (
     AvailableDate,
@@ -57,6 +57,7 @@ __all__ = [
     "ProgramType",
     "Region",
     "Session",
+    "SessionTemplate",
     "SessionAttendance",
     "Setting",
     "ShortlistEntry",

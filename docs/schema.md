@@ -98,7 +98,9 @@ Venue suitability is **computed**: venue's facilities ⊇ program type's require
 
 **program_category** — `id, code, name` — IE, HY, Sadhana Support, Adv Pgm, Devi, Nurturing, Outreach, Training, Events, Holiday.
 
-**program_type** — `id, category_id, name, typical_duration_days, is_active`.
+**program_type** — `id, category_id, name, typical_duration_days, cr_can_edit_timings, is_active`.
+
+**session_template** — `program_type_id, day_number, start_time, end_time` — default timings, copied onto each new session; the highest day number at or below a session's day applies.
 
 **program_type_facility** — `program_type_id + facility_id`.
 
@@ -123,6 +125,8 @@ Venue suitability is **computed**: venue's facilities ⊇ program type's require
 Status transitions live in one place in application code. Weblisting an understaffed program warns, never blocks.
 
 **session** — `id, program_id, session_date, start_time, end_time`. Times are local to the venue's centre.
+
+`program` also carries `enrolment_meeting_date` and `support_email`, both entered by the centre representative.
 
 **teacher_slot** — copied from `slot_template` at creation, editable per run.
 `id, program_id, role, required_training_id, sort_order`
@@ -160,7 +164,7 @@ No participant table by design — the Foundation supplies **counts only**, neve
 
 Deadline = min(sent + 7 days, program start − 2 days). Each invitation is queued as one `notification` row per channel the teacher can be reached on; `notification.send_by` pins a row to one channel (blank means "the first that works"). On decline or expiry the system *proposes* the next shortlist entry; a coordinator click creates the next invitation — never automatic.
 
-**assignment** — `id, teacher_slot_id (unique), teacher_id, invitation_id, created_at, withdrawn_at`. Withdrawal reopens the slot.
+**assignment** — `id, teacher_slot_id (unique), teacher_id, invitation_id, created_at, withdrawn_at, reconfirm_requested_at, reconfirm_token`. Withdrawal reopens the slot. When a program's dates move after the teacher said yes, `reconfirm_requested_at` is set and the token signs the yes/no link; "no" withdraws them.
 
 ## Notifications & settings
 

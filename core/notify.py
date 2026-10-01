@@ -526,6 +526,166 @@ def queue_cancellation(program, person):
     )
 
 
+# ------------------------------------------------------------- centres and changed dates
+
+
+def centre_representatives(program):
+    """The people who look after the program's centre, and so its venue."""
+    if not program.centre_id:
+        return []
+    people, seen = [], set()
+    for row in program.centre.coordinators.filter(
+        kind="representative"
+    ).select_related("person"):
+        if row.person.is_active and row.person_id not in seen:
+            seen.add(row.person_id)
+            people.append(row.person)
+    return people
+
+
+def venue_reminder_interval(program, today):
+    """How many days to wait between reminders for this program, today.
+
+    Weekly as a rule. More often once the venue milestone is close or late — the admin
+    sets both gaps, and how close "close" is.
+    """
+    every = max(1, Setting.get_int("venue-reminder-every-days", 7))
+    urgent_every = max(1, Setting.get_int("venue-reminder-urgent-every-days", 2))
+    urgent_within = Setting.get_int("venue-reminder-urgent-within-days", 14)
+
+    stage = program.stage_statuses.filter(process_stage__code="venue_confirmation").first()
+    due = stage.due_date if stage and stage.due_date else program.start_date - timedelta(weeks=4)
+    return urgent_every if (due - today).days <= urgent_within else every
+
+
+def queue_venue_reminders(today=None):
+    """Remind each centre representative of upcoming programs that still have no venue.
+
+    A program with no venue is the representative's top job, so the first reminder goes
+    the day the program is added, then at the gap from :func:`venue_reminder_interval`.
+    By Telegram and email both.
+    """
+    from . import lifecycle
+
+    today = today or timezone.localdate()
+    queued = 0
+    programs = (
+        Program.objects.filter(start_date__gte=today, venue__isnull=True, centre__isnull=False)
+        .exclude(status__in=[Program.Status.COMPLETED, Program.Status.CANCELLED])
+        .select_related("program_type", "centre", "language")
+    )
+    for program in programs:
+        if lifecycle.ticks(program)["venue"]:
+            continue
+        gap = venue_reminder_interval(program, today)
+        days_left = (program.start_date - today).days
+        for person in centre_representatives(program):
+            last = (
+                Notification.objects.filter(
+                    kind=Notification.Kind.VENUE_REMINDER, program=program, person=person
+                )
+                .order_by("-scheduled_for")
+                .values_list("scheduled_for", flat=True)
+                .first()
+            )
+            if last and (today - timezone.localtime(last).date()).days < gap:
+                continue
+            body = (
+                f"Namaskaram {person.full_name},\n\n"
+                f"{describe(program)} has no venue yet, and it starts in {days_left} days. "
+                "Please add the hall, its address and its map link, so the teachers know "
+                f"where to go.\n\n{program_lines(program)}"
+            ) + SIGNOFF
+            rows = queue_everywhere(
+                Notification.Kind.VENUE_REMINDER,
+                person,
+                subject=f"Venue needed: {program.program_type.name}, {when(program)}",
+                body=body,
+                scheduled_for=at_local_hour(today),
+                program=program,
+                dedupe_key=f"venue:{program.pk}:{person.pk}:{today.isoformat()}",
+            )
+            queued += bool(rows)
+    return queued
+
+
+def queue_dates_changed(program, before):
+    """Tell whoever does the staffing that a staffed program's dates have moved."""
+    body = (
+        f"The dates of {describe(program)} have changed, from {before} to {when(program)}. "
+        "Its teachers have been asked to confirm they can still come. Anyone who cannot "
+        "will free their slot, and you will hear about it."
+        f"\n\n{program_lines(program)}"
+    ) + SIGNOFF
+    queued = 0
+    for person in access.staffing_audience(program):
+        row = queue(
+            Notification.Kind.DATES_CHANGED,
+            person,
+            subject=f"Dates changed: {program.program_type.name}, now {when(program)}",
+            body=body,
+            scheduled_for=timezone.now(),
+            program=program,
+            dedupe_key=f"dates:{program.pk}:{person.pk}:{program.start_date}:{program.end_date}",
+            send_by=Notification.Channel.EMAIL,
+        )
+        queued += bool(row)
+    return queued
+
+
+def queue_reconfirm(assignment, before):
+    """Ask a teacher who already said yes whether the new dates still work for them."""
+    program = assignment.teacher_slot.program
+    person = assignment.teacher.person
+    body = (
+        f"Namaskaram {person.full_name},\n\n"
+        f"The dates of {describe(program)} have changed. It was {before}; it is now "
+        f"{when(program)}. Can you still come?\n\n{program_lines(program)}"
+    ) + SIGNOFF
+    return queue_everywhere(
+        Notification.Kind.RECONFIRM,
+        person,
+        subject=f"New dates — can you still come? {program.program_type.name}",
+        body=body,
+        scheduled_for=timezone.now(),
+        program=program,
+        dedupe_key=f"reconfirm:{assignment.pk}:{assignment.reconfirm_token[:16]}",
+    )
+
+
+def reconfirm_actions(assignment):
+    yes = channels.site_url(f"/reconfirm/{assignment.reconfirm_token}/yes/")
+    no = channels.site_url(f"/reconfirm/{assignment.reconfirm_token}/no/")
+    return [
+        Action("Yes, I can still come", url=yes, callback=f"rec:yes:{assignment.pk}"),
+        Action("No, I cannot", url=no, callback=f"rec:no:{assignment.pk}"),
+    ]
+
+
+def queue_slot_freed(assignment, reason):
+    """Tell whoever does the staffing that a teacher has stepped off a slot."""
+    program = assignment.teacher_slot.program
+    body = (
+        f"{assignment.teacher.person.full_name} {reason} for the "
+        f"{assignment.teacher_slot.get_role_display().lower()} slot on {describe(program)}. "
+        f"The slot is open again — open the program to choose someone.\n\n{program_lines(program)}"
+    ) + SIGNOFF
+    queued = 0
+    for person in access.staffing_audience(program):
+        row = queue(
+            Notification.Kind.PROPOSAL,
+            person,
+            subject=f"Slot open again: {program.program_type.name}",
+            body=body,
+            scheduled_for=timezone.now(),
+            program=program,
+            dedupe_key=f"freed:{assignment.pk}:{person.pk}",
+            send_by=Notification.Channel.EMAIL,
+        )
+        queued += bool(row)
+    return queued
+
+
 def queue_sign_in(person):
     """A one-tap sign-in link, to go out at once.
 
@@ -558,6 +718,7 @@ def queue_all(today=None):
 
     return {
         "statuses brought up to date": lifecycle.sync_all(today),
+        "venue reminders": queue_venue_reminders(today),
         "stage alerts": queue_stage_alerts(today),
         "program reminders": queue_program_reminders(today),
         "weblisted": queue_weblisted(today),
@@ -582,6 +743,15 @@ def render(notification):
         login = getattr(notification.person, "login", None)
         if login is not None:
             actions = [Action("Sign in", url=signin.link_for(login.user))]
+    elif notification.kind == Notification.Kind.RECONFIRM and notification.program_id:
+        assignment = Assignment.objects.filter(
+            teacher__person=notification.person,
+            teacher_slot__program_id=notification.program_id,
+            withdrawn_at__isnull=True,
+            reconfirm_requested_at__isnull=False,
+        ).first()
+        if assignment is not None:
+            actions = reconfirm_actions(assignment)
     elif notification.invitation_id and notification.kind in {
         Notification.Kind.INVITATION,
         Notification.Kind.NUDGE,

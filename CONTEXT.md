@@ -28,7 +28,10 @@ Where a Program is in its life: Planned → Venue Confirmed or Staffed (either c
 _Avoid_: Stage, phase
 
 **Session**:
-A single day of a Program. A 3-day Program has 3 Sessions. Programs run 1–9 days; most are single-day, and 4–5 day programs are the common multi-day shape.
+A single day of a Program. A 3-day Program has 3 Sessions. Programs run 1–9 days; most are single-day, and 4–5 day programs are the common multi-day shape. Each Session's start and end time comes from its Program Type's **Session Timings** when the Program is added.
+
+**Session Timings**:
+A Program Type's default start and end time for each day, set by an Admin. The last day set carries on for longer runs. Whether a Centre Representative may change them for one run is a switch on the Program Type — on for most Hatha Yoga, where times vary by centre, off where they must not.
 _Avoid_: Day, class
 
 **Weblisting**:
@@ -112,10 +115,12 @@ Process stages still have **Stage Owners** — the person in each category who i
 
 **Centre Coordinator**:
 A standing role: the Centre Representatives responsible for a Centre (1–2 today, up to 3), plus a Logistic Contact. Receives reminders and lifecycle notifications for that Centre's Programs.
+
+A **Centre Representative** with a Login looks after their own Centre's Programs and no others: the venue (hall, address, map link, capacity), the language and dates, the enrolment meeting, the two Program Coordinators, the support email, and the session timings where allowed. A Program with no venue is their top job, and they are reminded by Telegram and email until it has one — weekly, then every two days once the venue milestone is close. Dates may change even after teachers have said yes: each teacher is then asked to re-confirm, and anyone who cannot frees their slot.
 _Avoid_: Centre volunteer, centre in-charge, POC
 
 **Program Coordinator**:
-A per-Program appointment: 1–2 volunteers who handle logistics of one specific run. Not a permanent title. Receives the same reminders as the Program's teachers.
+A per-Program appointment: 1–2 volunteers who handle logistics of one specific run. Not a permanent title. Entered by the Centre Representative as a name and a phone number, and recognised by the number next time. Receives the same reminders as the Program's teachers, and appears on the Program Brief.
 _Avoid_: Organizer, POC
 
 **Volunteer**:

@@ -107,7 +107,7 @@ seven batches, each tested and committed on its own.
 | 1 | **Logins and roles** — admin, staffing coordinator, centre representative, teacher, custom logins; sign-in by one-tap link; a teacher's own page. Regional coordinator folded into Admin | **built** |
 | 2 | **Automatic status**, the venue and teacher ticks, the renamed milestones and new short-cycle dates, cancelling frees teachers, only admins delete, past-and-never-weblisted flagged on the board | **built** |
 | 3 | **Invitations on Telegram and email both**, decline emails to staffing, teachers marking days away and days free on a tap-the-day calendar, ranking by those days | **built** |
-| 4 | The centre representative's screen, session timings per program type, venue-missing reminders, re-confirming after a date change | to do |
+| 4 | **The centre representative's screen**, session timings per program type with the representative switch, venue-missing reminders, re-confirming teachers after a date change, support email on the brief | **built** |
 | 5 | Bulk scheduling | to do |
 | 6 | The admin settings screen and message templates | to do |
 | 7 | The Sadhana Support open call | to do |

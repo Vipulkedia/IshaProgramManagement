@@ -39,8 +39,10 @@ Then open http://127.0.0.1:8000/ and sign in. The admin back office is at `/admi
 | `/notifications/` | **Messages** — everything the system has queued, sent, or could not deliver, with the reason |
 | `/my/` | **My programs** — a teacher's own page: invitations waiting on them, what is coming up and who else is on it, what they have taught |
 | `/my/dates/` | **My dates** — a teacher taps days on a calendar, or types a range. Full-time teachers mark days **away**; part-time teachers mark days they are **free** |
+| `/programs/<id>/details/` | **Venue & details** — the centre representative's screen: hall, address, map link, capacity, dates, language, enrolment meeting, two coordinators, support email, and session timings where the program type allows |
 | `/sign-in/` | Ask for a one-tap sign-in link by email or Telegram. No password needed |
 | `/reply/<token>/…` | The accept and decline links in an invitation. **No sign-in** — see below |
+| `/reconfirm/<token>/…` | "The dates changed — can you still come?" Yes keeps the place; No frees it. **No sign-in** |
 
 The interface is English only; Hindi appears solely as program data.
 

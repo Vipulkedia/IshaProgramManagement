@@ -265,6 +265,37 @@ plus required training.
 Setting these once per type is worth an hour of anyone's time: it is why adding a program
 takes thirty seconds rather than five minutes.
 
+On the same screen:
+
+- **Default session timings** — a start and end time per day. Day 1 is the first day; the
+  last day you list carries on for longer programs, so one row covers a program with the
+  same hours every day. Copied onto each day of a new program.
+- **Centre representative may change session timings** — tick it for programs whose
+  hours really do vary by centre, mostly Hatha Yoga. Leave it unticked and only an admin
+  changes them.
+
+### 6.7a What centre representatives do
+
+A centre representative signs in and sees only their own centre's programs. On the board,
+**No venue yet** lists the ones still needing a hall. On a program, **Add the venue** (or
+**Venue & details**) opens their screen: hall, address, map link, capacity, language,
+dates, enrolment meeting, two program coordinators (name and phone), the support email,
+and session timings where allowed.
+
+A new hall typed there is added to the centre's halls, with its address and map link, so
+the next program can simply pick it. Coordinators are matched on their phone number, so
+typing the same person twice does not make two of them.
+
+Until a program has a venue, its representative is reminded by Telegram and email —
+every 7 days, then every 2 days once the venue milestone is within 14 days or late. The
+three numbers are the `venue-reminder-…` settings.
+
+If the dates change after teachers have said yes, each teacher gets a message asking
+whether they can still come, with Yes and No buttons. The staffing coordinators are
+emailed. A teacher who says No frees their slot, and staffing hears about it. The same
+happens when an admin changes the dates in the back office. Days that fall outside the new
+dates are removed, unless a headcount was recorded on them.
+
 ### 6.8 Set the stage owners
 
 **Admin → Core → Stage owners.** One row per category + stage + person. This is what

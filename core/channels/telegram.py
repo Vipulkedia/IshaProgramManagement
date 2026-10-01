@@ -162,11 +162,16 @@ def edit_message_text(chat_id, message_id, text, actions=None):
         raise
 
 
-def answer_callback_query(callback_query_id, text=""):
-    """Dismiss the button's spinner. Telegram sulks if this never arrives."""
-    return call(
-        "answerCallbackQuery", callback_query_id=callback_query_id, text=text[:200]
-    )
+def answer_callback_query(callback_query_id, text="", show_alert=False):
+    """Dismiss the button's spinner. Telegram sulks if this never arrives.
+
+    ``show_alert`` keeps the text on screen until it is tapped away, for an answer that
+    is the whole reply rather than a one-word acknowledgement.
+    """
+    params = {"callback_query_id": callback_query_id, "text": text[:200]}
+    if show_alert:
+        params["show_alert"] = True
+    return call("answerCallbackQuery", **params)
 
 
 def get_updates(offset=None, wait_seconds=25):

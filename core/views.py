@@ -21,6 +21,7 @@ from django.db.models import Count, Prefetch, Q
 from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
@@ -34,6 +35,7 @@ from . import (
     lifecycle,
     models,
     notify,
+    open_call,
     scheduling,
     telegram_bot,
     wording,
@@ -640,12 +642,15 @@ def add_programs(request):
                 messages.error(request, "Nothing was ticked, so nothing was added.")
             else:
                 created = scheduling.create(data["program_type"], wanted, language=data["language"])
-                messages.success(
-                    request,
+                said = (
                     f"Added {len(created)} program(s) of {data['program_type'].name}. "
                     "Each has its days, teacher slots and milestones, and the centre "
-                    "representatives will be asked for a venue.",
+                    "representatives will be asked for a venue."
                 )
+                if data["program_type"].category.code == open_call.CATEGORY:
+                    told = open_call.announce("added")
+                    said += f" The open call has gone to {told} Ishanga(s)."
+                messages.success(request, said)
                 return redirect("program_list")
 
     return render(
@@ -1104,6 +1109,62 @@ def my_dates(request):
     )
 
 
+@login_required
+def my_open_call(request):
+    """The Sadhana Support open call: every date in the window, and a button on the open ones.
+
+    First to press gets it. A date already taken stays on the list, marked so, rather
+    than vanishing from under somebody who saw it in last week's message.
+    """
+    login = access.login_for(request.user)
+    teacher = login.teacher if login else None
+    if teacher is None:
+        return redirect("dashboard")
+    in_audience = teacher.ladder_rank in open_call.audience_ranks()
+
+    if request.method == "POST" and in_audience:
+        program = get_object_or_404(models.Program, pk=request.POST.get("program"))
+        taken, sentence = open_call.claim(teacher, program)
+        (messages.success if taken else messages.error)(request, sentence)
+        return redirect("my_open_call")
+
+    return render(
+        request,
+        "my_open_call.html",
+        {
+            "nav": "open_call",
+            "teacher": teacher,
+            "in_audience": in_audience,
+            "rows": open_call.board_for(teacher) if in_audience else [],
+            "months": open_call.months_ahead(),
+        },
+    )
+
+
+@access.requires(STAFF)
+@require_POST
+def take_off(request, pk):
+    """A coordinator takes a teacher off a slot. The place opens again.
+
+    For the open call above all — the one place a teacher is assigned without anybody
+    choosing them — but it works for any assignment.
+    """
+    assignment = get_object_or_404(
+        models.Assignment.objects.select_related("teacher__person", "teacher_slot__program"),
+        pk=pk,
+        withdrawn_at__isnull=True,
+    )
+    program = assignment.teacher_slot.program
+    access.check_program(request.user, STAFF, program)
+    assignment.withdraw()
+    inviting.refresh_brief(program)
+    messages.success(
+        request,
+        f"{assignment.teacher.person.full_name} taken off. The place is open again.",
+    )
+    return redirect("program_detail", pk=program.pk)
+
+
 # ------------------------------------------------------------------- signing in by link
 
 
@@ -1139,6 +1200,9 @@ def sign_in(request, uid, token):
     if request.method != "POST":
         return render(request, "sign_in_link.html", {"confirming": True, "who": user})
     sign_user_in(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    landing = request.GET.get("next", "")
+    if landing and url_has_allowed_host_and_scheme(landing, allowed_hosts={request.get_host()}):
+        return redirect(landing)
     return redirect("dashboard")
 
 

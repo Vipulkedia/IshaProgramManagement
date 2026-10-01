@@ -23,11 +23,14 @@ from . import channels
 from .models import Login, Person
 
 
-def link_for(user):
-    """An absolute, single-use sign-in link for ``user``."""
+def link_for(user, next_path=""):
+    """An absolute, single-use sign-in link for ``user``, landing on ``next_path``."""
+    from urllib.parse import quote
+
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = default_token_generator.make_token(user)
-    return channels.site_url(f"/sign-in/{uid}/{token}/")
+    landing = f"?next={quote(next_path)}" if next_path else ""
+    return channels.site_url(f"/sign-in/{uid}/{token}/{landing}")
 
 
 def user_from(uid, token):

@@ -161,6 +161,13 @@ class Assignment(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     withdrawn_at = models.DateTimeField(null=True, blank=True)
+    picked_by_teacher = models.BooleanField(
+        default=False,
+        help_text=(
+            "The teacher took this from the Sadhana Support open call themselves. The one "
+            "way somebody is assigned without a coordinator choosing them."
+        ),
+    )
 
     # When a program's dates move after a teacher has said yes, they are asked again.
     reconfirm_requested_at = models.DateTimeField(

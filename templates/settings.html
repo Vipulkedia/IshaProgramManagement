@@ -41,6 +41,14 @@
   </div>
 
   <div class="card">
+    <div class="card-head"><h2>Sadhana Support open call</h2></div>
+    <div class="card-body form-grid">
+      {% include "_field.html" with field=form.open_call_rungs %}
+      {% include "_field.html" with field=form.open_call_months %}
+    </div>
+  </div>
+
+  <div class="card">
     <div class="card-head"><h2>Program brief</h2></div>
     <div class="card-body form-grid">
       {% include "_tick.html" with field=form.brief_auto_on %}

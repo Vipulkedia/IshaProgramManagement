@@ -17,7 +17,7 @@ import re
 
 from django.utils import timezone
 
-from . import briefing, editing, inviting, notify, signin
+from . import briefing, editing, inviting, notify, open_call, signin
 from .channels import Action, telegram
 from .models import Assignment, BlackoutDate, BriefRecipient, ChatAccount, Invitation
 
@@ -369,6 +369,23 @@ def handle_brief_button(account, decision, raw_id):
     return sentence, None
 
 
+def handle_open_call_button(account, raw_id):
+    """Take a Sadhana Support date from the open call, straight from Telegram.
+
+    The original message is left as it was — its other buttons are still their way to
+    the other dates — so the answer comes as a pop-up, which is why it returns ``None``
+    for the replacement text.
+    """
+    from .models import Program
+
+    teacher = teacher_for(account)
+    program = Program.objects.select_related("program_type__category", "centre").filter(pk=raw_id).first()
+    if teacher is None or program is None:
+        return "That program is no longer on the open call.", None
+    _taken, sentence = open_call.claim(teacher, program)
+    return sentence[:190], None
+
+
 def handle_reconfirm_button(account, decision, raw_id):
     """Yes or no to a program's new dates."""
     assignment = (
@@ -404,6 +421,8 @@ def handle_callback(callback):
         return handle_brief_button(account, parts[1], parts[2])
     if parts[0] == "rec":
         return handle_reconfirm_button(account, parts[1], parts[2])
+    if parts[0] == "oc":
+        return handle_open_call_button(account, parts[2])
     if parts[0] != "inv":
         return "", "Sorry, I could not read that button."
 
@@ -480,7 +499,11 @@ def handle_update(update):
         if "callback_query" in update:
             callback = update["callback_query"]
             alert, reply = handle_callback(callback)
-            telegram.answer_callback_query(callback.get("id"), alert)
+            # A sentence with no message rewrite to go with it is the whole answer, so it
+            # stays up until tapped rather than flashing past.
+            telegram.answer_callback_query(
+                callback.get("id"), alert, show_alert=bool(reply is None and len(alert) > 40)
+            )
             if reply is None:
                 return True
             message = callback.get("message") or {}

@@ -182,6 +182,10 @@ _Avoid_: Request, offer, schedule email
 A ranked list of candidate teachers a coordinator prepares for a Teacher Slot. When an Invitation is declined or expires, the system proposes the next candidate and waits for one-click coordinator approval — teacher selection is sensitive, so the system never sends an Invitation without a human go-ahead.
 _Avoid_: Queue, backup list
 
+**Open Call**:
+How Sadhana Support programs are staffed. The next three months of them go to every SPS and Satsang Ishanga — when programs are added, and on the 1st of each month — and each picks the dates they can do. First to pick gets it; the date is then taken for everyone else, and the Staffing Coordinators are emailed. The one way a teacher is assigned without a coordinator choosing them. A coordinator can still take somebody off, which opens the date again.
+_Avoid_: Broadcast, sign-up sheet
+
 **Assignment**:
 The confirmed pairing of a Teacher and a Teacher Slot, created when an Invitation is accepted. Triggers automatic reminders and appears in the teacher's schedule.
 _Avoid_: Booking, allocation

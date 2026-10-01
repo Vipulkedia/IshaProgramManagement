@@ -164,7 +164,7 @@ No participant table by design — the Foundation supplies **counts only**, neve
 
 Deadline = min(sent + 7 days, program start − 2 days). Each invitation is queued as one `notification` row per channel the teacher can be reached on; `notification.send_by` pins a row to one channel (blank means "the first that works"). On decline or expiry the system *proposes* the next shortlist entry; a coordinator click creates the next invitation — never automatic.
 
-**assignment** — `id, teacher_slot_id (unique), teacher_id, invitation_id, created_at, withdrawn_at, reconfirm_requested_at, reconfirm_token`. Withdrawal reopens the slot. When a program's dates move after the teacher said yes, `reconfirm_requested_at` is set and the token signs the yes/no link; "no" withdraws them.
+**assignment** — `id, teacher_slot_id (unique), teacher_id, invitation_id, created_at, withdrawn_at, reconfirm_requested_at, reconfirm_token`. Withdrawal reopens the slot. `picked_by_teacher` marks an assignment the teacher took from the Sadhana Support open call themselves. When a program's dates move after the teacher said yes, `reconfirm_requested_at` is set and the token signs the yes/no link; "no" withdraws them.
 
 ## Notifications & settings
 

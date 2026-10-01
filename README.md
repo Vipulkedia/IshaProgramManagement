@@ -40,6 +40,7 @@ Then open http://127.0.0.1:8000/ and sign in. The admin back office is at `/admi
 | `/notifications/` | **Messages** — everything the system has queued, sent, or could not deliver, with the reason |
 | `/settings/` | **Settings** (admins) — every reminder and timing in plain words, and **Message templates**: each message's wording for email and for Telegram |
 | `/my/` | **My programs** — a teacher's own page: invitations waiting on them, what is coming up and who else is on it, what they have taught |
+| `/my/open-call/` | **Open call** — SPS and Satsang Ishangas pick Sadhana Support dates for themselves. First to pick gets it; taken dates show as taken |
 | `/my/dates/` | **My dates** — a teacher taps days on a calendar, or types a range. Full-time teachers mark days **away**; part-time teachers mark days they are **free** |
 | `/programs/<id>/details/` | **Venue & details** — the centre representative's screen: hall, address, map link, capacity, dates, language, enrolment meeting, two coordinators, support email, and session timings where the program type allows |
 | `/sign-in/` | Ask for a one-tap sign-in link by email or Telegram. No password needed |
@@ -215,6 +216,15 @@ the email. Both land in the same place. A teacher can also send the bot `/schedu
 what they have coming up, or `/away 12 Aug 2026 to 20 Aug 2026` to take themselves out of
 consideration for some dates.
 
+**Sadhana Support is staffed the other way round.** When those programs are added, and
+on the 1st of every month, SPS and Satsang Ishangas are sent the next three months of
+them. Each picks what they can do — on the open-call page, or with a Take button in
+Telegram — and the first to pick a date gets it, with the staffing side emailed. It is
+the one place a teacher is assigned without a coordinator choosing them, which is fine
+because the teacher chose. A coordinator can still **Take off** anyone, and the date
+opens again. Who receives the list (`open-call-rungs`) and how far ahead it looks
+(`open-call-months`) are settings.
+
 Choosing a teacher on the slot page **is** the invitation — there is no separate send
 step. When a teacher declines or lets an invitation expire, the system **proposes** the
 next name on the shortlist to whoever does the staffing, and stops. It never invites anybody by itself —
@@ -251,6 +261,7 @@ the program types still missing a template.
 | `core/models/` | The domain, split by area: people, places, catalog, programs, workflow, process, notifications, access |
 | `core/access.py` | Who may see and do what — every screen asks here |
 | `core/signin.py` | Signing in with a one-tap link |
+| `core/open_call.py` | The Sadhana Support open call — who gets the list, and first-to-pick claiming |
 | `core/channels/` | The only code that knows what a Telegram chat id or an SMTP server is. One file per channel |
 | `core/notify.py` | Who to tell, and when — the queueing sweeps and the sender |
 | `core/wording.py` | What every message says, per channel — the built-in templates and the fill-in words |

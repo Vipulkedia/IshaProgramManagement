@@ -28,6 +28,8 @@ class Notification(models.Model):
         VENUE_REMINDER = "venue_reminder", "Venue still needed"
         DATES_CHANGED = "dates_changed", "Dates changed"
         RECONFIRM = "reconfirm", "Please re-confirm new dates"
+        OPEN_CALL = "open_call", "Sadhana Support open call"
+        PICKED = "picked", "A teacher picked a date"
 
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"

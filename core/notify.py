@@ -657,6 +657,30 @@ def queue_reconfirm(assignment, before):
     )
 
 
+def open_call_actions(person, limit=8):
+    """A sign-in button to the open-call page, and a Take button per open date.
+
+    Worked out as the message goes, not when it was queued, so a date taken in the
+    meantime is not offered. The page link signs them in on the way; the Take buttons
+    work inside Telegram with no sign-in at all.
+    """
+    from . import open_call, signin
+
+    teacher = getattr(person, "teacher", None)
+    if teacher is None:
+        return []
+    actions = []
+    login = signin.login_for_person(person)
+    if login is not None:
+        actions.append(Action("See and pick dates", url=signin.link_for(login.user, "/my/open-call/")))
+    for program in open_call.programs_for(teacher)[:limit]:
+        where = program.centre.name if program.centre else "online"
+        actions.append(
+            Action(f"Take {program.start_date:%d %b} · {where}", callback=f"oc:take:{program.pk}")
+        )
+    return actions
+
+
 def reconfirm_actions(assignment):
     yes = channels.site_url(f"/reconfirm/{assignment.reconfirm_token}/yes/")
     no = channels.site_url(f"/reconfirm/{assignment.reconfirm_token}/no/")
@@ -699,6 +723,12 @@ def queue_sign_in(person):
     )
 
 
+def open_call_monthly(today=None):
+    from . import open_call
+
+    return open_call.announce_monthly(today)
+
+
 def queue_all(today=None):
     """Every sweep, in one call. What the cron actually runs.
 
@@ -710,6 +740,7 @@ def queue_all(today=None):
     return {
         "statuses brought up to date": lifecycle.sync_all(today),
         "venue reminders": queue_venue_reminders(today),
+        "open call lists": open_call_monthly(today),
         "stage alerts": queue_stage_alerts(today),
         "program reminders": queue_program_reminders(today),
         "weblisted": queue_weblisted(today),
@@ -734,6 +765,8 @@ def render(notification):
         login = getattr(notification.person, "login", None)
         if login is not None:
             actions = [Action("Sign in", url=signin.link_for(login.user))]
+    elif notification.kind == Notification.Kind.OPEN_CALL:
+        actions = open_call_actions(notification.person)
     elif notification.kind == Notification.Kind.RECONFIRM and notification.program_id:
         assignment = Assignment.objects.filter(
             teacher__person=notification.person,

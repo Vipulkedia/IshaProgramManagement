@@ -129,6 +129,8 @@ SETTINGS = [
     ("venue-reminder-every-days", "7", "Remind the centre representative this often, in days, while a program has no venue"),
     ("venue-reminder-urgent-every-days", "2", "Remind this often instead once the venue milestone is close or late"),
     ("venue-reminder-urgent-within-days", "14", "How many days before the venue milestone is due counts as close"),
+    ("open-call-rungs", "SPS,SATSANG", "Who is sent the Sadhana Support open call: teachers whose highest progression rung is one of these training codes"),
+    ("open-call-months", "3", "How many months ahead the Sadhana Support open call lists"),
     ("brief-lead-days", "0", "Circulate the program brief this many days before a program starts. 0 means never automatically — briefs then go out only when somebody presses Circulate. Set it to 7 to match the region's own habit"),
 ]
 

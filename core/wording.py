@@ -266,6 +266,49 @@ MESSAGES = {
             "Its teachers have been asked to re-confirm.",
         ),
     },
+    "open_call": {
+        "label": "Sadhana Support open call",
+        "audience": "SPS and Satsang Ishangas — when programs are added, and on the 1st of each month",
+        "words": {
+            **PERSON_WORDS,
+            "programs": "The programs they could take, one per line",
+            "count": "How many there are",
+            "months": "How many months ahead the list covers",
+        },
+        EMAIL: (
+            "Sadhana Support programs you could take — the next {months} months",
+            "Namaskaram {name},\n\n"
+            "These Sadhana Support programs still need an {role_word}, and you could take any "
+            "of them. The first to pick a date gets it.\n\n"
+            "{programs}\n\n"
+            "Open the link below to pick yours.\n\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "",
+            "🙏 Namaskaram {name}\n\n"
+            "{count} Sadhana Support programs need an {role_word} in the next {months} months. "
+            "First to pick gets it:\n\n{programs}",
+        ),
+    },
+    "picked": {
+        "label": "An Ishanga picked a date",
+        "audience": "Admins and staffing coordinators, by email",
+        "words": {
+            **PERSON_WORDS,
+            **PROGRAM_WORDS,
+            "teacher": "Who took it",
+            "role": "The slot they took",
+        },
+        EMAIL: (
+            "Taken from the open call: {program}, {dates}",
+            "{teacher} has taken the {role} place on {program} at {centre} from the "
+            "Sadhana Support open call.\n\n{details}\n\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "",
+            "✅ {teacher} took {program} at {centre}, {dates}.",
+        ),
+    },
     "stage_due": {
         "label": "Milestone due",
         "audience": "The stage owner, before a milestone falls due and weekly while late",
@@ -421,6 +464,9 @@ def sample_context(kind):
         "own_line": "Please confirm below, so everyone above can see you are coming.",
         "old_dates": "07 Nov to 08 Nov 2026",
         "milestone": "Venue confirmation",
+        "programs": "• 14 Nov 2026 — Sadhana Support, Noida\n• 21 Nov 2026 — Sadhana Support, Gurugram",
+        "count": "2",
+        "months": "3",
         "urgency": "is due in 7 days",
         "due_date": "07 Nov 2026",
     }

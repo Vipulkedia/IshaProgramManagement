@@ -233,6 +233,14 @@
                   {% for assignment in slot.live_assignments %}
                     <a class="row-link" href="{% url 'teacher_detail' assignment.teacher.pk %}">{{ assignment.teacher.person.full_name }}</a>
                     {% if assignment.awaiting_reconfirm %}<span class="pill pill-warn">asked to confirm the new dates</span>{% endif %}
+                    {% if assignment.picked_by_teacher %}<span class="pill pill-teal">picked from the open call</span>{% endif %}
+                    {% if can_staff %}
+                      <form method="post" action="{% url 'take_off' assignment.pk %}" style="display:inline"
+                            onsubmit="return confirm('Take {{ assignment.teacher.person.full_name|escapejs }} off this slot? The place opens again.');">
+                        {% csrf_token %}
+                        <button class="btn btn-small" type="submit">Take off</button>
+                      </form>
+                    {% endif %}
                   {% empty %}
                     {% if slot.open_invitations %}
                       {% for invitation in slot.open_invitations %}

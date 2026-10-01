@@ -235,6 +235,13 @@ class SettingsForm(forms.Form):
     venue_reminder_urgent_within_days = forms.IntegerField(
         min_value=0, max_value=90, label="'Nearly due' means within this many days of the venue milestone"
     )
+    open_call_rungs = forms.CharField(
+        label="Sadhana Support open call goes to teachers whose highest rung is",
+        help_text="Training codes, separated by commas. Usually SPS, SATSANG",
+    )
+    open_call_months = forms.IntegerField(
+        min_value=1, max_value=12, label="…listing this many months ahead"
+    )
     brief_auto_on = forms.BooleanField(required=False, label="Send the program brief by itself")
     brief_lead_days = forms.IntegerField(
         min_value=1, max_value=60, required=False,
@@ -251,6 +258,8 @@ class SettingsForm(forms.Form):
         "venue_reminder_every_days": "venue-reminder-every-days",
         "venue_reminder_urgent_every_days": "venue-reminder-urgent-every-days",
         "venue_reminder_urgent_within_days": "venue-reminder-urgent-within-days",
+        "open_call_rungs": "open-call-rungs",
+        "open_call_months": "open-call-months",
     }
 
     @classmethod
@@ -268,6 +277,18 @@ class SettingsForm(forms.Form):
 
     def clean_invitation_nudge_days(self):
         return day_list(self.cleaned_data["invitation_nudge_days"])
+
+    def clean_open_call_rungs(self):
+        from .models import Training
+
+        codes = [c.strip().upper() for c in self.cleaned_data["open_call_rungs"].split(",") if c.strip()]
+        known = set(Training.objects.filter(kind=Training.Kind.LADDER).values_list("code", flat=True))
+        unknown = [c for c in codes if c not in known]
+        if unknown or not codes:
+            raise forms.ValidationError(
+                f"Use progression codes from: {', '.join(sorted(known))}."
+            )
+        return ",".join(codes)
 
     def clean(self):
         cleaned = super().clean()

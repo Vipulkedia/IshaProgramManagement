@@ -370,6 +370,21 @@ the result with made-up details. Words in curly brackets — `{name}`, `{program
 under the editor. **Back to built-in** removes your version. WhatsApp, when it comes,
 will use the Telegram version.
 
+### 6.9b The Sadhana Support open call
+
+Sadhana Support programs are not staffed one invitation at a time. SPS and Satsang
+Ishangas are sent the next three months of them — when you add Sadhana Support programs,
+and again on the 1st of every month — and pick the dates they can do. The first to pick a
+date gets it; you are emailed who took what. On the program page their name carries
+**picked from the open call**.
+
+To take somebody off, press **Take off** beside their name on the program page. The date
+opens again for everyone.
+
+Two settings shape it: `open-call-rungs` (whose highest rung gets the list — `SPS,SATSANG`)
+and `open-call-months` (how far ahead it looks — `3`). Both are on the **Settings**
+screen.
+
 ### 6.10 Give someone a login
 
 Back office → **Logins** → *Add login*.

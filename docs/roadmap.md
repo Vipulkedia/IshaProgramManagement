@@ -110,7 +110,11 @@ seven batches, each tested and committed on its own.
 | 4 | **The centre representative's screen**, session timings per program type with the representative switch, venue-missing reminders, re-confirming teachers after a date change, support email on the brief | **built** |
 | 5 | **Adding programs on the coordinator screens** — one, or in bulk: many centres, specific dates or a monthly/weekly pattern, a checked list with clashes before anything is saved | **built** |
 | 6 | **The admin settings screen**, with the reminder on/off switch, and **message templates** — every message's wording moved to one place, an email and a Telegram version each, editable with a live preview | **built** |
-| 7 | The Sadhana Support open call | to do |
+| 7 | **The Sadhana Support open call** — the list to SPS and Satsang Ishangas on bulk add and monthly, first-to-pick claiming on a page or a Telegram button, staffing told, Take off to reopen | **built** |
+
+All thirteen changes from the review are built. What remains is data — the region's
+updated program workbook, slot templates on the programs that still lack them, venues,
+map links, stage owners, and logins for the people who will use the system.
 
 ## What is actually blocking progress now
 

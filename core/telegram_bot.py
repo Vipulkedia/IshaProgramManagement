@@ -121,6 +121,12 @@ def reply_sign_in(account):
             "You do not have a login on the website yet. Please ask your coordinator.",
             [],
         )
+    if not signin.may_sign_in_by_chat(login):
+        return (
+            "For your login, the sign-in link comes by email. Open the website's sign-in "
+            "page and choose \"Sign in with a link\".",
+            [],
+        )
     return (
         "Tap below to sign in. The link works once, for the next few days.",
         [Action("Sign in", url=signin.link_for(login.user))],

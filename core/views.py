@@ -433,6 +433,12 @@ def record_brief_answer(request, pk):
 def toggle_stage(request, pk):
     stage = get_object_or_404(models.ProgramStageStatus.objects.select_related("program"), pk=pk)
     access.check_program(request.user, EDIT, stage.program)
+    if stage.program.status in lifecycle.SETTLED:
+        messages.error(
+            request,
+            f"This program is {stage.program.get_status_display().lower()}, so its milestones are closed.",
+        )
+        return redirect("program_detail", pk=stage.program_id)
     person = access.person_for(request.user)
 
     program = stage.program
@@ -756,8 +762,12 @@ def teacher_detail(request, pk):
     )
     today = timezone.localdate()
 
+    # Only the programs this coordinator may see. The roster is shared — staffing needs
+    # everyone — but a coordinator for Noida learns nothing about Lucknow's programs here.
     assignments = models.Assignment.objects.filter(
-        teacher=teacher, withdrawn_at__isnull=True
+        teacher=teacher,
+        withdrawn_at__isnull=True,
+        teacher_slot__program__in=access.programs_for(request.user),
     ).select_related(
         "teacher_slot",
         "teacher_slot__program",
@@ -1048,6 +1058,14 @@ def calendar_months(marked, today, months=MONTHS_SHOWN):
     return grids
 
 
+def calendar_end(today, months=MONTHS_SHOWN):
+    """The last day the calendar shows."""
+    month = today.month - 1 + months
+    year, month = today.year + month // 12, month % 12
+    first_after = today.replace(year=year, month=month + 1, day=1)
+    return first_after - timedelta(days=1)
+
+
 def parse_day(text):
     from datetime import date
 
@@ -1077,7 +1095,7 @@ def my_dates(request):
         action = request.POST.get("action")
         if action == "calendar":
             picked = {parse_day(part) for part in request.POST.get("days", "").split(",")}
-            dates.replace(teacher, kind, {d for d in picked if d})
+            dates.replace_window(teacher, kind, {d for d in picked if d}, calendar_end(today))
             messages.success(request, "Saved. Coordinators will see these days straight away.")
         elif action in {"add", "remove"}:
             start = parse_day(request.POST.get("start"))
@@ -1450,8 +1468,9 @@ def message_template_edit(request, kind, channel):
 def connect_telegram(request, pk):
     """Issue a personal connection link and email it to the teacher.
 
-    The link is shown on screen too, because plenty of teachers have no email address
-    on file and a coordinator will paste it into WhatsApp by hand.
+    The link is shown on screen only for a teacher with no email address on file, for a
+    coordinator to paste into WhatsApp by hand. Anyone holding the link can tie their own
+    Telegram to this person, so it is never shown when it could simply be emailed.
     """
     teacher = get_object_or_404(models.Teacher.objects.select_related("person"), pk=pk)
     if not channels.telegram.is_configured():
@@ -1467,10 +1486,15 @@ def connect_telegram(request, pk):
 
     if account and account.is_linked:
         messages.info(request, f"{teacher.person.full_name} is already connected.")
+    elif account and account.link_token and teacher.person.email:
+        messages.success(request, "A connection link has been emailed to them.")
     elif account and account.link_token:
         link = channels.telegram.link_url(account.link_token)
-        sent = " It has been emailed to them." if notification and teacher.person.email else ""
-        messages.success(request, f"Connection link: {link}{sent}")
+        messages.success(
+            request,
+            f"They have no email on file, so here is their connection link to send them "
+            f"privately: {link}",
+        )
     else:
         messages.error(request, "Could not create a connection link.")
     return redirect("teacher_detail", pk=pk)

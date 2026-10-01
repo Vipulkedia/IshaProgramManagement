@@ -67,6 +67,17 @@ def login_for_person(person):
     return Login.objects.create(user=user, person=person, role=Login.Role.TEACHER)
 
 
+def may_sign_in_by_chat(login):
+    """Whether a sign-in link may go to this login's Telegram.
+
+    Only for teachers. A Telegram chat is tied to a person by a connection link, and a
+    coordinator can be shown that link to pass on by hand — so the chat is good enough
+    proof of identity to see one teacher's own programs, and not good enough for a
+    login that can change other people's. Everybody else's link goes by email.
+    """
+    return login is not None and login.role == Login.Role.TEACHER
+
+
 def person_for_email(email):
     email = (email or "").strip()
     if not email:
@@ -87,7 +98,7 @@ def send_link(person):
     login = login_for_person(person)
     if login is None:
         return False
-    notification = notify.queue_sign_in(person)
+    notification = notify.queue_sign_in(person, chat_allowed=may_sign_in_by_chat(login))
     if notification is None:
         return False
     return bool(notify.send_one(notification))

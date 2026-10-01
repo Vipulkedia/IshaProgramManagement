@@ -94,6 +94,18 @@ def replace(teacher, kind, days, today=None, note=""):
     return rows
 
 
+def replace_window(teacher, kind, days, until, today=None):
+    """:func:`replace`, for a calendar showing only today to ``until``.
+
+    Days marked beyond what the calendar showed — a range typed for next summer, an
+    ``/away`` sent to the bot — are kept, since the person never saw them to unmark.
+    """
+    today = today or timezone.localdate()
+    beyond = {d for d in marked_days(teacher, kind, today) if d > until}
+    shown = {d for d in days if today <= d <= until}
+    return replace(teacher, kind, beyond | shown, today=today)
+
+
 def add_range(teacher, kind, start, end, today=None, note=""):
     """Add a from–to range on top of what is already marked."""
     days = marked_days(teacher, kind, today) | set(days_in(start, end))

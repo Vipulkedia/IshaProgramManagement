@@ -404,6 +404,11 @@ Then, depending on the role:
 | Custom | What they may do — **add**, **edit** (which includes staffing), **delete** — and the program types and centres |
 | Teacher | Nothing. You rarely need this: a teacher who asks for a sign-in link gets a login by themselves |
 
+Sign-in links for anyone above a teacher go **by email only**, never Telegram — so make
+sure admins, staffing coordinators and centre representatives have an email on file.
+The Telegram connection link is shown on screen only for a teacher with no email, for
+you to send them privately; never paste it into a group.
+
 To take a login away, untick **Active** on their user, or delete the login. Changing
 somebody's role to Admin, or away from it, also gives or takes the back office.
 

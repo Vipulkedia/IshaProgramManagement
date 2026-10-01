@@ -23,7 +23,7 @@ IE teachers are not sent every practice session in the region.
 import logging
 from datetime import timedelta
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
@@ -87,6 +87,13 @@ def open_slots():
         .filter(filled=False, asked=False)
         .select_related("program", "program__program_type", "program__centre", "program__language", "required_training")
         .order_by("program__start_date", "program__centre__name", "sort_order")
+    )
+
+
+def is_still_open(slot):
+    return not (
+        Assignment.objects.filter(teacher_slot=slot, withdrawn_at__isnull=True).exists()
+        or Invitation.objects.filter(teacher_slot=slot, status=Invitation.Status.PENDING).exists()
     )
 
 
@@ -177,12 +184,23 @@ def claim(teacher, program):
             for a in Assignment.objects.filter(teacher_slot__program=program, withdrawn_at__isnull=True)
         ):
             return False, "You are already on this program."
+        # Checked again now the rows are locked: on Postgres a second teacher waits here
+        # for the first, and must see the slot the first one just filled as filled.
+        slots = [s for s in slots if is_still_open(s)]
         slot = next((s for s in slots if can_take(teacher, s)), None)
         if slot is None:
             if not slots:
                 return False, f"Sorry — {program.program_type.name} on {notify.when(program)} has just been taken."
             return False, "You cannot take this one: it clashes with your dates, or needs a different training or language."
-        assignment = Assignment.objects.create(teacher_slot=slot, teacher=teacher, picked_by_teacher=True)
+        try:
+            with transaction.atomic():
+                assignment = Assignment.objects.create(
+                    teacher_slot=slot, teacher=teacher, picked_by_teacher=True
+                )
+        except IntegrityError:
+            # SQLite has no row locks, so two presses can still meet here. The database
+            # keeps one teacher per slot; the second is simply told.
+            return False, f"Sorry — {program.program_type.name} on {notify.when(program)} has just been taken."
 
     tell_staffing(assignment)
     inviting.refresh_brief(program)

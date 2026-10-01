@@ -68,7 +68,10 @@ link gets a teacher login on the spot.
 
 Most volunteers sign in with a **link** rather than a password: they type their email at
 `/sign-in/`, or send `/signin` to the Telegram bot, and tap what arrives. A link works
-once and lapses after three days. The rules are in [core/models/access.py](core/models/access.py)
+once and lapses after three days. **Only teachers can be signed in by Telegram.** A chat
+is tied to a person by a connection link that a coordinator may have passed on by hand,
+which is proof enough to see one teacher's own programs and not enough for a login that
+changes other people's; everyone else's link goes by email. The rules are in [core/models/access.py](core/models/access.py)
 and are applied in one place, [core/access.py](core/access.py).
 
 Answering an invitation never needs a login. A teacher taps a button in Telegram or a

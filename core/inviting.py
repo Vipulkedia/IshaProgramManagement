@@ -160,6 +160,8 @@ def send_invitation(slot, teacher):
     database enforces both, but failing here gives a coordinator a sentence they can
     act on instead of an integrity error.
     """
+    if slot.program.status in {"cancelled", "completed"}:
+        raise ValueError(f"That program is {slot.program.get_status_display().lower()}.")
     if slot.assignments.filter(withdrawn_at__isnull=True).exists():
         raise ValueError("That slot already has a teacher.")
     if slot.invitations.filter(status=Invitation.Status.PENDING).exists():

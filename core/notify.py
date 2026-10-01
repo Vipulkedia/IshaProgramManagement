@@ -546,7 +546,7 @@ def queue_cancellation(program, person):
         **worded("cancelled", wording.context_for(program, person)),
         scheduled_for=timezone.now(),
         program=program,
-        dedupe_key=f"cancelled:{program.pk}:{person.pk}",
+        dedupe_key=f"cancelled:{program.pk}:{person.pk}:{timezone.now():%Y%m%d%H%M%S%f}",
     )
 
 
@@ -636,7 +636,9 @@ def queue_dates_changed(program, before):
             **worded("dates_changed", wording.context_for(program, person, old_dates=before)),
             scheduled_for=timezone.now(),
             program=program,
-            dedupe_key=f"dates:{program.pk}:{person.pk}:{program.start_date}:{program.end_date}",
+            # Stamped with the moment, not the dates: moving a program there and back is
+            # two changes, and staffing should hear about both.
+            dedupe_key=f"dates:{program.pk}:{person.pk}:{timezone.now():%Y%m%d%H%M%S%f}",
             send_by=Notification.Channel.EMAIL,
         )
         queued += bool(row)
@@ -701,7 +703,7 @@ def queue_slot_freed(assignment, reason):
     )
 
 
-def queue_sign_in(person):
+def queue_sign_in(person, chat_allowed=False):
     """A one-tap sign-in link, to go out at once.
 
     The link is not in the stored body — :func:`render` adds it as the message is sent —
@@ -720,6 +722,7 @@ def queue_sign_in(person):
         body=body,
         scheduled_for=timezone.now(),
         dedupe_key="",
+        send_by="" if chat_allowed else Notification.Channel.EMAIL,
     )
 
 
@@ -800,9 +803,21 @@ def render_for(notification):
     goes out in its email wording everywhere, as it always did.
     """
     base = render(notification)
+    email_actions = base.actions
+    if notification.kind == Notification.Kind.OPEN_CALL:
+        # The email copy points at the page rather than signing in: emails get forwarded,
+        # and a forwarded sign-in link is somebody else's login. The chat copy is in the
+        # person's own Telegram, so it may carry one.
+        email_actions = [
+            Action(a.label, url=channels.site_url("/my/open-call/")) if "/sign-in/" in a.url else a
+            for a in base.actions
+            if a.url
+        ]
 
     def message_for(channel_name):
-        if channel_name == Notification.Channel.EMAIL or not notification.chat_body:
+        if channel_name == Notification.Channel.EMAIL:
+            return Message(subject=base.subject, body=base.body, actions=email_actions)
+        if not notification.chat_body:
             return base
         return Message(subject=notification.chat_subject, body=notification.chat_body, actions=base.actions)
 

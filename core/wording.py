@@ -374,15 +374,14 @@ def template_for(kind, channel):
 def compose(kind, context):
     """Every version of one message: ``{"email": (subject, body), "chat": (subject, body)}``.
 
-    The chat version falls back to the email subject when it has none of its own, so
-    a Telegram message always opens with something to say what it is about.
+    A chat version with no subject of its own goes out as its body alone — Telegram
+    shows the subject as the message's first line, and a short chat message reads
+    better starting straight in.
     """
     result = {}
     for channel in (EMAIL, CHAT):
         subject, body = template_for(kind, channel)
         result[channel] = (fill(subject, context), fill(body, context))
-    if not result[CHAT][0]:
-        result[CHAT] = ("", result[CHAT][1])
     return result
 
 

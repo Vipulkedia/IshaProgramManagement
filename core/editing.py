@@ -37,19 +37,16 @@ def normalise_phone(number):
 def person_for_coordinator(name, phone):
     """The Person behind a coordinator typed in as a name and a number.
 
-    Matched on the number, since names are spelled several ways and numbers are not.
-    Somebody new is added to the people list. A teacher cannot be a program coordinator
-    — the region's own rule — so a number belonging to one is refused.
+    Matched on the number only. Names are spelled several ways, and two different people
+    share one often enough — matching on a name would hand one Anita Sharma's program to
+    another. A number nobody has yet is somebody new. A teacher cannot be a program
+    coordinator — the region's own rule — so a number belonging to one is refused.
     """
     name = (name or "").strip()
     phone = normalise_phone(phone)
     if not name and not phone:
         return None
-    person = None
-    if phone:
-        person = Person.objects.filter(whatsapp_number=phone).first()
-    if person is None and name:
-        person = Person.objects.filter(full_name__iexact=name, whatsapp_number="").first()
+    person = Person.objects.filter(whatsapp_number=phone).first() if phone else None
     if person is not None and hasattr(person, "teacher"):
         raise ValidationError(
             f"{person.full_name} is a teacher, and a teacher cannot also be a program coordinator."
@@ -68,13 +65,20 @@ def person_for_coordinator(name, phone):
 
 @transaction.atomic
 def set_coordinators(program, entries):
-    """Make ``entries`` — (name, phone) pairs — the program's coordinators, in order."""
+    """Make ``entries`` — (name, phone) pairs — the program's first coordinators.
+
+    The form shows the first two coordinators, so it can replace only those two. Anyone
+    beyond them — a third the back office added — is left exactly where they were.
+    """
+    shown = list(program.coordinators.order_by("pk")[: len(entries)])
     people = []
     for name, phone in entries:
         person = person_for_coordinator(name, phone)
         if person is not None and person not in people:
             people.append(person)
-    program.coordinators.exclude(person__in=people).delete()
+    for row in shown:
+        if row.person not in people:
+            row.delete()
     for person in people:
         ProgramCoordinator.objects.get_or_create(program=program, person=person)
     return people

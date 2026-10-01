@@ -5,10 +5,11 @@ Day-to-day work happens on the coordinator pages; only admins reach this.
 """
 
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
-from . import models
+from . import lifecycle, models
 
 
 # --------------------------------------------------------------------------- logins
@@ -397,7 +398,7 @@ class ProgramCoordinatorInline(admin.TabularInline):
 class ProgramStageStatusInline(admin.TabularInline):
     model = models.ProgramStageStatus
     extra = 0
-    readonly_fields = ["completed_at", "completed_by"]
+    readonly_fields = ["completed_at", "completed_by", "completed_automatically"]
 
 
 class ProgramRegistrationInline(admin.StackedInline):
@@ -457,6 +458,11 @@ class ProgramAdmin(admin.ModelAdmin):
         a session may already carry an attendance headcount, and a milestone already
         marked done is a record of what happened.
         """
+        status_by_hand = change and "status" in form.changed_data
+        if status_by_hand and obj.status == models.Program.Status.WEBLISTED and not obj.weblisted_at:
+            # Weblisted means "the weblisted date is filled in". Setting the status
+            # without one would be undone the next time anything changed.
+            obj.weblisted_at = timezone.now()
         super().save_model(request, obj, form, change)
 
         if not change:
@@ -481,6 +487,41 @@ class ProgramAdmin(admin.ModelAdmin):
                 "Days already recorded were kept — check the Sessions below if the "
                 "program got shorter.",
             )
+
+        if status_by_hand and obj.status == models.Program.Status.CANCELLED:
+            freed = lifecycle.free_everyone(obj)
+            self.message_user(
+                request,
+                f"Cancelled. {freed['teachers']} teacher(s) freed and told, "
+                f"{freed['invitations']} open invitation(s) taken back.",
+            )
+
+    def save_related(self, request, form, formsets, change):
+        """Sync once everything is saved — the slots in the inline below included.
+
+        Skipped when somebody has just set the status by hand: they are correcting what
+        the system worked out, and it must not overrule them on the same click. It will
+        catch up the next time a fact about the program changes.
+        """
+        super().save_related(request, form, formsets, change)
+        program = form.instance
+        if not (change and "status" in form.changed_data):
+            lifecycle.sync(program)
+            program.refresh_from_db(fields=["status"])
+        if program.weblisted_at and not program.is_fully_staffed:
+            self.message_user(
+                request,
+                f"Heads up: this program is weblisted with {program.staffing_summary} "
+                "teacher slots filled.",
+                level=messages.WARNING,
+            )
+
+    def get_actions(self, request):
+        # Programs are cancelled, not deleted. One can still be deleted on its own page
+        # — a duplicate, say — but never a whole page of them with one tick-box slip.
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
 
 
 @admin.register(models.Session)

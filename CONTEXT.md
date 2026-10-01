@@ -24,7 +24,7 @@ One scheduled run of a Program Type: a region + centre + venue + date range + as
 _Avoid_: Batch, event, run
 
 **Program Status**:
-Where a Program is in its life: Planned (dates fixed with centres, up to a year ahead) → Venue Confirmed → Staffed (Ishangas allocated and emailed) → Weblisted (published for registration; set manually by a person) → Completed. Cancelled is reachable from any state before Completed. Full staffing before weblisting is expected but not enforced — the system warns, not blocks.
+Where a Program is in its life: Planned → Venue Confirmed or Staffed (either can come first) → Weblisted → Completed. **Worked out by the system** from what it can see: a venue on the program, every Teacher Slot filled, a weblisted date, the last day passed. A person can still set it by hand to correct it. Shown alongside two ticks, **Venue ✓** and **Teachers ✓**, because the status alone can only say the furthest step reached. A program becomes Completed only if it was weblisted; one whose last day passes without being weblisted is flagged on the board as *Past — needs closing* for a person to look at. Cancelled is reachable from any state before Completed, is always a person's decision, and frees the program's teachers at once. Programs are cancelled, never deleted, except by an admin removing a true mistake. Full staffing before weblisting is expected but not enforced — the system warns, not blocks.
 _Avoid_: Stage, phase
 
 **Session**:
@@ -154,7 +154,7 @@ A link that opens a Venue in a maps app, pasted in from Google Maps' Share butto
 _Avoid_: Directions, coordinates, pin
 
 **Venue Confirmation**:
-The centre's agreement that a Venue is available for a Program — a distinct milestone, due 10 weeks ahead (3 weeks for Satsang). Tracked per Program as Awaited, Confirmed, Online, or Not Applicable.
+The centre's agreement that a Venue is available for a Program — a distinct milestone, due 10 weeks ahead (4 weeks for short programs). Ticked by the system when a venue is put on the program; ticked by hand for a hired hall the system has no record of. Tracked per Program as Awaited, Confirmed, Online, or Not Applicable.
 
 **Property**:
 A Venue the organization owns. Preferred by default when scheduling at its Centre. A Centre can have more than one.
@@ -197,7 +197,7 @@ _Avoid_: Leave, time off
 A computed signal about whether a teacher can take a Program, layered by reliability: (1) existing Assignments — authoritative; (2) dates the teacher has declared themselves. Missing data is "unknown", never "unavailable": a teacher who has told us nothing is still shown.
 
 **Stage Deadline**:
-The point by which a process milestone must be done, counted backwards in weeks from the Program's start: dates fixed ~1 year, Venue Confirmation 10 weeks, allocation 9 weeks, Invitations 8 weeks, Weblisting 8 weeks. Satsang and practice-correction programs run a compressed 3–4 week cycle. Programs are watched in buckets (>12 weeks, 10–12, 8–10, 6–8, 5–6, <5 weeks to start).
+The point by which a process milestone must be done, counted backwards in weeks from the Program's start: dates fixed ~1 year, Venue Confirmation 10 weeks, Teachers Invited 9 weeks, Teachers Confirmed 8 weeks, Weblisting 8 weeks. Short programs (Sadhana Support, Devi, Nurturing, Outreach, Events) run a compressed cycle: dates 12 weeks, venue 4, teachers invited 3, confirmed 3, weblisting 3. Picking a teacher sends the invitation, so Teachers Invited is ticked by the system once every slot has been asked, and Teachers Confirmed once every one has said yes. The venue milestone ticks itself when a venue is added, and weblisting when the weblisted date is filled in. A milestone a person ticks stays ticked; one the system ticked is unticked again if its fact stops being true. Programs are watched in buckets (>12 weeks, 10–12, 8–10, 6–8, 5–6, <5 weeks to start).
 These come from the region's Process and Timelines tab. Some cells there carry a stray "NOT CONFIRMED" note; the region has confirmed that note is a mistake and the figures stand.
 _Avoid_: SLA, due date
 

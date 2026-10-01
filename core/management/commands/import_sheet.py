@@ -424,7 +424,7 @@ class Command(BaseCommand):
             if venue_status == "confirmed":
                 done.add("venue_confirmation")
             if staffing_status == "confirmed & emailed":
-                done |= {"allocation", "invitations"}
+                done |= {"teachers_invited", "teachers_confirmed"}
             if weblisted:
                 done.add("weblisting")
             for code in done:

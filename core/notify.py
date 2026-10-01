@@ -470,6 +470,24 @@ def queue_chat_link(person, provider=ChatAccount.Provider.TELEGRAM):
     )
 
 
+def queue_cancellation(program, person):
+    """Tell a teacher a program they were on has been cancelled, and they are free."""
+    body = (
+        f"Namaskaram {person.full_name},\n\n"
+        f"{describe(program)} has been cancelled, so you are no longer needed for it "
+        f"and those dates are free again.\n\n{program_lines(program)}"
+    ) + SIGNOFF
+    return queue(
+        Notification.Kind.CANCELLED,
+        person,
+        subject=f"Cancelled: {program.program_type.name}, {when(program)}",
+        body=body,
+        scheduled_for=timezone.now(),
+        program=program,
+        dedupe_key=f"cancelled:{program.pk}:{person.pk}",
+    )
+
+
 def queue_sign_in(person):
     """A one-tap sign-in link, to go out at once.
 
@@ -493,8 +511,15 @@ def queue_sign_in(person):
 
 
 def queue_all(today=None):
-    """Every sweep, in one call. What the cron actually runs."""
+    """Every sweep, in one call. What the cron actually runs.
+
+    Statuses go first: a program that became Completed overnight should not then be
+    sent a reminder about itself.
+    """
+    from . import lifecycle
+
     return {
+        "statuses brought up to date": lifecycle.sync_all(today),
         "stage alerts": queue_stage_alerts(today),
         "program reminders": queue_program_reminders(today),
         "weblisted": queue_weblisted(today),

@@ -218,7 +218,7 @@ class NotificationQueueTests(ChannelFixture):
 
     def test_a_late_milestone_is_chased_weekly_not_daily(self):
         owner = models.Person.objects.create(full_name="Stage Owner", email="o@example.org")
-        stage = models.ProcessStage.objects.get(code="allocation")
+        stage = models.ProcessStage.objects.get(code="teachers_invited")
         models.StageOwner.objects.create(
             program_category=self.category, process_stage=stage, person=owner
         )

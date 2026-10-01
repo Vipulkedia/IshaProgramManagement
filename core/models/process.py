@@ -12,7 +12,7 @@ from django.utils import timezone
 
 
 class ProcessStage(models.Model):
-    """Dates fixed, venue confirmation, allocation, invitations, weblisting."""
+    """Dates fixed, venue confirmation, teachers invited, teachers confirmed, weblisting."""
 
     code = models.SlugField(max_length=40, unique=True)
     name = models.CharField(max_length=100)
@@ -94,6 +94,14 @@ class ProgramStageStatus(models.Model):
     completed_by = models.ForeignKey(
         "core.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="completed_stages"
     )
+    completed_automatically = models.BooleanField(
+        default=False,
+        help_text=(
+            "Ticked by the system because what it stands for became true — a venue was "
+            "added, every slot was filled. The system may untick these if that stops "
+            "being true. A tick a person made is never undone automatically."
+        ),
+    )
 
     class Meta:
         ordering = ["program", "process_stage__sort_order"]
@@ -123,14 +131,33 @@ class ProgramStageStatus(models.Model):
         )
 
     def mark_done(self, person=None):
+        """Ticked by a person. It stays ticked until a person unticks it."""
         self.status = self.Status.DONE
         self.completed_at = timezone.now()
         self.completed_by = person
-        self.save(update_fields=["status", "completed_at", "completed_by"])
+        self.completed_automatically = False
+        self.save(
+            update_fields=["status", "completed_at", "completed_by", "completed_automatically"]
+        )
+
+    def mark_pending(self):
+        self.status = self.Status.PENDING
+        self.completed_at = None
+        self.completed_by = None
+        self.completed_automatically = False
+        self.save(
+            update_fields=["status", "completed_at", "completed_by", "completed_automatically"]
+        )
 
 
 def create_stage_statuses(program):
-    """Give a program one row per stage, with due dates from its category's rules."""
+    """Give a program one row per stage, with due dates from its category's rules.
+
+    Ends by syncing, so a program added with its venue already chosen starts with the
+    venue milestone ticked rather than waiting for something else to change.
+    """
+    from core import lifecycle
+
     created = []
     rules = StageDeadlineRule.objects.filter(
         program_category=program.program_type.category
@@ -142,6 +169,7 @@ def create_stage_statuses(program):
             defaults={"due_date": program.start_date - timedelta(weeks=rule.weeks_before)},
         )
         created.append(status)
+    lifecycle.sync(program)
     return created
 
 

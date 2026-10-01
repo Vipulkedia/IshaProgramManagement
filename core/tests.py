@@ -265,10 +265,17 @@ class StageDeadlineTests(TestCase):
         self.assertEqual(status.due_date, date(2026, 12, 1) - timedelta(weeks=10))
 
     def test_sadhana_support_runs_a_compressed_cycle(self):
+        """Short programs want the venue four weeks ahead and the teachers three."""
         program = self.make_program("SADHANA_SUPPORT", date(2026, 12, 1))
         models.create_stage_statuses(program)
-        status = program.stage_statuses.get(process_stage__code="venue_confirmation")
-        self.assertEqual(status.due_date, date(2026, 12, 1) - timedelta(weeks=3))
+        due = {
+            row.process_stage.code: row.due_date
+            for row in program.stage_statuses.select_related("process_stage")
+        }
+        start = date(2026, 12, 1)
+        self.assertEqual(due["venue_confirmation"], start - timedelta(weeks=4))
+        self.assertEqual(due["teachers_invited"], start - timedelta(weeks=3))
+        self.assertEqual(due["teachers_confirmed"], start - timedelta(weeks=3))
 
     def test_a_past_due_pending_stage_is_overdue(self):
         program = self.make_program("IE", timezone.localdate() + timedelta(days=7))

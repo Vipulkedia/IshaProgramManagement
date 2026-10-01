@@ -22,7 +22,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from . import access, briefing, channels, inviting, models, notify, telegram_bot
+from . import access, briefing, channels, inviting, lifecycle, models, notify, telegram_bot
 from .access import ADMIN, EDIT, STAFF, VIEW
 
 logger = logging.getLogger(__name__)
@@ -131,6 +131,16 @@ def dashboard(request):
         for name, rows in sorted(by_stage.items(), key=lambda item: -len(item[1]))
     ]
 
+    # Last day gone, never weblisted. The system will not call these Completed on a
+    # guess, so somebody has to look: close them, or cancel them if they never ran.
+    past_due = (
+        access.programs_for(request.user)
+        .exclude(status__in=lifecycle.SETTLED)
+        .filter(end_date__lt=today, weblisted_at__isnull=True)
+        .select_related("program_type", "centre")
+        .order_by("-end_date")
+    )
+
     understaffed = [
         program
         for program in live_programs(request.user)
@@ -151,6 +161,8 @@ def dashboard(request):
             "soon": soon,
             "later_count": later_count,
             "grouped": grouped,
+            "past_due": past_due[:12],
+            "past_due_total": past_due.count(),
             "understaffed": understaffed[:12],
             "understaffed_total": len(understaffed),
             "upcoming_count": live_programs(request.user).count(),
@@ -276,6 +288,10 @@ def program_detail(request, pk):
         {
             "nav": "programs",
             "program": program,
+            "ticks": lifecycle.ticks(program),
+            "needs_closing": lifecycle.needs_closing(program, today),
+            "can_cancel": access.can(request.user, EDIT, program)
+            and program.status not in lifecycle.SETTLED,
             "can_staff": access.can(request.user, STAFF, program),
             "can_edit": access.can(request.user, EDIT, program),
             "stages": stages,
@@ -383,17 +399,69 @@ def toggle_stage(request, pk):
     access.check_program(request.user, EDIT, stage.program)
     person = access.person_for(request.user)
 
+    program = stage.program
+    weblisting = stage.process_stage.code == lifecycle.WEBLISTING
+
     if stage.status == models.ProgramStageStatus.Status.DONE:
-        stage.status = models.ProgramStageStatus.Status.PENDING
-        stage.completed_at = None
-        stage.completed_by = None
-        stage.save(update_fields=["status", "completed_at", "completed_by"])
+        stage.mark_pending()
+        if weblisting and program.weblisted_at:
+            # The weblisted date and this milestone are one fact. Undoing one undoes both.
+            program.weblisted_at = None
+            program.save(update_fields=["weblisted_at"])
         messages.success(request, f"{stage.process_stage.name} put back to still-to-do.")
     else:
         stage.mark_done(person)
+        if weblisting and not program.weblisted_at:
+            program.weblisted_at = timezone.now()
+            program.save(update_fields=["weblisted_at"])
         messages.success(request, f"{stage.process_stage.name} marked done.")
+        if weblisting and not program.is_fully_staffed:
+            messages.warning(
+                request,
+                f"Heads up: this program is weblisted with {program.staffing_summary} "
+                "teacher slots filled.",
+            )
 
+    # Unticking something that is still true — the venue is on the program, say — is
+    # ticked straight back by this, which is right: the milestone follows the fact.
+    lifecycle.sync(program)
     return redirect("program_detail", pk=stage.program_id)
+
+
+@access.requires(EDIT)
+@require_POST
+def close_program(request, pk):
+    """A person saying a past program did run, though it was never weblisted."""
+    program = get_object_or_404(models.Program, pk=pk)
+    access.check_program(request.user, EDIT, program)
+    if not lifecycle.needs_closing(program):
+        messages.error(request, "Only a program whose last day has passed can be closed here.")
+        return redirect("program_detail", pk=pk)
+    models.Program.objects.filter(pk=pk).update(status=models.Program.Status.COMPLETED)
+    messages.success(request, f"{program.program_type.name} marked completed.")
+    return redirect("program_detail", pk=pk)
+
+
+@access.requires(EDIT)
+@require_POST
+def cancel_program(request, pk):
+    """Cancel a program. Its teachers are freed and told at once.
+
+    Programs are always cancelled rather than deleted, so the record of what was planned
+    and what happened to it survives.
+    """
+    program = get_object_or_404(models.Program, pk=pk)
+    access.check_program(request.user, EDIT, program)
+    if program.status in {models.Program.Status.CANCELLED, models.Program.Status.COMPLETED}:
+        messages.error(request, f"This program is already {program.get_status_display().lower()}.")
+        return redirect("program_detail", pk=pk)
+    freed = lifecycle.cancel(program)
+    messages.success(
+        request,
+        f"{program.program_type.name} cancelled. {freed['teachers']} teacher(s) freed and "
+        f"told; {freed['invitations']} open invitation(s) taken back.",
+    )
+    return redirect("program_detail", pk=pk)
 
 
 @access.requires(STAFF)

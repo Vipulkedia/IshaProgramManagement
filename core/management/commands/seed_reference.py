@@ -2,6 +2,10 @@
 
 Idempotent - safe to run repeatedly. Values here are the region's starting point and
 are all editable in the admin afterwards; nothing is hard-coded in application logic.
+
+Deadline rules and settings are only ever *added* here, never overwritten: they are the
+two things an admin is expected to tune, and a re-run must not quietly put them back.
+Changing a seeded value for a database that already exists is a migration's job.
 """
 
 from django.core.management.base import BaseCommand
@@ -67,14 +71,31 @@ CATEGORIES = [
 STAGES = [
     ("dates_fixed", "Program dates fixed with centres", 1),
     ("venue_confirmation", "Venue confirmation from centre", 2),
-    ("allocation", "Teacher allocation finalised", 3),
-    ("invitations", "Schedule emails / invitations sent", 4),
+    ("teachers_invited", "Teachers invited", 3),
+    ("teachers_confirmed", "Teachers confirmed", 4),
     ("weblisting", "Weblisting", 5),
 ]
 
-# Weeks before the program start, taken from the region's Process and Timelines tab.
-LONG_CYCLE = {"dates_fixed": 52, "venue_confirmation": 10, "allocation": 9, "invitations": 8, "weblisting": 8}
-SHORT_CYCLE = {"dates_fixed": 12, "venue_confirmation": 3, "allocation": 4, "invitations": 3, "weblisting": 3}
+# Weeks before the program start. From the region's Process and Timelines tab, with the
+# short cycle's venue and teacher dates swapped in the October 2026 review: the venue is
+# now wanted four weeks ahead and the teachers three.
+#
+# Picking a teacher sends their invitation, so "teachers invited" is ticked the moment
+# every slot has been asked and "teachers confirmed" once every one has said yes.
+LONG_CYCLE = {
+    "dates_fixed": 52,
+    "venue_confirmation": 10,
+    "teachers_invited": 9,
+    "teachers_confirmed": 8,
+    "weblisting": 8,
+}
+SHORT_CYCLE = {
+    "dates_fixed": 12,
+    "venue_confirmation": 4,
+    "teachers_invited": 3,
+    "teachers_confirmed": 3,
+    "weblisting": 3,
+}
 
 CYCLE_BY_CATEGORY = {
     "IE": LONG_CYCLE,
@@ -175,7 +196,7 @@ class Command(BaseCommand):
             category = models.ProgramCategory.objects.get(code=category_code)
             for stage_code, weeks in cycle.items():
                 stage = models.ProcessStage.objects.get(code=stage_code)
-                models.StageDeadlineRule.objects.update_or_create(
+                models.StageDeadlineRule.objects.get_or_create(
                     program_category=category,
                     process_stage=stage,
                     defaults={"weeks_before": weeks},
@@ -188,9 +209,13 @@ class Command(BaseCommand):
         self.say(f"Facilities: {models.Facility.objects.count()}")
 
         for key, value, description in SETTINGS:
-            models.Setting.objects.update_or_create(
+            setting, created = models.Setting.objects.get_or_create(
                 key=key, defaults={"value": value, "description": description}
             )
+            if not created and setting.description != description:
+                # The wording is ours to keep current; the value is the admin's.
+                setting.description = description
+                setting.save(update_fields=["description"])
         self.say(f"Settings: {models.Setting.objects.count()}")
 
         self.say(self.style.SUCCESS("Reference data seeded."))

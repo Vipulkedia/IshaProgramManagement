@@ -91,6 +91,37 @@
   <div class="card"><div class="empty">Nothing is overdue or due in the next {{ soon_days }} days.</div></div>
 {% endif %}
 
+{% if past_due %}
+  <div class="card">
+    <div class="card-head">
+      <h2>Past — needs closing</h2>
+      <span class="note">last day gone, never weblisted &middot; mark completed if it ran, cancel if it did not</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Program</th><th>Centre</th><th class="nowrap">Ended</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          {% for program in past_due %}
+            <tr>
+              <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a></td>
+              <td>{{ program.centre.name|default:"&mdash;" }}</td>
+              <td class="nowrap">{{ program.end_date|date:"j M Y" }}</td>
+              <td><span class="pill status-{{ program.status }}">{{ program.get_status_display }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if past_due_total > past_due|length %}
+      <div class="card-foot">
+        <span>Showing the latest {{ past_due|length }} of {{ past_due_total }}.</span>
+      </div>
+    {% endif %}
+  </div>
+{% endif %}
+
 <div class="card">
   <div class="card-head">
     <h2>Programs still needing teachers</h2>

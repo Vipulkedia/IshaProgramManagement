@@ -129,7 +129,7 @@ Status transitions live in one place in application code. Weblisting an understa
 
 The region works to milestones counted backwards in weeks, with different lead times and owners per Program Category. These three tables make that configurable instead of hard-coded.
 
-**process_stage** — `id, code, name, sort_order` — dates fixed, venue confirmation, allocation, invitations, weblisting.
+**process_stage** — `id, code, name, sort_order` — dates fixed, venue confirmation, teachers invited, teachers confirmed, weblisting. `program_stage_status.completed_automatically` says whether the system ticked a milestone (and may untick it) or a person did (and it stays). The program's status is computed from these facts in `core/lifecycle.py`.
 
 **stage_deadline_rule** — `id, program_category_id, process_stage_id, weeks_before` — e.g. IE + venue = 10; Sadhana Support + venue = 3.
 

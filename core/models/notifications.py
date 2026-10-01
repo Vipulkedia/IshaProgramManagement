@@ -24,6 +24,7 @@ class Notification(models.Model):
         PROPOSAL = "proposal", "Next candidate proposed"
         CHAT_LINK = "chat_link", "Chat connection link"
         SIGN_IN = "sign_in", "Sign-in link"
+        CANCELLED = "cancelled", "Program cancelled"
 
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"

@@ -29,7 +29,7 @@ Then open http://127.0.0.1:8000/ and sign in. The admin back office is at `/admi
 
 | Page | What it is for |
 |---|---|
-| `/` | **What's due** — the board. Milestones grouped by stage, overdue first, with one-click "mark done". Only shows programs that have not yet happened |
+| `/` | **What's due** — the board. Milestones grouped by stage, overdue first, with one-click "mark done". Only shows programs that have not yet happened — plus **Past — needs closing**, for programs whose last day went by without being weblisted |
 | `/programs/` | Every program, filterable by status, category, centre, and free text |
 | `/programs/<id>/` | One program: milestones, teacher slots, day-wise attendance, registration figures |
 | `/staffing/` | **Slots with no teacher**, soonest first — the queue the invitation cycle is worked from |
@@ -177,8 +177,9 @@ python manage.py send_due_notifications
 python manage.py send_due_notifications --dry-run    # what is queued and due, sends nothing
 ```
 
-It does two things. First it sweeps the whole database working out which messages *ought*
-to exist — stage-due alerts to their owners, program reminders at 28/14/7/3/1 days,
+It does three things. First it brings every program's status up to date — that is how a
+weblisted program becomes Completed the morning after its last day. Then it sweeps the
+whole database working out which messages *ought* to exist — stage-due alerts to their owners, program reminders at 28/14/7/3/1 days,
 nudges on unanswered invitations, invitations past their deadline. Then it sends whatever
 has come due. Both halves are safe to repeat: every queued message carries a key
 describing what it is *about*, so a second sweep queues nothing twice, and a cron that

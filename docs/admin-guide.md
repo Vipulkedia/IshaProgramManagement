@@ -220,10 +220,32 @@ keeping, and the teacher's page stops counting the program against them either w
 
 The shortlist-and-invitation workflow that replaces this arrives in Phase 4.
 
-### 6.5 Mark a milestone done
+### 6.5 Milestones and status — mostly automatic now
 
-Easiest on the coordinator screens: open the program from `/programs/`, click **Mark
-done** on the milestone. It records who did it and when. It can be undone.
+The system ticks most milestones and moves the status by itself:
+
+| When this happens | It ticks | Status becomes |
+|---|---|---|
+| A venue is put on the program | Venue confirmation | Venue confirmed |
+| Every slot has been sent an invitation | Teachers invited | — |
+| Every slot has a teacher who said yes | Teachers confirmed | Staffed |
+| The weblisted date is filled in | Weblisting | Weblisted |
+| The last day passes, and it was weblisted | — | Completed |
+
+You still tick a milestone by hand when the system cannot see the fact — most often a
+**hired hall** that has no venue record. Open the program, click **Mark done**. A tick
+you make stays until you undo it; a tick the system made comes off again if its fact
+stops being true (a teacher drops out, say).
+
+Ticking **Weblisting** by hand fills in the weblisted date for you, and undoing it clears
+the date. Weblisting a program with empty slots is allowed, with a warning.
+
+If a program's last day passes and it was **never weblisted**, it is not marked
+completed. It appears on the board under **Past — needs closing**. Open it and press
+**It ran — mark completed**, or **Cancel program** if it never happened.
+
+You can still set the status by hand in the back office, to correct it. The system leaves
+your choice alone until something about the program changes.
 
 ### 6.6 Record attendance and registration counts
 
@@ -380,8 +402,13 @@ centre.
 
 **Prefer marking things inactive over deleting them.** Person, Teacher, Centre, Venue,
 Training, Program type and Program category all carry an **is active** tick. Unticking it
-takes the thing out of use while keeping its history. A cancelled program should get
-status **Cancelled**, not the delete button.
+takes the thing out of use while keeping its history.
+
+**Programs are cancelled, never deleted.** Press **Cancel program** on its page, or set
+the status to **Cancelled** in the back office. Either way its teachers are freed at once
+and told, open invitations are taken back, and queued messages about it are called off.
+Deleting is only for a true mistake, like a duplicate, and only one at a time: the
+back office has no bulk delete for programs.
 
 If you genuinely must delete a program, note what it was somewhere first.
 

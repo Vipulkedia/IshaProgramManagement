@@ -16,9 +16,32 @@
     <h2>Details</h2>
     <span class="note">
       <span class="pill status-{{ program.status }}">{{ program.get_status_display }}</span>
+      {% if program.status != 'cancelled' %}
+        {# Venue and teachers can arrive in either order, so each has its own tick. #}
+        <span class="pill {% if ticks.venue %}pill-ok{% else %}pill-quiet{% endif %}">Venue {% if ticks.venue %}&#10003;{% else %}&ndash;{% endif %}</span>
+        <span class="pill {% if ticks.teachers %}pill-ok{% else %}pill-quiet{% endif %}">Teachers {% if ticks.teachers %}&#10003;{% else %}&ndash;{% endif %}</span>
+      {% endif %}
       {% if me.is_admin %}<a class="btn btn-small" href="/admin/core/program/{{ program.pk }}/change/">Edit</a>{% endif %}
+      {% if needs_closing and can_cancel %}
+        <form method="post" action="{% url 'close_program' program.pk %}" style="display:inline">
+          {% csrf_token %}
+          <button class="btn btn-small" type="submit">It ran — mark completed</button>
+        </form>
+      {% endif %}
+      {% if can_cancel %}
+        <form method="post" action="{% url 'cancel_program' program.pk %}" style="display:inline"
+              onsubmit="return confirm('Cancel this program? Its teachers will be freed and told.');">
+          {% csrf_token %}
+          <button class="btn btn-small" type="submit">Cancel program</button>
+        </form>
+      {% endif %}
     </span>
   </div>
+  {% if needs_closing %}
+    <div class="card-body">
+      <p class="muted">Its last day has passed, but it was never weblisted, so the system has not marked it completed. If it ran, mark it completed; if it never happened, cancel it.</p>
+    </div>
+  {% endif %}
   <div class="card-body">
     <div class="two-col">
       <dl class="definition">

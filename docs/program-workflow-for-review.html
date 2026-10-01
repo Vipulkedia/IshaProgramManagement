@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Program Workflow — For Review</title>
+<link rel="stylesheet" href="../brand/fonts/fonts.css">
+<style>
+:root{
+  --saffron:#cf4520;--saffron-deep:#892a16;--saffron-tint:#fbeee8;
+  --gold:#cca146;--gold-deep:#8a6212;--gold-tint:#fbf2dd;
+  --paper:#faf7f0;--surface:#fff;--sand:#f5f1e9;--stone:#e4ded4;--stone-strong:#d4c9b4;
+  --ink:#28231e;--ink-soft:#464038;--ink-quiet:#676055;--ink-faint:#8a806f;
+  --ok:#3d7a5a;--ok-tint:#e9f2ec;
+  --danger:#a3291a;--danger-tint:#f9e9e4;--danger-line:#e3b3a6;
+  --sans:"Mukta","Open Sans",system-ui,"Segoe UI",Arial,sans-serif;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.5}
+main{max-width:800px;margin:0 auto;padding:32px 20px 64px;background:var(--surface)}
+@media screen and (min-width:840px){main{margin:24px auto;border:1px solid var(--stone);border-radius:10px;padding:40px 48px 56px}}
+h1{font-size:30px;line-height:1.15;margin:0 0 4px}
+h2{font-size:21px;margin:30px 0 8px;padding-top:10px;border-top:2px solid var(--saffron);color:var(--ink)}
+h2 .n{color:var(--saffron)}
+h3{font-size:17px;margin:20px 0 4px}
+h3 .n{display:inline-block;min-width:34px;color:var(--saffron);font-weight:700}
+p{margin:0 0 8px}
+ul{padding-left:20px;margin:4px 0 8px}li{margin:2px 0}
+table{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:14.5px}
+th,td{text-align:left;padding:5px 9px;border:1px solid var(--stone);vertical-align:top}
+th{background:var(--sand);font-weight:600;color:var(--ink-soft)}
+.num-col{width:28px;color:var(--ink-quiet)}
+.who{font-size:14.5px;color:var(--ink-quiet);margin:-2px 0 6px}
+.who b{color:var(--ink-soft)}
+.auto{background:var(--sand);border-left:3px solid var(--gold);padding:6px 12px;margin:8px 0;font-size:15px}
+.auto b.h{color:var(--gold-deep)}
+.auto ul{margin:2px 0 0}
+.small{font-size:13.5px;color:var(--ink-quiet)}
+
+/* cover */
+.meta{color:var(--ink-quiet);font-size:15px;margin-bottom:12px}
+.meta b{color:var(--ink-soft)}
+.how{background:var(--gold-tint);padding:10px 14px;margin:10px 0;font-size:15px}
+.sign{display:grid;grid-template-columns:2fr 1fr;gap:24px;margin:14px 0 6px;font-size:13px;color:var(--ink-quiet)}
+.sign span{display:block;height:28px;border-bottom:1px solid var(--ink-faint)}
+.toc{columns:2;column-gap:24px;list-style:none;padding:10px 14px;margin:12px 0 0;border:1px solid var(--stone);font-size:14.5px}
+.toc li{margin:1px 0}
+.toc a{color:var(--ink-soft);text-decoration:none}
+
+/* comment box — at least 1/6 of an A4 page when printed */
+.comments{border:1.5px dashed var(--stone-strong);border-radius:6px;padding:6px 14px 10px;margin:10px 0 6px;break-inside:avoid;page-break-inside:avoid}
+.comments .lbl{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--saffron-deep)}
+.comments .line{height:34px;border-bottom:1px solid var(--stone-strong)}
+
+/* diagrams: inline SVG scales to the page width, so it is never cut off */
+figure{margin:8px 0 10px;break-inside:avoid;page-break-inside:avoid}
+figure svg{display:block;width:100%;height:auto}
+figcaption{font-size:13px;color:var(--ink-quiet);margin-top:4px}
+svg text{font-family:var(--sans);fill:var(--ink);text-anchor:middle}
+svg .t{font-size:13.5px;font-weight:600}
+svg .s{font-size:11.5px;fill:var(--ink-quiet);font-weight:400}
+svg .l{font-size:11.5px;fill:var(--ink-quiet);text-anchor:start}
+svg .lr{font-size:11.5px;fill:var(--saffron-deep);text-anchor:start;font-weight:600}
+svg rect.b{fill:#fff;stroke:var(--stone-strong);stroke-width:1.5}
+svg rect.hot{fill:var(--saffron-tint);stroke:var(--saffron)}
+svg rect.ok{fill:var(--ok-tint);stroke:var(--ok)}
+svg rect.gold{fill:var(--gold-tint);stroke:var(--gold)}
+svg rect.bad{fill:var(--danger-tint);stroke:var(--danger-line)}
+svg .a{fill:none;stroke:var(--ink-faint);stroke-width:1.5}
+svg .loop{fill:none;stroke:var(--saffron);stroke-width:1.5;stroke-dasharray:5 4}
+
+/* small inline flows */
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6px 0;font-size:14px}
+.chain span.x{border:1.5px solid var(--stone-strong);border-radius:6px;padding:2px 10px;background:#fff}
+.chain span.x.ok{border-color:var(--ok);background:var(--ok-tint)}
+.chain i{color:var(--ink-faint);font-style:normal}
+
+/* roles */
+.roles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 10px}
+.role{border:1px solid var(--stone);border-top:3px solid var(--gold);border-radius:6px;padding:8px 10px;font-size:14px;line-height:1.4}
+.role.admin{border-top-color:var(--saffron)}
+.role b{display:block;font-size:15px;margin-bottom:2px}
+.role .sees{color:var(--ink-quiet);font-size:12.5px;margin-top:4px}
+
+/* bulk schedule mock-up */
+.mock{font-size:13px;border:1.5px solid var(--stone-strong);border-radius:8px;overflow:hidden;margin:8px 0;break-inside:avoid;page-break-inside:avoid;max-width:600px}
+.mock .bar{background:var(--sand);padding:4px 12px;font-weight:700;border-bottom:1px solid var(--stone)}
+.mock .body{padding:8px 12px;display:grid;gap:6px}
+.mock .f{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mock .f>span:first-child{width:90px;color:var(--ink-quiet)}
+.mock .sel,.mock .chip,.mock .btn{border:1px solid var(--stone-strong);border-radius:4px;padding:0 7px}
+.mock .chip.on{background:var(--saffron-tint);border-color:var(--saffron);color:var(--saffron-deep)}
+.mock .foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;border-top:1px dashed var(--stone);padding-top:6px}
+.mock .btn.pri{background:var(--saffron);color:#fff;border-color:var(--saffron)}
+
+pre.tpl{background:var(--sand);border:1px solid var(--stone);border-radius:6px;padding:8px 14px;font-family:var(--mono);font-size:13px;line-height:1.5;margin:6px 0;max-width:480px;white-space:pre-wrap;break-inside:avoid}
+pre.tpl i{color:var(--saffron-deep);font-style:normal;font-weight:600}
+
+@media (max-width:640px){
+  .roles{grid-template-columns:1fr 1fr}
+  .toc{columns:1}
+  .sign{grid-template-columns:1fr}
+}
+
+@media print{
+  @page{size:A4;margin:12mm 13mm}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{background:#fff;font-size:10.5pt;line-height:1.42}
+  main{max-width:none;margin:0;padding:0;border:0}
+  h1{font-size:20pt}
+  h2{font-size:14pt;margin:14pt 0 5pt;padding-top:5pt;break-after:avoid;page-break-after:avoid}
+  h3{font-size:11.5pt;margin:10pt 0 2pt;break-after:avoid;page-break-after:avoid}
+  .who{font-size:9.5pt}
+  table,.roles,.keep{break-inside:avoid;page-break-inside:avoid}
+  table{font-size:9.5pt}
+  tr{break-inside:avoid}
+  th,td{padding:2.5pt 6pt}
+  .auto,.how{font-size:10pt}
+  .role{font-size:9.5pt}
+  .toc{font-size:9.5pt}
+  a{color:inherit}
+  /* 1/6 of an A4 page = 49.5 mm */
+  .comments{min-height:50mm;padding:2mm 4mm 3mm;margin:3mm 0 2mm}
+  .comments .line{height:7.6mm}
+  .comments.big-box{min-height:80mm}
+}
+</style>
+</head>
+<body>
+<main>
+
+<!-- shared arrow heads -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8a806f"/></marker>
+    <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#cf4520"/></marker>
+  </defs>
+</svg>
+
+<h1>Program workflow — for your review</h1>
+<div class="meta"><b>For:</b> Regional Coordinator, Delhi-UP &nbsp;·&nbsp; <b>Draft of:</b> 30 September 2026</div>
+<p>This paper shows how a program will move through the new system — from the day it is added to the day it is done. It covers who does each step, and what the system does on its own.</p>
+<div class="how"><b>How to review.</b> Please read each section and write your thoughts in the <b>Your comments</b> box under it. Anything is useful: something missing, something that won’t work on the ground, a better way, or a question. Sections are numbered, so you can also point to one — for example “on 4.3 …”.</div>
+<div class="sign"><div>Reviewed by<span></span></div><div>Date<span></span></div></div>
+<ul class="toc">
+  <li><a href="#glance">The journey at a glance</a></li>
+  <li><a href="#roles">1 · Who uses the system</a></li>
+  <li><a href="#status">2 · Program status</a></li>
+  <li><a href="#deadlines">3 · Deadlines</a></li>
+  <li><a href="#steps">4 · Step by step (4.0 – 4.8)</a></li>
+  <li><a href="#open">5 · Sadhana Support open call</a></li>
+  <li><a href="#anytime">6 · Things that can happen any time</a></li>
+  <li><a href="#admin">7 · What the admin can adjust</a></li>
+  <li><a href="#wording">8 · Message wording</a></li>
+  <li><a href="#need">9 · What we need from the region</a></li>
+</ul>
+
+<!-- ================= GLANCE ================= -->
+<h2 id="glance">The journey at a glance</h2>
+<figure>
+<svg viewBox="0 0 700 222" role="img" aria-label="Program journey from set-up to run">
+  <rect class="b gold" x="0" y="34" width="118" height="46" rx="7"/>
+  <text class="t" x="59" y="54">0 · Set up</text><text class="s" x="59" y="70">program types</text>
+  <path class="a" d="M118 57 H146" marker-end="url(#ah)"/>
+  <rect class="b hot" x="148" y="34" width="128" height="46" rx="7"/>
+  <text class="t" x="212" y="54">1 · Add program</text><text class="s" x="212" y="70">one or in bulk</text>
+
+  <rect x="300" y="6" width="398" height="128" rx="10" fill="none" stroke="#cca146" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <rect x="312" y="0" width="84" height="13" fill="#fff"/>
+  <text x="354" y="10" style="font-size:11px;font-weight:700;fill:#8a6212">side by side</text>
+
+  <path class="a" d="M276 57 H303 V40 H328" marker-end="url(#ah)"/>
+  <path class="a" d="M303 57 V100 H328" marker-end="url(#ah)"/>
+
+  <rect class="b" x="330" y="18" width="150" height="44" rx="7"/>
+  <text class="t" x="405" y="37">2 · Centre rep</text><text class="s" x="405" y="53">venue + details</text>
+  <rect class="b" x="330" y="78" width="130" height="44" rx="7"/>
+  <text class="t" x="395" y="97">3 · Pick teacher</text><text class="s" x="395" y="113">staffing coordinator</text>
+  <path class="a" d="M460 100 H498" marker-end="url(#ah)"/>
+  <rect class="b" x="500" y="78" width="180" height="44" rx="7"/>
+  <text class="t" x="590" y="97">4 · Invite</text><text class="s" x="590" y="113">goes out on its own</text>
+  <path class="loop" d="M560 78 V70 H440 V76" marker-end="url(#ahr)"/>
+  <text class="lr" x="566" y="73">if no → next name</text>
+
+  <path class="a" d="M500 134 V152 H75 V170" marker-end="url(#ah)"/>
+
+  <rect class="b" x="0" y="172" width="150" height="46" rx="7"/>
+  <text class="t" x="75" y="192">5 · Weblist</text><text class="s" x="75" y="208">+ ASAAN</text>
+  <path class="a" d="M150 195 H181" marker-end="url(#ah)"/>
+  <rect class="b" x="183" y="172" width="150" height="46" rx="7"/>
+  <text class="t" x="258" y="192">6 · Brief</text><text class="s" x="258" y="208">final check</text>
+  <path class="a" d="M333 195 H364" marker-end="url(#ah)"/>
+  <rect class="b" x="366" y="172" width="150" height="46" rx="7"/>
+  <text class="t" x="441" y="192">7 · Reminders</text><text class="s" x="441" y="208">28 → 1 days before</text>
+  <path class="a" d="M516 195 H547" marker-end="url(#ah)"/>
+  <rect class="b ok" x="549" y="172" width="150" height="46" rx="7"/>
+  <text class="t" x="624" y="192">8 · Run it</text><text class="s" x="624" y="208">+ record numbers</text>
+</svg>
+<figcaption>Steps 2 and 3 run side by side. Either can finish first.</figcaption>
+</figure>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<!-- ================= ROLES ================= -->
+<h2 id="roles"><span class="n">1 ·</span> Who uses the system</h2>
+<div class="roles">
+  <div class="role admin"><b>Admin</b>Everything. Makes logins for others. Sets all defaults, timings, reminders and message wording.<div class="sees">Sees: all centres, all programs</div></div>
+  <div class="role"><b>Staffing coordinator</b>Picks teachers and follows up on invites. Gets an email when a teacher says no.<div class="sees">Sees: the programs they are given</div></div>
+  <div class="role"><b>Centre rep (CR)</b>Adds the venue and local details for their own centre (list in 4.2).<div class="sees">Sees: their own centre only</div></div>
+  <div class="role"><b>Teacher</b>Marks the dates they are away or free. Sees their past and coming programs, and who else is on them.<div class="sees">Sees: only their own programs</div></div>
+</div>
+<p><b>Made-to-fit logins.</b> The admin can also make a login for one person’s job, by ticking <b>what they can do</b> (add, view, edit, delete), <b>which program types</b> (one, a few, or all) and <b>which centres</b> (one, a few, or all).</p>
+<p><i>Example — “Support program scheduler”:</i> can add Sadhana Support programs and do everything for them (staffing, reminders, emails). Cannot touch any other program.</p>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<!-- ================= STATUS ================= -->
+<h2 id="status"><span class="n">2 ·</span> Program status</h2>
+<p>The system keeps each program’s status up to date <b>on its own</b>, from what it can see. If something looks wrong, a person can still change it by hand.</p>
+<figure>
+<svg viewBox="0 0 700 140" role="img" aria-label="Status flow">
+  <rect class="b" x="0" y="50" width="90" height="40" rx="7"/><text class="t" x="45" y="75">Planned</text>
+  <path class="a" d="M90 70 H105 V27 H118" marker-end="url(#ah)"/>
+  <path class="a" d="M105 70 V113 H118" marker-end="url(#ah)"/>
+  <rect class="b" x="120" y="8" width="140" height="38" rx="7"/><text class="t" x="190" y="32">Venue confirmed</text>
+  <rect class="b" x="120" y="94" width="140" height="38" rx="7"/><text class="t" x="190" y="118">Staffed</text>
+  <path class="a" d="M260 27 H275 V60 H288" marker-end="url(#ah)"/>
+  <path class="a" d="M260 113 H275 V80 H288" marker-end="url(#ah)"/>
+  <rect class="b gold" x="290" y="42" width="120" height="56" rx="7"/>
+  <text class="t" x="350" y="66">Venue ✓</text><text class="t" x="350" y="86">Teachers ✓</text>
+  <path class="a" d="M410 70 H438" marker-end="url(#ah)"/>
+  <rect class="b" x="440" y="50" width="110" height="40" rx="7"/><text class="t" x="495" y="75">Weblisted</text>
+  <path class="a" d="M550 70 H578" marker-end="url(#ah)"/>
+  <rect class="b ok" x="580" y="50" width="118" height="40" rx="7"/><text class="t" x="639" y="75">Completed</text>
+</svg>
+<figcaption><b style="color:var(--danger)">Cancelled</b> — by a person, at any step before Completed.</figcaption>
+</figure>
+<table>
+  <tr><th style="width:150px">Status</th><th>When it is set</th></tr>
+  <tr><td><b>Planned</b></td><td>The program is added with no venue</td></tr>
+  <tr><td><b>Venue confirmed</b></td><td>A venue is added — when the program is added, or later</td></tr>
+  <tr><td><b>Staffed</b></td><td>Every teacher spot has a teacher who said yes</td></tr>
+  <tr><td><b>Weblisted</b></td><td>Someone fills in the weblisted date</td></tr>
+  <tr><td><b>Completed</b></td><td>It was weblisted <b>and</b> its last day has passed</td></tr>
+  <tr><td><b>Cancelled</b></td><td>A person cancels it</td></tr>
+</table>
+<ul>
+  <li><b>Venue and teachers can come in either order.</b> So each program shows two ticks — <b>Venue ✓</b> and <b>Teachers ✓</b> — and neither hides the other.</li>
+  <li><b>Never weblisted, but the last day has passed?</b> It is <b>not</b> marked Completed. It shows on the “What’s due” board as <b>“Past — needs closing”</b>, so someone looks at it.</li>
+</ul>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<!-- ================= DEADLINES ================= -->
+<h2 id="deadlines"><span class="n">3 ·</span> Deadlines</h2>
+<p>Deadlines count back from the program’s first day.</p>
+<table>
+  <tr><th>Milestone</th><th>Long programs<br><span class="small">IE, HY, Advanced, Training</span></th><th>Short programs<br><span class="small">Satsang, Sadhana Support, Devi, Nurturing, Outreach, Events</span></th></tr>
+  <tr><td>Dates fixed with centres</td><td>52 weeks before</td><td>12 weeks before</td></tr>
+  <tr><td>Venue confirmed</td><td>10 weeks before</td><td>4 weeks before</td></tr>
+  <tr><td>Teachers invited</td><td>9 weeks before</td><td>3 weeks before</td></tr>
+  <tr><td>Teachers confirmed <span class="small">(all said yes)</span></td><td>8 weeks before</td><td>3 weeks before</td></tr>
+  <tr><td>Weblisted</td><td>8 weeks before</td><td>3 weeks before</td></tr>
+</table>
+<p>The system ticks “Venue confirmed”, “Teachers invited” and “Teachers confirmed” on its own, as those things happen. Programs are watched in groups by time left: more than 12 weeks, 10–12, 8–10, 6–8, 5–6, and under 5 weeks.</p>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<!-- ================= STEPS ================= -->
+<h2 id="steps"><span class="n">4 ·</span> Step by step</h2>
+
+<h3><span class="n">4.0</span> Set up each program type (done once)</h3>
+<div class="who"><b>Who:</b> Admin</div>
+<p>Each program type (IEW, Surya Kriya, Monthly Satsang…) is set up with:</p>
+<ul>
+  <li><b>Teacher spots</b> — how many teachers, their role (conducting or supporting), and the training each one needs. Every new program copies these, so no one adds them by hand.</li>
+  <li><b>Default language</b>, and <b>stage owners</b> — who gets the deadline alerts for each step.</li>
+  <li><b>Default session timings for each day</b> — filled in when a program is added.</li>
+  <li><b>Can the CR change the session timings?</b> — a yes or no, for each program type.</li>
+</ul>
+<p>Each teacher is on the list with their trainings, languages, email, and Telegram.</p>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<h3><span class="n">4.1</span> Add the program</h3>
+<div class="who"><b>Who:</b> Admin, or anyone the admin has allowed to add programs</div>
+<p>Pick the program type, centre, dates and language. The venue can wait. Add programs <b>one at a time</b>, or <b>many at once</b> with the bulk scheduling screen: pick one program, tick every centre, and add them all in one go.</p>
+<div class="mock">
+  <div class="bar">Bulk schedule</div>
+  <div class="body">
+    <div class="f"><span>Program type</span><span class="sel">Monthly Satsang ▾</span></div>
+    <div class="f"><span>Dates</span><span class="sel">3rd Sunday, every month ▾</span><span class="sel">Apr – Sep</span></div>
+    <div class="f"><span>Centres</span><span class="chip on">☑ Noida</span><span class="chip on">☑ Gurugram</span><span class="chip">☐ Lucknow</span><span class="chip on">☑ Dwarka</span><span class="chip">☐ Kanpur</span><span class="chip on">☑ Faridabad</span><span class="chip">All</span></div>
+    <div class="foot"><span>Preview: 4 centres × 6 months = <b>24 programs</b></span><span><span class="btn">Check list</span> <span class="btn pri">Add all</span></span></div>
+  </div>
+</div>
+<p>You see the full list before it is saved. It warns you if a date clashes with a program already at that centre.</p>
+<div class="auto"><b class="h">The system then, on its own:</b>
+  <ul>
+    <li>makes an entry for each day, with the default session timings, and copies the teacher spots;</li>
+    <li>sets the deadlines;</li>
+    <li>sets the status — <b>Venue confirmed</b> if a venue was given, <b>Planned</b> if not;</li>
+    <li>if there is no venue, starts reminding the CR (see 4.2).</li>
+  </ul>
+</div>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<h3><span class="n">4.2</span> Centre rep adds the venue and local details</h3>
+<div class="who"><b>Who:</b> the centre representative, in their own login</div>
+<p>A program with no venue is the CR’s <b>top job</b>. The system reminds the CR by <b>email and Telegram</b> — at least once a week, and more often as the program gets close. What the CR can add or change (their own centre only):</p>
+<table>
+  <tr><th class="num-col">#</th><th>Detail</th><th style="width:170px">Can</th></tr>
+  <tr><td class="num-col">1</td><td>Program language</td><td>Change</td></tr>
+  <tr><td class="num-col">2</td><td>Start date and end date</td><td>Change</td></tr>
+  <tr><td class="num-col">3</td><td>Venue address</td><td>Add</td></tr>
+  <tr><td class="num-col">4</td><td>Venue Google Maps link</td><td>Add</td></tr>
+  <tr><td class="num-col">5</td><td>Hall capacity</td><td>Add</td></tr>
+  <tr><td class="num-col">6</td><td>Date of the enrolment meeting with volunteers</td><td>Add</td></tr>
+  <tr><td class="num-col">7</td><td>Program coordinator 1 — name and phone number</td><td>Add</td></tr>
+  <tr><td class="num-col">8</td><td>Program coordinator 2 — name and phone number</td><td>Add</td></tr>
+  <tr><td class="num-col">9</td><td>Support email (the centre’s email)</td><td>Add</td></tr>
+  <tr><td class="num-col">10</td><td>Session timings (mostly Hatha Yoga, where times change)</td><td>Change — if the admin allows it</td></tr>
+</table>
+<div class="auto"><b class="h">The system then, on its own:</b>
+  <ul>
+    <li>once the venue is added, sets the status to <b>Venue confirmed</b>;</li>
+    <li>if the CR changes the dates after teachers have said yes, tells the staffing coordinator and asks each teacher to confirm the new dates. A teacher who can’t make them is taken off, and their spot opens up again;</li>
+    <li>warns the stage owner 7 days before any deadline, then once a week while it is late.</li>
+  </ul>
+</div>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<h3><span class="n">4.3</span> Staffing coordinator picks a teacher</h3>
+<div class="who"><b>Who:</b> the staffing coordinator (or admin), on the Staffing screen</div>
+<p>For each empty spot, the system lists teachers who have the right training and language. The best fits come first: free on those dates, not already asked, nearby, and not already busy with many programs. Teachers far away are still shown, because teachers travel.</p>
+<table>
+  <tr><th style="width:130px">Teacher</th><th>How the system knows they are free</th></tr>
+  <tr><td>Everyone</td><td>The programs they are already on. They can also tell the Telegram bot they are away.</td></tr>
+  <tr><td><b>Full-time</b></td><td>Days they <b>can’t</b> do — they mark these in their login</td></tr>
+  <tr><td><b>Part-time</b></td><td>Days they <b>can</b> do — they mark these in their login</td></tr>
+</table>
+<p>Marking dates is easy: a from–to range, single days, or many days at once — and just as easy to change. A part-time teacher who hasn’t marked any dates is still shown, lower down, with the note <b>“no dates given”</b>. Nobody is hidden just because their dates are missing.</p>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<h3><span class="n">4.4</span> The invite goes out on its own</h3>
+<div class="who"><b>Who:</b> the system. Putting a teacher into a spot <b>sends the invite</b> — there is no separate step.</div>
+<figure>
+<svg viewBox="0 0 700 290" role="img" aria-label="Invitation loop">
+  <rect class="b hot" x="20" y="0" width="190" height="52" rx="7"/>
+  <text class="t" x="115" y="22">Coordinator puts a</text><text class="t" x="115" y="40">teacher in a spot</text>
+  <path class="a" d="M210 26 H263" marker-end="url(#ah)"/>
+  <rect class="b" x="265" y="0" width="190" height="52" rx="7"/>
+  <text class="t" x="360" y="23">Invite sent</text><text class="s" x="360" y="40">Telegram + email</text>
+  <path class="a" d="M455 26 H508" marker-end="url(#ah)"/>
+  <rect class="b gold" x="510" y="0" width="190" height="52" rx="7"/>
+  <text class="t" x="605" y="31">Teacher answers?</text>
+
+  <path class="a" d="M605 52 V80 M115 80 H605"/>
+  <path class="a" d="M115 80 V108" marker-end="url(#ah)"/>
+  <path class="a" d="M360 80 V108" marker-end="url(#ah)"/>
+  <path class="a" d="M605 80 V108" marker-end="url(#ah)"/>
+  <text class="l" x="121" y="99">Accept</text>
+  <text class="l" x="366" y="99">Decline</text>
+  <text class="l" x="611" y="99">No reply</text>
+
+  <rect class="b ok" x="20" y="110" width="190" height="52" rx="7"/>
+  <text class="t" x="115" y="133">Assigned ✓</text><text class="s" x="115" y="150">spot filled</text>
+  <rect class="b bad" x="265" y="110" width="190" height="52" rx="7"/>
+  <text class="t" x="360" y="132">Email to staffing</text><text class="t" x="360" y="150">coordinator + admin</text>
+  <path class="a" d="M510 136 H457" marker-end="url(#ah)"/>
+  <rect class="b" x="510" y="110" width="190" height="52" rx="7"/>
+  <text class="t" x="605" y="133">Runs out on day 7</text><text class="s" x="605" y="150">reminders on day 3 and 6</text>
+
+  <path class="a" d="M115 162 V208" marker-end="url(#ah)"/>
+  <text class="l" x="121" y="189">when all spots are filled</text>
+  <path class="a" d="M360 162 V208" marker-end="url(#ah)"/>
+
+  <rect class="b ok" x="20" y="210" width="190" height="52" rx="7"/>
+  <text class="t" x="115" y="233">Status → Staffed</text><text class="s" x="115" y="250">deadlines ticked</text>
+  <rect class="b" x="265" y="210" width="190" height="52" rx="7"/>
+  <text class="t" x="360" y="233">System suggests next name</text><text class="s" x="360" y="250">a person picks who is next</text>
+
+  <path class="loop" d="M360 262 V280 H8 V26 H17" marker-end="url(#ahr)"/>
+  <text class="lr" x="470" y="284">↺ back to the top with the next teacher</text>
+</svg>
+</figure>
+<ul>
+  <li>One invite per spot at a time. It goes on <b>both</b> Telegram and email, with <b>Accept</b> and <b>Decline</b> buttons.</li>
+  <li>No answer? A reminder on day 3 and day 6. On day 7 the invite runs out. The reply deadline is never later than 2 days before the program.</li>
+  <li>If a teacher says no, or the invite runs out, the <b>staffing coordinator and admin get an email</b>. The system suggests the next name, but <b>a person always picks</b> who is asked next.</li>
+  <li>If a teacher answers by phone, the coordinator can enter it. An invite sent by mistake can be taken back.</li>
+</ul>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<h3><span class="n">4.5</span> Weblist it and record it in ASAAN</h3>
+<div class="who"><b>Who:</b> a person, by hand. The system does not connect to the website.</div>
+<ul>
+  <li>The Foundation lists the program on its website. That gives a public link (isha.co).</li>
+  <li>A person fills in the <b>date it was weblisted</b>, pastes the <b>public link</b>, and marks whether it is <b>scheduled in ASAAN</b>.</li>
+</ul>
+<div class="auto"><b class="h">The system then, on its own:</b> sets the status to <b>Weblisted</b>, and sends the teachers and coordinators the public link.</div>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<h3><span class="n">4.6</span> Send the program brief (final check)</h3>
+<div class="who"><b>Who:</b> a coordinator presses <b>Circulate the brief</b>. It can also be set to go out on its own a set number of days before.</div>
+<p>Everyone involved gets the same card: dates, centre, hall, address, map link, and each person’s role and phone number. Each person presses <b>Confirm</b>, or reports a problem. Every copy updates when anyone answers, so all of them see who has confirmed.</p>
+<p>If the venue or a teacher changes later, the coordinator presses Circulate again. Everyone’s card updates. Nobody gets a second message.</p>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<h3><span class="n">4.7</span> Reminders before the program</h3>
+<div class="who"><b>Who:</b> the system</div>
+<div class="chain"><span class="x">28 days</span><i>→</i><span class="x">14</span><i>→</i><span class="x">7</span><i>→</i><span class="x">3</span><i>→</i><span class="x">1</span><i>→</i><span class="x ok">Day 1</span></div>
+<p>Sent to the teachers, program coordinators and centre coordinators. The admin can change these days, or switch the reminders off. Teachers can also ask the Telegram bot for their coming programs at any time.</p>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<h3><span class="n">4.8</span> Run the program and record numbers</h3>
+<div class="who"><b>Who:</b> the teacher or the program coordinator</div>
+<ul>
+  <li>Enter a headcount for each day. Just a number, no names.</li>
+  <li>Enter the registration numbers the Foundation sends: registered, confirmed, dropped out, no-show, attended.</li>
+</ul>
+<div class="auto"><b class="h">The system then, on its own:</b> after the last day, sets the status to <b>Completed</b> (if it was weblisted).</div>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<!-- ================= OPEN CALL ================= -->
+<h2 id="open"><span class="n">5 ·</span> Sadhana Support — open call to Ishangas</h2>
+<p>Sadhana Support programs are staffed a different way. Instead of asking one teacher at a time, the programs are offered to a group, and <b>the first to pick a date gets it.</b></p>
+<figure>
+<svg viewBox="0 0 700 60" role="img" aria-label="Open call flow">
+  <rect class="b hot" x="0" y="4" width="122" height="52" rx="7"/>
+  <text class="t" x="61" y="27">Sadhana Support</text><text class="s" x="61" y="44">programs scheduled</text>
+  <path class="a" d="M122 30 H142" marker-end="url(#ah)"/>
+  <rect class="b" x="144" y="4" width="122" height="52" rx="7"/>
+  <text class="t" x="205" y="27">Next 3 months</text><text class="s" x="205" y="44">sent to Ishangas</text>
+  <path class="a" d="M266 30 H286" marker-end="url(#ah)"/>
+  <rect class="b" x="288" y="4" width="122" height="52" rx="7"/>
+  <text class="t" x="349" y="27">An Ishanga</text><text class="s" x="349" y="44">picks a date</text>
+  <path class="a" d="M410 30 H430" marker-end="url(#ah)"/>
+  <rect class="b ok" x="432" y="4" width="122" height="52" rx="7"/>
+  <text class="t" x="493" y="27">Assigned ✓</text><text class="s" x="493" y="44">at once</text>
+  <path class="a" d="M554 30 H574" marker-end="url(#ah)"/>
+  <rect class="b bad" x="576" y="4" width="122" height="52" rx="7"/>
+  <text class="t" x="637" y="27">Date locked</text><text class="s" x="637" y="44">for everyone else</text>
+</svg>
+</figure>
+<ul>
+  <li>The list of the next 3 months goes to <b>SPS and Satsang Ishangas</b> — when programs are added in bulk, then a fresh list on the 1st of each month.</li>
+  <li>The first Ishanga to pick a date gets it. The date then shows as <b>“Taken”</b> to everyone else. If a program needs more than one teacher, the date stays open until every spot is filled.</li>
+  <li>The staffing coordinator and admin are told who took which date. The coordinator can still take someone off; the date then opens up again.</li>
+</ul>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<!-- ================= ANY TIME ================= -->
+<h2 id="anytime"><span class="n">6 ·</span> Things that can happen at any time</h2>
+<table>
+  <tr><th style="width:190px">What happens</th><th>What the system does</th></tr>
+  <tr><td><b>A program is cancelled</b></td><td>Teachers on it are freed at once, so they show as free for other programs. Programs are cancelled, not deleted, so there is a record. Only the admin can delete, for true mistakes like a duplicate.</td></tr>
+  <tr><td><b>The dates change</b></td><td>Deadlines move to match. New days are added; days no longer needed are removed by the admin. Teachers who had said yes are asked to confirm the new dates.</td></tr>
+  <tr><td><b>A teacher drops out</b></td><td>They are marked as withdrawn. Their spot opens up, and the coordinator picks someone new (4.3).</td></tr>
+  <tr><td><b>The venue or a teacher changes after the brief went out</b></td><td>Circulate again. Everyone’s card updates. No second message.</td></tr>
+</table>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<!-- ================= ADMIN ================= -->
+<h2 id="admin"><span class="n">7 ·</span> What the admin can adjust</h2>
+<table>
+  <tr><th>Setting</th><th style="width:260px">Starting value</th></tr>
+  <tr><td>Reminder to the CR when the venue is missing</td><td>Weekly, more often near the date</td></tr>
+  <tr><td>Deadline warning to stage owners</td><td>7 days before, then weekly while late</td></tr>
+  <tr><td>Invite reminders · invite runs out after</td><td>Day 3 and day 6 · 7 days</td></tr>
+  <tr><td>Latest reply deadline</td><td>2 days before the program</td></tr>
+  <tr><td>Reminders before the program</td><td>28, 14, 7, 3, 1 days before · on</td></tr>
+  <tr><td>Program brief sent on its own</td><td>Off</td></tr>
+  <tr><td>Teacher spots · session timings · can the CR change timings</td><td>Set for each program type</td></tr>
+  <tr><td>Logins, and what each person can see and do</td><td>—</td></tr>
+  <tr><td>Wording of every message</td><td>See section 8</td></tr>
+</table>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<!-- ================= WORDING ================= -->
+<h2 id="wording"><span class="n">8 ·</span> Message wording</h2>
+<p>Every message the system sends has a <b>template</b> the admin can edit: invitations, reminders, the brief, the weblisted notice, the venue reminder, and the “teacher said no” email.</p>
+<ul>
+  <li>The admin writes the warm parts — greeting, tone, closing. The system fills in the details — name, program, dates, venue, link.</li>
+  <li>Email and Telegram can each have their own version. Telegram can use emojis; email can be longer.</li>
+  <li>Whether someone is called <b>“Ishanga”</b> or <b>“teacher”</b> comes from that person’s own trainings, and is filled in by the system.</li>
+</ul>
+<div class="keep"><p class="small">Example — a Telegram invitation. The coloured parts are filled in by the system:</p>
+<pre class="tpl">🙏 Namaskaram <i>{name}</i>,
+
+You are invited as <i>{Ishanga or teacher}</i> for <i>{program}</i>
+📍 <i>{centre}</i> · <i>{venue}</i>
+📅 <i>{start date}</i> – <i>{end date}</i>
+
+Please reply by <i>{deadline}</i>.</pre></div>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<!-- ================= NEED ================= -->
+<h2 id="need"><span class="n">9 ·</span> What we need from the region</h2>
+<p>For the system to work well from day one, we need a few things filled in. Your help here would make a big difference.</p>
+<table>
+  <tr><th>What</th><th>Why it matters</th></tr>
+  <tr><td>Teacher spots for each program type</td><td>Without them, a new program has no spots to fill</td></tr>
+  <tr><td>Default language and session timings for each program type</td><td>So new programs start with the right language and times</td></tr>
+  <tr><td>Stage owners for each step</td><td>So the right person gets the deadline alerts</td></tr>
+  <tr><td>Venues and their map links</td><td>So CRs can pick a venue instead of typing it each time</td></tr>
+  <tr><td>Emails for 14 teachers who don’t have one yet</td><td>So they can get invites and reminders</td></tr>
+</table>
+<div class="comments"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div>
+
+<div class="keep"><h2>Anything else?</h2>
+<p>Anything not covered above — something we missed, a worry, or an idea.</p>
+<div class="comments big-box"><div class="lbl">Your comments</div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div><div class="line"></div></div></div>
+
+</main>
+</body>
+</html>

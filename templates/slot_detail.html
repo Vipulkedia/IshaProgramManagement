@@ -28,9 +28,10 @@
     <div class="card-body">
       <p>
         <a class="row-link" href="{% url 'teacher_detail' draft.teacher.pk %}">{{ draft.teacher.person.full_name }}</a>
-        is drafted for this seat. They are asked when you press <strong>Send</strong> on the program
-        or in the planner. Placing somebody else below replaces them.
+        is drafted for this seat. They are not told until you press <strong>Send invite</strong>.
+        Placing somebody else below replaces them.
       </p>
+      {% include "_send_invite.html" with inv=draft next=request.get_full_path %}
       <form method="post" action="{% url 'withdraw_invitation' draft.pk %}" style="display:inline">
         {% csrf_token %}
         <button class="btn btn-small" type="submit">Take off the draft</button>
@@ -77,7 +78,7 @@
     <h2>Who can take this seat</h2>
     <span class="note">
       {{ candidate_total }} qualified &middot; best first &middot;
-      {% if asks_now %}placing somebody <strong>asks them now</strong>{% else %}placing somebody makes a <strong>draft</strong>{% endif %}
+      placing somebody makes a <strong>draft</strong>
       <form method="post" action="{% url 'build_shortlist' slot.pk %}" style="display:inline">
         {% csrf_token %}
         <button class="btn btn-small" type="submit">Save shortlist</button>
@@ -125,8 +126,8 @@
                       <input type="text" name="reason" required maxlength="300" placeholder="They are away — why place them?">
                     {% endif %}
                     <button class="btn btn-small" type="submit"
-                            title="{% if asks_now %}Asks them now, on Telegram and by email{% else %}A draft: they hear nothing until you press Send{% endif %}">
-                      {% if asks_now %}Ask now{% else %}Place as draft{% endif %}
+                            title="A draft: they hear nothing until you press Send">
+                      Place as draft
                     </button>
                   </form>
                 {% endif %}

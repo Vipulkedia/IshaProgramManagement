@@ -122,18 +122,40 @@ class DraftAndSendTests(PlacingFixture):
         self.assertEqual(self.invitations_sent().count(), 2)
         self.assertTrue(all(inv.deadline_at for inv in sent))
 
-    def test_inside_two_weeks_placing_asks_at_once(self):
-        program = self.satsang_at(self.noida, 10)
+    def test_placing_is_always_a_draft_even_a_few_days_out(self):
+        program = self.satsang_at(self.noida, 3)
         invitation = inviting.place(self.seat(program, "conducting"), self.priya)
-        self.assertEqual(invitation.status, models.Invitation.Status.PENDING)
-        self.assertTrue(self.invitations_sent().exists())
+        self.assertTrue(invitation.is_draft)
+        self.assertFalse(self.invitations_sent().exists())
 
-    def test_once_a_program_is_sent_later_placements_ask_at_once(self):
+    def test_placing_after_others_were_sent_is_still_a_draft(self):
         program = self.satsang_at(self.noida, 40)
         inviting.place(self.seat(program, "conducting"), self.priya)
         inviting.send_drafts([program])
         invitation = inviting.place(self.seat(program, "supporting"), self.rahul)
-        self.assertEqual(invitation.status, models.Invitation.Status.PENDING)
+        self.assertTrue(invitation.is_draft)
+
+    def test_send_only_the_drafts_you_are_sure_of(self):
+        first = self.satsang_at(self.noida, 40)
+        second = self.satsang_at(self.gurugram, 47)
+        a = inviting.place(self.seat(first, "conducting"), self.priya)
+        b = inviting.place(self.seat(second, "conducting"), self.vikram)
+        c = inviting.place(self.seat(second, "supporting"), self.rahul)
+        sent, problems = inviting.send_chosen([a, c])
+        self.assertEqual((len(sent), problems), (2, []))
+        for invitation in (a, b, c):
+            invitation.refresh_from_db()
+        self.assertEqual([a.status, b.status, c.status], ["pending", "draft", "pending"])
+        self.assertEqual({n.person for n in self.invitations_sent()}, {self.priya.person, self.rahul.person})
+
+    def test_a_draft_that_cannot_go_is_reported_not_sent(self):
+        program = self.satsang_at(self.noida, 40)
+        draft = inviting.place(self.seat(program, "conducting"), self.priya)
+        models.Program.objects.filter(pk=program.pk).update(status="cancelled")
+        draft.refresh_from_db()
+        sent, problems = inviting.send_chosen([draft])
+        self.assertEqual(sent, [])
+        self.assertIn("cancelled", problems[0])
 
     def test_placing_somebody_else_replaces_the_draft(self):
         program = self.satsang_at(self.noida, 40)
@@ -215,7 +237,7 @@ class WhoMayTakeASeatTests(PlacingFixture):
 
     def test_the_invitation_says_when_setup_is(self):
         program = self.satsang_at(self.noida, 10)
-        invitation = inviting.place(self.seat(program, "conducting"), self.priya)
+        invitation = inviting.place(self.seat(program, "conducting"), self.priya, ask_now=True)
         body = models.Notification.objects.filter(invitation=invitation).first().body
         self.assertIn("Setup is on", body)
 
@@ -248,9 +270,10 @@ class SuggestDraftTests(PlacingFixture):
         conducting = [inv.teacher for inv in made if inv.teacher_slot.role == "conducting"]
         self.assertEqual(len(conducting), len(set(conducting)))
 
-    def test_leaves_programs_inside_two_weeks_alone(self):
+    def test_drafts_programs_inside_two_weeks_too_but_tells_nobody(self):
         soon = self.satsang_at(self.noida, 10)
-        self.assertEqual(inviting.suggest_draft([soon]), [])
+        self.assertEqual(len(inviting.suggest_draft([soon])), 2)
+        self.assertFalse(self.invitations_sent().exists())
 
 
 class RepliesAndPullOutsTests(PlacingFixture):
@@ -415,7 +438,44 @@ class PlannerTests(PlacingFixture):
         self.client.post(reverse("plan_suggest"), {"month": month, "type": self.satsang.pk})
         self.assertEqual(inviting.drafts_on([program]).count(), 2)
         preview = self.client.get(reverse("plan_send"), {"month": month, "type": self.satsang.pk})
-        self.assertEqual(len(preview.context["drafts"]), 2)
-        self.client.post(reverse("plan_send"), {"month": month, "type": self.satsang.pk})
-        self.assertEqual(inviting.drafts_on([program]).count(), 0)
-        self.assertEqual(self.invitations_sent().count(), 2)
+        drafts = preview.context["drafts"]
+        self.assertEqual(len(drafts), 2)
+        self.client.post(reverse("send_selected"), {"invitation": [drafts[0].pk]})
+        self.assertEqual(inviting.drafts_on([program]).count(), 1, "only the ticked one went")
+        self.assertEqual(self.invitations_sent().count(), 1)
+
+    def test_send_invite_on_one_draft_returns_where_you_were(self):
+        program = self.satsang_at(self.noida, 40)
+        draft = inviting.place(self.seat(program, "conducting"), self.priya)
+        self.client.force_login(self.staff_user)
+        response = self.client.post(reverse("send_invite", args=[draft.pk]), {"next": "/plan/year/"})
+        self.assertRedirects(response, "/plan/year/", fetch_redirect_response=False)
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, "pending")
+
+    def test_a_centre_representative_cannot_send_invites(self):
+        program = self.satsang_at(self.noida, 40)
+        draft = inviting.place(self.seat(program, "conducting"), self.priya)
+        self.client.force_login(self.rep_user)
+        self.assertEqual(self.client.post(reverse("send_invite", args=[draft.pk])).status_code, 403)
+        self.client.post(reverse("send_selected"), {"invitation": [draft.pk]})
+        draft.refresh_from_db()
+        self.assertTrue(draft.is_draft)
+
+
+class TodayDraftTests(PlacingFixture):
+    def test_an_emergency_placed_from_today_stays_there_with_send_invite(self):
+        program = self.satsang_at(self.noida, 4)
+        invitation = inviting.place(self.seat(program, "conducting"), self.priya, ask_now=True)
+        inviting.record_response(invitation, True, models.Invitation.Channel.WEB)
+        assignment = models.Assignment.objects.get(teacher=self.priya)
+        inviting.pull_out(assignment, "Fever")
+        self.client.force_login(self.staff_user)
+        self.client.post(
+            reverse("invite", args=[self.seat(program, "conducting").pk]),
+            {"teacher": self.vikram.pk, "next": reverse("staffing")},
+        )
+        page = self.client.get(reverse("staffing"))
+        row = page.context["emergencies"][0]
+        self.assertEqual(row.draft.teacher, self.vikram, "the draft, not a fresh list of names")
+        self.assertContains(page, reverse("send_invite", args=[row.draft.pk]))

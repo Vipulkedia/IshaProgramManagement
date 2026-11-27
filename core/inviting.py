@@ -13,9 +13,10 @@ else is *sorting*, not filtering. Days marked away and geography in particular n
 hide anybody — a day away asks the coordinator for a reason instead, and teachers in
 this region travel.
 
-Placing somebody is a **draft** while the program is unsent and more than two weeks
-away; the coordinator sends a program's drafts together when it is ready. Closer in,
-or once the program has been sent, placing somebody asks them at once.
+Placing somebody is always a **draft** (decided 28 Nov 2026): nobody hears anything
+until a coordinator presses **Send invite** — for one draft, for the ones they tick, or
+for a whole program. Several people can be drafted while the coordinator decides, and
+only the ones they are sure of sent.
 """
 
 import logging
@@ -312,19 +313,6 @@ def is_sent(program):
     )
 
 
-def asks_now(program, today=None, slot=None):
-    """Whether placing somebody on this program sends the request at once.
-
-    Yes once the program has been sent, or when it is two weeks away or closer (the
-    ``draft-or-ask-days`` setting). Further out, a placement is a draft the teacher
-    cannot see until a coordinator presses Send.
-    """
-    today = today or timezone.localdate()
-    window = Setting.get_int("draft-or-ask-days", 14, region=program.region_id)
-    start = slot.starts if slot is not None else program.start_date
-    return is_sent(program) or (start - today).days <= window
-
-
 def closed(slot, today=None):
     """Why nobody can be placed on this seat any more, or "".
 
@@ -370,11 +358,12 @@ def blocks(teacher, slot):
 
 
 @transaction.atomic
-def place(slot, teacher, *, by=None, override_reason="", ask_now=None):
-    """Put a teacher in a seat: as a draft, or by asking them straight away.
+def place(slot, teacher, *, by=None, override_reason="", ask_now=False):
+    """Put a teacher in a seat, as a draft. Nobody is told until somebody sends it.
 
-    ``ask_now`` left as None follows :func:`asks_now`. A draft already in the seat is
-    replaced — moving people around before anything is sent is the point of drafts.
+    ``ask_now=True`` sends it at once — for code that has already decided. A draft
+    already in the seat is replaced — moving people around before anything is sent is
+    the point of drafts.
     Somebody who marked the day away can still be placed, but only with a reason.
     Returns the invitation; ``invitation.is_draft`` says which it became.
     """
@@ -411,7 +400,7 @@ def place(slot, teacher, *, by=None, override_reason="", ask_now=None):
     )
     if away:
         log(program, StaffingEvent.Kind.OVERRIDDEN, slot=slot, teacher=teacher, note=override_reason, by=by)
-    if asks_now(program, slot=slot) if ask_now is None else ask_now:
+    if ask_now:
         send(invitation, by=by, kind=StaffingEvent.Kind.ASKED)
     else:
         log(program, StaffingEvent.Kind.DRAFTED, slot=slot, teacher=teacher, by=by)
@@ -508,18 +497,38 @@ def send_drafts(programs, *, by=None):
     return [send(invitation, by=by) for invitation in drafts_on(programs)]
 
 
+def send_chosen(invitations, *, by=None):
+    """Send the drafts a coordinator ticked. Returns (sent, problems).
+
+    Each is sent on its own, so one that cannot go — the program was cancelled, the seat
+    has since been filled — does not hold back the rest.
+    """
+    sent, problems = [], []
+    for invitation in invitations:
+        name = invitation.teacher.person.full_name
+        if not invitation.is_draft:
+            problems.append(f"{name}: already {invitation.get_status_display().lower()}.")
+            continue
+        reason = closed(invitation.teacher_slot)
+        if reason or invitation.teacher_slot.assignments.filter(withdrawn_at__isnull=True).exists():
+            problems.append(f"{name}: {reason or 'that seat has been filled.'}")
+            continue
+        with transaction.atomic():
+            sent.append(send(invitation, by=by))
+    return sent, problems
+
+
 @transaction.atomic
 def suggest_draft(programs, *, by=None, today=None):
     """Fill every empty required seat on these programs with the best free name, as drafts.
 
-    Only programs not yet sent and further out than the draft window — anything closer
-    is asked one person at a time from the Today list. Nobody is placed twice on one
-    day: each draft made here counts as "held" for the next program. Returns the drafts.
+    Only programs still ahead. Nobody is placed twice on one day: each draft made here
+    counts as "held" for the next program. Nobody is told. Returns the drafts.
     """
     today = today or timezone.localdate()
     made = []
     for program in sorted(programs, key=lambda p: (p.start_date, p.pk)):
-        if program.status in {"cancelled", "completed"} or asks_now(program, today):
+        if program.status in {"cancelled", "completed"} or program.start_date < today:
             continue
         for slot in program.teacher_slots.filter(is_required=True, support_job__isnull=True).order_by(
             "sort_order", "pk"
@@ -720,17 +729,18 @@ def open_emergencies(programs, today=None):
 
 
 def short_seats(programs, within_days=30, today=None):
-    """Required seats with nobody on them and nobody asked, on sent programs coming up."""
+    """Required seats with nobody on them and nobody asked, on sent programs coming up.
+
+    A seat holding only a draft is still short — nobody has been asked — and stays on
+    the list so its Send invite button is at hand.
+    """
     from django.db.models import Exists, OuterRef
 
     from .models import TeacherSlot as Slot
 
     today = today or timezone.localdate()
     live = Assignment.objects.filter(teacher_slot=OuterRef("pk"), withdrawn_at__isnull=True)
-    asked = Invitation.objects.filter(
-        teacher_slot=OuterRef("pk"),
-        status__in=[Invitation.Status.DRAFT, Invitation.Status.PENDING],
-    )
+    asked = Invitation.objects.filter(teacher_slot=OuterRef("pk"), status=Invitation.Status.PENDING)
     sent = Invitation.objects.filter(teacher_slot__program=OuterRef("program")).exclude(
         status=Invitation.Status.DRAFT
     )

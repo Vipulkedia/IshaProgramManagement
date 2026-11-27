@@ -1,8 +1,19 @@
 {% comment %}
-  The top few people free to take one seat, each with a one-tap Ask.
-  Needs: slot, best (rows from inviting.best_free).
+  The top few people free to take one seat, each a one-tap Place (a draft). Once
+  somebody is drafted, the draft and its Send invite button instead.
+  Needs: slot, best (rows from inviting.best_free); draft, if any.
 {% endcomment %}
-{% if best %}
+{% if draft %}
+  <div class="best-free">
+    <span class="pill pill-quiet">draft: {{ draft.teacher.person.full_name }}</span>
+    <span class="sub">not told yet</span>
+    {% include "_send_invite.html" with inv=draft next=request.get_full_path %}
+    <form method="post" action="{% url 'withdraw_invitation' draft.pk %}" style="display:inline">
+      {% csrf_token %}<input type="hidden" name="next" value="{% url 'staffing' %}">
+      <button class="btn btn-small" type="submit">Take the draft off</button>
+    </form>
+  </div>
+{% elif best %}
   <div class="best-free">
     <span class="sub">Best free:</span>
     {% for row in best %}
@@ -10,7 +21,7 @@
         {% csrf_token %}
         <input type="hidden" name="teacher" value="{{ row.teacher.pk }}">
         <input type="hidden" name="next" value="{% url 'staffing' %}">
-        <button class="btn btn-small" type="submit" title="{{ row.teacher.base }} · {{ row.this_year }} this year">Ask {{ row.teacher.person.full_name }}</button>
+        <button class="btn btn-small" type="submit" title="{{ row.teacher.base }} · {{ row.this_year }} this year · placed as a draft">Place {{ row.teacher.person.full_name }}</button>
       </form>
     {% endfor %}
     <a class="btn btn-small" href="{% url 'slot_detail' slot.pk %}">Everyone else</a>

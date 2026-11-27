@@ -234,15 +234,22 @@ pages:
 - **Plan** — one month, one program type (say, Monthly Satsang in March). Each program
   is a row of seats: grey dashed empty, teal dashed a **draft**, amber waiting for an
   answer, green confirmed, red a required seat still empty after the program was sent.
-  **Suggest a draft** fills every empty required seat more than two weeks out with the
-  best free name. Change any you like, then **Check and send** — or **Send** on one row.
+  **Suggest a draft** fills every empty required seat still ahead with the best free
+  name. Change any you like, then **Review and send** — tick the ones you are sure of.
 - **Today** — emergencies first (somebody pulled out within a week), then programs in the
   next 30 days that are short, then requests nobody has answered for five days. Each has
-  the three best free people and a one-tap **Ask**.
+  the three best free people and a one-tap **Place**; once placed, **Send invite** is
+  right there.
 
-Tap any seat to see everybody who could take it, best first. **Place as draft** or **Ask
-now** — which one depends on the program: more than two weeks away and not sent yet, it
-is a draft the teacher cannot see; otherwise they are asked at once.
+**Placing somebody always makes a draft.** Nobody is told until you press **Send
+invite** — on that one draft (in a seat's pop-up, on the program page, on Today, in the
+Year view), on the drafts you tick under **Review and send**, or on a whole program with
+**Send all drafts**. Draft as many as you like while you decide; send only the ones you
+are sure of.
+
+Tap any seat on Plan → Month to see the best people for it, with each one's last program.
+On Plan → Year, tap a teacher's month to see the open seats they could take that month,
+and place them there.
 
 Some rules the screens enforce:
 

@@ -34,7 +34,7 @@
           <button class="btn btn-small" type="submit" title="Fills every empty required seat more than two weeks out with the best free name, as a draft. Nobody is told.">Suggest a draft</button>
         </form>
         {% if draft_total %}
-          <a class="btn btn-small btn-primary" href="{% url 'plan_send' %}?month={{ month|date:'Y-m' }}&amp;type={{ chosen.pk }}">Check and send {{ draft_total }} draft{{ draft_total|pluralize }}</a>
+          <a class="btn btn-small btn-primary" href="{% url 'plan_send' %}?month={{ month|date:'Y-m' }}&amp;type={{ chosen.pk }}">Review and send {{ draft_total }} draft{{ draft_total|pluralize }}</a>
         {% endif %}
       </span>
     </div>

@@ -97,3 +97,73 @@ class YearPageTests(ProgressFixture):
         regional_login(region=karnataka, user=user, person=person, role=models.Login.Role.STAFFING)
         self.client.force_login(user)
         self.assertEqual(self.client.get(reverse("plan_year")).context["rows"], [])
+
+
+class YearPickTests(ProgressFixture):
+    """Tap a teacher's month: their drafts to send, and open seats they could take."""
+
+    def setUp(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        self.today = timezone.localdate()
+        self.when = self.today + timedelta(days=40)
+        self.month = f"{self.when:%Y-%m}"
+        self.client.force_login(self.staff_user)
+
+    def pick(self, teacher):
+        return self.client.get(reverse("year_pick", args=[teacher.pk]), {"month": self.month, "next": "/plan/year/"})
+
+    def test_open_seats_the_teacher_is_allowed_to_take(self):
+        program = self.satsang_on(self.noida, self.when)
+        seats = self.pick(self.rahul).context["seats"]
+        # Rahul is SPS: he may support, but conducting needs a Satsang Ishanga.
+        self.assertEqual([s["slot"].role for s in seats], ["supporting"])
+        self.assertEqual(seats[0]["slot"].program, program)
+        both = [s["slot"].role for s in self.pick(self.priya).context["seats"]]
+        self.assertEqual(sorted(both), ["conducting", "supporting"])
+
+    def test_placing_from_it_makes_a_draft_and_the_draft_can_be_sent_from_it(self):
+        program = self.satsang_on(self.noida, self.when)
+        seat = program.teacher_slots.get(role="supporting")
+        self.client.post(reverse("invite", args=[seat.pk]), {"teacher": self.rahul.pk, "next": "/plan/year/"})
+        draft = seat.invitations.get()
+        self.assertTrue(draft.is_draft)
+        page = self.pick(self.rahul)
+        self.assertEqual(page.context["seats"], [], "already on that program")
+        self.assertEqual(page.context["items"][0]["state"], "draft")
+        self.assertContains(page, reverse("send_invite", args=[draft.pk]))
+        self.client.post(reverse("send_invite", args=[draft.pk]), {"next": "/plan/year/"})
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, "pending")
+
+    def test_seats_already_asked_or_filled_are_not_offered(self):
+        program = self.satsang_on(self.noida, self.when)
+        inviting.place(program.teacher_slots.get(role="supporting"), self.rahul, ask_now=True)
+        self.assertEqual([s["slot"].role for s in self.pick(self.priya).context["seats"]], ["conducting"])
+        self.assertEqual(self.pick(self.neha).context["seats"], [], "newly trained: may not conduct")
+        models.Assignment.objects.create(teacher_slot=program.teacher_slots.get(role="conducting"), teacher=self.vikram)
+        self.assertEqual(self.pick(self.priya).context["seats"], [])
+
+    def test_somebody_elses_draft_can_be_replaced(self):
+        program = self.satsang_on(self.noida, self.when)
+        inviting.place(program.teacher_slots.get(role="conducting"), self.vikram)
+        seats = {s["slot"].role: s for s in self.pick(self.priya).context["seats"]}
+        self.assertEqual(seats["conducting"]["replaces"], "Vikram Singh")
+
+    def test_a_day_away_asks_for_a_reason(self):
+        self.satsang_on(self.noida, self.when)
+        models.BlackoutDate.objects.create(teacher=self.rahul, start_date=self.when, end_date=self.when)
+        page = self.pick(self.rahul)
+        self.assertTrue(page.context["seats"][0]["away"])
+        self.assertContains(page, 'name="reason" required')
+
+    def test_the_year_page_offers_the_drafts_to_send(self):
+        program = self.satsang_on(self.noida, self.when)
+        inviting.place(program.teacher_slots.get(role="conducting"), self.priya)
+        page = self.client.get(reverse("plan_year"))
+        self.assertEqual(page.context["draft_count"], 1)
+        self.assertContains(page, reverse("year_pick", args=[self.priya.pk]))
+        send = self.client.get(reverse("plan_send"))
+        self.assertEqual(len(send.context["drafts"]), 1)

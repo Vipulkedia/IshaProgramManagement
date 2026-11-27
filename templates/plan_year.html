@@ -43,7 +43,12 @@
   <span class="yc yc-draft">1</span> draft, not sent
   <span class="yc yc-away"></span> marked days away
   <span class="yc yc-on yc-busy">{{ busy }}</span> {{ busy }} or more in a month
+  <span class="yc yc-add">+</span> tap to place them in an open seat
 </p>
+{% if draft_count %}
+  <p><a class="btn btn-primary" href="{% url 'plan_send' %}?next={{ request.get_full_path|urlencode }}">Review and send {{ draft_count }} draft{{ draft_count|pluralize }}</a>
+  <span class="sub">Nobody on a draft has been told yet. Send invites one by one from a box, or tick several here.</span></p>
+{% endif %}
 
 {% if rows %}
   <div class="card">
@@ -65,24 +70,13 @@
               </th>
               {% for cell in row.cells %}
                 <td class="yg-cell{% if cell.month == current_month %} is-now{% endif %}">
-                  {% if cell.items %}
-                    <details class="yc-pop">
-                      <summary class="yc{% if cell.confirmed %} yc-on{% elif cell.asked %} yc-asked{% else %} yc-draft{% endif %}{% if cell.busy %} yc-busy{% endif %}{% if cell.away %} yc-has-away{% endif %}"
-                               title="{{ cell.month|date:'F' }}: {{ cell.confirmed }} confirmed, {{ cell.asked }} asked, {{ cell.drafts }} draft{% if cell.away %}, days away marked{% endif %}">
-                        {% if cell.confirmed %}{{ cell.confirmed }}{% endif %}{% if cell.asked %}<span class="yc-plus">{% if cell.confirmed %}+{% endif %}{{ cell.asked }}?</span>{% endif %}{% if not cell.confirmed and not cell.asked %}{{ cell.drafts }}{% endif %}
-                      </summary>
-                      <div class="yc-list">
-                        <strong>{{ row.teacher.person.full_name }} &middot; {{ cell.month|date:"F Y" }}</strong>
-                        {% for item in cell.items %}
-                          <a href="{% url 'program_detail' item.program.pk %}">
-                            {{ item.date|date:"D j M" }} — {{ item.what }}, {{ item.where }} <span class="sub">{{ item.role }} &middot; {% if item.state == 'asked' %}asked, no answer yet{% elif item.state == 'draft' %}draft{% elif item.state == 'missed' %}did not attend{% else %}{{ item.state }}{% endif %}</span>
-                          </a>
-                        {% endfor %}
-                        {% if cell.away %}<span class="sub">Marked some days away this month.</span>{% endif %}
-                      </div>
-                    </details>
-                  {% elif cell.away %}
-                    <span class="yc yc-away" title="Marked some days away in {{ cell.month|date:'F' }}"></span>
+                  {% if cell.items or cell.away or cell.month >= current_month %}
+                    <button type="button"
+                            class="yc{% if cell.confirmed %} yc-on{% elif cell.asked %} yc-asked{% elif cell.drafts %} yc-draft{% elif cell.away %} yc-away{% else %} yc-add{% endif %}{% if cell.busy %} yc-busy{% endif %}{% if cell.away and cell.items %} yc-has-away{% endif %}"
+                            data-pick="{% url 'year_pick' row.teacher.pk %}?month={{ cell.month|date:'Y-m' }}"
+                            title="{{ row.teacher.person.full_name }}, {{ cell.month|date:'F' }}: {{ cell.confirmed }} confirmed, {{ cell.asked }} asked, {{ cell.drafts }} draft{% if cell.away %}, days away marked{% endif %}{% if cell.month >= current_month %} — tap to see open seats{% endif %}">
+                      {% if cell.confirmed %}{{ cell.confirmed }}{% endif %}{% if cell.asked %}<span class="yc-plus">{% if cell.confirmed %}+{% endif %}{{ cell.asked }}?</span>{% endif %}{% if cell.drafts %}{% if cell.confirmed or cell.asked %}<span class="yc-d">+{{ cell.drafts }}</span>{% else %}{{ cell.drafts }}{% endif %}{% endif %}{% if not cell.items and not cell.away %}+{% endif %}
+                    </button>
                   {% else %}
                     <span class="yc-none">·</span>
                   {% endif %}
@@ -118,26 +112,5 @@
 {% else %}
   <div class="empty">Nobody matches these filters.</div>
 {% endif %}
-<script>
-(function () {
-  // Each box's list floats above the page, beside the box, so the grid never cuts it off.
-  var pops = document.querySelectorAll(".yc-pop");
-  pops.forEach(function (pop) {
-    pop.addEventListener("toggle", function () {
-      if (!pop.open) return;
-      pops.forEach(function (other) { if (other !== pop) other.open = false; });
-      var box = pop.querySelector("summary").getBoundingClientRect();
-      var list = pop.querySelector(".yc-list");
-      var left = Math.min(Math.max(8, box.left + box.width / 2 - 150), window.innerWidth - 308);
-      var below = box.bottom + 6;
-      list.style.left = left + "px";
-      list.style.top = (below + list.offsetHeight > window.innerHeight ? Math.max(8, box.top - list.offsetHeight - 6) : below) + "px";
-    });
-  });
-  document.addEventListener("click", function (e) {
-    if (!e.target.closest(".yc-pop")) pops.forEach(function (pop) { pop.open = false; });
-  });
-  window.addEventListener("scroll", function () { pops.forEach(function (pop) { pop.open = false; }); }, true);
-})();
-</script>
+{% include "_seat_picker.html" %}
 {% endblock %}

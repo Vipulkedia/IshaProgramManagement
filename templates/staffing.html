@@ -21,7 +21,7 @@
               &middot; {{ row.teacher_slot.get_role_display|lower }}
             </p>
             <p class="sub">“{{ row.withdrawal_reason }}”</p>
-            {% include "_best_free.html" with slot=row.teacher_slot best=row.best %}
+            {% include "_best_free.html" with slot=row.teacher_slot best=row.best draft=row.draft %}
             <form method="post" action="{% url 'keep_assignment' row.pk %}" style="display:inline">
               {% csrf_token %}
               <input type="hidden" name="next" value="{% url 'staffing' %}">
@@ -36,7 +36,7 @@
 
 {% if short %}
   <div class="card">
-    <div class="card-head"><h2>Short</h2><span class="note">sent, coming up in 30 days, a required seat nobody is asked for</span></div>
+    <div class="card-head"><h2>Short</h2><span class="note">sent, coming up in 30 days, a required seat nobody has been asked for yet</span></div>
     <div class="card-body">
       {% for slot in short %}
         <div class="today-item is-warn">
@@ -45,7 +45,7 @@
             &middot; {{ slot.program.centre.name|default:"online" }} &middot; {{ slot.program.start_date|date:"D j M" }}
             &middot; needs a {{ slot.get_role_display|lower }}
           </p>
-          {% include "_best_free.html" with slot=slot best=slot.best %}
+          {% include "_best_free.html" with slot=slot best=slot.best draft=slot.draft %}
         </div>
       {% endfor %}
     </div>
@@ -120,6 +120,7 @@
               <td>
                 {% if slot.pending and slot.pending.is_draft %}
                   <span class="pill pill-quiet">draft: {{ slot.pending.teacher.person.full_name }}</span>
+                  {% include "_send_invite.html" with inv=slot.pending next=request.get_full_path %}
                 {% elif slot.pending %}
                   <span class="pill pill-warn">asked {{ slot.pending.teacher.person.full_name }}</span>
                 {% elif slot.unresolved_teacher_name %}

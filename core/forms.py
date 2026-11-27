@@ -278,11 +278,6 @@ class SettingsForm(forms.Form):
     venue_reminder_urgent_within_days = forms.IntegerField(
         min_value=0, max_value=90, label="'Nearly due' means within this many days of the venue milestone"
     )
-    draft_or_ask_days = forms.IntegerField(
-        min_value=0, max_value=90,
-        label="Placing somebody this many days before a program, or closer, asks them at once",
-        help_text="Further out, a placement is a draft they cannot see until you press Send. Usually 14.",
-    )
     no_reply_alert_days = forms.IntegerField(
         min_value=1, max_value=30,
         label="Tell staffing when a request has had no answer for (days)",
@@ -321,7 +316,6 @@ class SettingsForm(forms.Form):
         "venue_reminder_every_days": "venue-reminder-every-days",
         "venue_reminder_urgent_every_days": "venue-reminder-urgent-every-days",
         "venue_reminder_urgent_within_days": "venue-reminder-urgent-within-days",
-        "draft_or_ask_days": "draft-or-ask-days",
         "no_reply_alert_days": "no-reply-alert-days",
         "emergency_window_days": "emergency-window-days",
         "in_person_target": "in-person-target",

@@ -404,8 +404,8 @@ flowchart LR
 1. **Every region** runs on the system, each with its own staff, settings and time
    zone. Admin is the only all-region role.
 2. **The team places Ishangas** by the numbers, the rules and their own judgement. A
-   placement far ahead is a **draft** nobody sees until **Send**. Closer in, it asks at
-   once. The Ishanga accepts, or says why they can't. Pulling out inside a week is an
+   placement is always a **draft** nobody sees until the coordinator presses **Send
+   invite** — one at a time, or the ones they tick. The Ishanga accepts, or says why they can't. Pulling out inside a week is an
    **emergency** on the staffing coordinator's **Today** list. Centre reps only ever see
    confirmed people.
 3. **Targets:** each region expects so many programs in person a financial year,

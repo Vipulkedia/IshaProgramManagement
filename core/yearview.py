@@ -96,7 +96,7 @@ def build(teachers, programs, fy, today, sort="name"):
     )
     cells = {t.pk: [Cell(month=m) for m in months] for t in teachers}
 
-    def place(teacher_id, slot, state):
+    def place(teacher_id, slot, state, ref=None):
         program = slot.program
         start = slot.support_job.start_date if slot.support_job_id else program.start_date
         index = where.get((start.year, start.month))
@@ -117,6 +117,7 @@ def build(teachers, programs, fy, today, sort="name"):
                 "where": "Online" if slot.support_job_id else (program.centre.name if program.centre_id else "Online"),
                 "role": slot.get_role_display().lower(),
                 "state": state,
+                "invitation": ref,
             }
         )
 
@@ -143,7 +144,7 @@ def build(teachers, programs, fy, today, sort="name"):
         .exclude(teacher_slot__program__status="cancelled")
         .select_related("teacher_slot", *related)
     ):
-        place(i.teacher_id, i.teacher_slot, "draft" if i.is_draft else "asked")
+        place(i.teacher_id, i.teacher_slot, "draft" if i.is_draft else "asked", ref=i)
     edges = months + [date(fy + 1, 4, 1)]  # each month runs from its edge to the next
     for away in BlackoutDate.objects.filter(teacher_id__in=ids, start_date__lte=last, end_date__gte=first):
         for i, month in enumerate(months):
@@ -188,3 +189,61 @@ def build(teachers, programs, fy, today, sort="name"):
     for start in empty:
         totals[where[(start.year, start.month)]].empty_seats += 1
     return rows, totals
+
+
+def open_seats_for(teacher, programs, first, after, limit=40):
+    """Seats starting in [first, after) that this teacher could be placed on.
+
+    Open means nobody is in it and nobody has been asked; a seat holding somebody else's
+    draft is open too, since placing replaces a draft. The hard rules decide who may
+    take it (training, language, region, newly trained, not already on something that
+    day); being away is soft and shown, so the coordinator gives a reason.
+    """
+    from . import inviting
+    from .models import Invitation as Inv
+
+    live = Assignment.objects.filter(teacher_slot=OuterRef("pk"), withdrawn_at__isnull=True)
+    asked = Inv.objects.filter(teacher_slot=OuterRef("pk"), status=Inv.Status.PENDING)
+    open_programs = programs.exclude(status__in=["cancelled", "completed"])
+    slots = (
+        TeacherSlot.objects.filter(
+            Q(support_job__isnull=True, program__start_date__gte=first, program__start_date__lt=after)
+            | Q(support_job__start_date__gte=first, support_job__start_date__lt=after),
+            program__in=programs.exclude(status="cancelled"),
+        )
+        .annotate(filled=Exists(live), waiting=Exists(asked))
+        .filter(filled=False, waiting=False)
+        .select_related("program__program_type", "program__centre", "program__language", "required_training", "support_job")
+    )
+    on_already = set(
+        Assignment.objects.filter(teacher=teacher, withdrawn_at__isnull=True, teacher_slot__support_job__isnull=True)
+        .values_list("teacher_slot__program_id", flat=True)
+    ) | set(
+        Inv.objects.filter(
+            teacher=teacher, status__in=[Inv.Status.DRAFT, Inv.Status.PENDING], teacher_slot__support_job__isnull=True
+        ).values_list("teacher_slot__program_id", flat=True)
+    )
+    open_ids = set(open_programs.values_list("pk", flat=True))
+    rows = []
+    for slot in slots:
+        if not slot.support_job_id and (slot.program_id in on_already or slot.program_id not in open_ids):
+            continue
+        if inviting.closed(slot) or inviting.blocks(teacher, slot):
+            continue
+        draft = slot.invitations.filter(status=Inv.Status.DRAFT).select_related("teacher__person").first()
+        if draft is not None and draft.teacher_id == teacher.pk:
+            continue
+        rows.append(
+            {
+                "slot": slot,
+                "date": slot.starts,
+                "what": slot.support_job.label if slot.support_job_id else slot.program.program_type.name,
+                "where": "Online" if slot.support_job_id else (slot.program.centre.name if slot.program.centre_id else "Online"),
+                "away": inviting.is_away_for(teacher, slot),
+                "held": not slot.support_job_id and inviting.held_elsewhere(teacher, slot.program),
+                "replaces": draft.teacher.person.full_name if draft else "",
+                "extra": not slot.is_required,
+            }
+        )
+    rows.sort(key=lambda r: (r["date"], r["extra"], r["what"]))
+    return rows[:limit]

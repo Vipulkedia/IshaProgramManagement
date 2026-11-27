@@ -905,12 +905,17 @@ def staffing(request):
     already started are left out: filling them is a phone call, not a workflow.
     """
     mine = access.programs_for(request.user)
+    def draft_in(slot):
+        return slot.invitations.filter(status=models.Invitation.Status.DRAFT).select_related("teacher__person").first()
+
     emergencies = list(inviting.open_emergencies(mine))
     for row in emergencies:
-        row.best = inviting.best_free(row.teacher_slot)
+        row.draft = draft_in(row.teacher_slot)
+        row.best = [] if row.draft else inviting.best_free(row.teacher_slot)
     short = list(inviting.short_seats(mine)[:40])
     for slot in short:
-        slot.best = inviting.best_free(slot)
+        slot.draft = draft_in(slot)
+        slot.best = [] if slot.draft else inviting.best_free(slot)
     unanswered = inviting.unanswered(mine)
 
     slots = list(
@@ -993,7 +998,6 @@ def slot_detail(request, pk):
             "draft": slot.invitations.filter(
                 status=models.Invitation.Status.DRAFT
             ).select_related("teacher__person").first(),
-            "asks_now": inviting.asks_now(slot.program),
             "history": slot.invitations.exclude(status=models.Invitation.Status.DRAFT)
             .select_related("teacher__person")
             .order_by("-sent_at")[:10],
@@ -1049,7 +1053,6 @@ def slot_pick(request, pk):
             "candidates": candidates,
             "more": max(0, total - len(candidates)),
             "total": total,
-            "asks_now": inviting.asks_now(slot.program, slot=slot),
             "back": back,
         },
     )
@@ -1075,7 +1078,7 @@ def invite(request, pk):
             messages.success(
                 request,
                 f"{teacher.person.full_name} placed as a draft. They will not hear about it "
-                "until you press Send for this program.",
+                "until you press Send invite.",
             )
         else:
             routes = channels.reachable_on(teacher.person)
@@ -1573,7 +1576,7 @@ def plan(request):
         draft_total += drafts
         rows.append(
             {"program": program, "seats": seats, "state": state, "label": label,
-             "drafts": drafts, "sent": sent, "asks_now": inviting.asks_now(program, today)}
+             "drafts": drafts, "sent": sent}
         )
     months = [
         (first.replace(day=1) - timedelta(days=1)).replace(day=1),
@@ -1643,6 +1646,10 @@ def plan_year(request):
             "trainings": YEAR_TRAININGS,
             "centres": visible_centres(request.user).filter(region__isnull=False),
             "busy": yearview.BUSY,
+            "draft_count": models.Invitation.objects.filter(
+                status=models.Invitation.Status.DRAFT,
+                teacher_slot__program__in=access.programs_for(request.user).filter(start_date__gte=today),
+            ).count(),
         },
     )
 
@@ -1666,13 +1673,21 @@ def plan_suggest(request):
 
 @access.requires(STAFF)
 def plan_send(request):
-    """Check the month's drafts — by program and by Ishanga — then send them all."""
-    first, _types, chosen, programs = plan_scope(request)
-    drafts = list(inviting.drafts_on(programs))
-    if request.method == "POST":
-        sent = inviting.send_drafts(list(programs), by=access.person_for(request.user))
-        messages.success(request, f"Sent {len(sent)} request(s). Each Ishanga has been told.")
-        return redirect(f"{reverse('plan')}?month={first:%Y-%m}&type={chosen.pk if chosen else ''}")
+    """Drafts not yet sent, each with a tick box: send the ones you are sure of.
+
+    From the Month view it shows that month's drafts for one program type; otherwise
+    every draft still ahead. Nobody is asked until their box is ticked and sent.
+    """
+    today = timezone.localdate()
+    if request.GET.get("month"):
+        first, _types, chosen, programs = plan_scope(request)
+        scope = f"{chosen.name if chosen else ''} · {first:%B %Y}"
+        back = f"{reverse('plan')}?month={first:%Y-%m}&type={chosen.pk if chosen else ''}"
+    else:
+        programs = access.programs_for(request.user).filter(start_date__gte=today)
+        scope = "Everything still ahead"
+        back = safe_next(request) or reverse("plan_year")
+    drafts = list(inviting.drafts_on(programs.exclude(status=models.Program.Status.CANCELLED)))
     by_person = {}
     for invitation in drafts:
         by_person.setdefault(invitation.teacher, []).append(invitation)
@@ -1681,10 +1696,90 @@ def plan_send(request):
         "plan_send.html",
         {
             "nav": "plan",
-            "month": first,
-            "chosen": chosen,
+            "scope": scope,
+            "back": back,
             "drafts": drafts,
             "by_person": sorted(by_person.items(), key=lambda item: item[0].person.full_name),
+        },
+    )
+
+
+def drafts_from(request, ids):
+    """The drafts with these ids that this person may send."""
+    return list(
+        models.Invitation.objects.filter(
+            pk__in=[int(i) for i in ids if str(i).isdigit()],
+            status=models.Invitation.Status.DRAFT,
+            teacher_slot__program__in=access.programs_for(request.user),
+        ).select_related("teacher__person", "teacher_slot__program", "teacher_slot__support_job")
+    )
+
+
+def report_sent(request, sent, problems):
+    if sent:
+        names = ", ".join(inv.teacher.person.full_name for inv in sent[:5])
+        more = f" and {len(sent) - 5} more" if len(sent) > 5 else ""
+        messages.success(request, f"Invite sent to {names}{more}. Each is asked on Telegram and by email.")
+    for problem in problems:
+        messages.error(request, f"Not sent — {problem}")
+    if not sent and not problems:
+        messages.error(request, "Tick at least one draft first.")
+
+
+@access.requires(STAFF)
+@require_POST
+def send_invite(request, pk):
+    """Send one draft: the person is asked now, on Telegram and by email."""
+    invitation = get_object_or_404(models.Invitation, pk=pk)
+    access.check_program(request.user, STAFF, invitation.program)
+    sent, problems = inviting.send_chosen(drafts_from(request, [pk]), by=access.person_for(request.user))
+    if not sent and not problems:
+        problems = ["that is no longer a draft."]
+    report_sent(request, sent, problems)
+    return redirect(safe_next(request) or reverse("slot_detail", args=[invitation.teacher_slot_id]))
+
+
+@access.requires(STAFF)
+@require_POST
+def send_selected(request):
+    """Send only the drafts that were ticked."""
+    chosen = drafts_from(request, request.POST.getlist("invitation"))
+    sent, problems = inviting.send_chosen(chosen, by=access.person_for(request.user))
+    report_sent(request, sent, problems)
+    return redirect(safe_next(request) or reverse("plan_send"))
+
+
+@access.requires(STAFF)
+def year_pick(request, pk):
+    """The Year view pop-up for one teacher and one month.
+
+    What they already have that month — drafts with a Send invite button — and the open
+    seats on programs that month that they are allowed to take, each with Place.
+    """
+    from datetime import date
+
+    teacher = get_object_or_404(
+        access.teachers_for(request.user).select_related("person", "home_centre"), pk=pk
+    )
+    today = timezone.localdate()
+    first = month_from(request.GET.get("month"), today)
+    after = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
+    programs = access.programs_for(request.user)
+    back = safe_next(request) or reverse("plan_year")
+    rows, _ = yearview.build([teacher], programs, progress.fy_start(first), today)
+    cell = next((c for c in rows[0].cells if c.month == first), None)
+    is_past = after <= today
+    return render(
+        request,
+        "_year_pick.html",
+        {
+            "teacher": teacher,
+            "month": first,
+            "items": cell.items if cell else [],
+            "away": cell.away if cell else False,
+            "seats": [] if is_past else yearview.open_seats_for(teacher, programs, max(first, today), after),
+            "is_past": is_past,
+            "back": back,
         },
     )
 

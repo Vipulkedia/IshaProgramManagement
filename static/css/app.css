@@ -952,3 +952,9 @@ td .sub {
 .year-legend .yc { margin: 0 4px 0 12px; cursor: default; vertical-align: middle; }
 .year-grid tbody th, .year-grid tfoot th { text-transform: none; letter-spacing: normal; font-weight: 600; font-size: 14px; color: var(--ink); }
 .year-grid tbody th .sub { text-transform: none; letter-spacing: normal; font-weight: normal; }
+button.yc { font-family: inherit; }
+.yc-add { color: var(--ink-faint); border: 1px dashed transparent; background: transparent; font-weight: 400; }
+.yc-add:hover, .yg-cell:hover .yc-add { border-color: var(--stone); color: var(--ink); }
+.yc-d { font-weight: 500; color: var(--teal); margin-left: 1px; }
+.picker-section { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-faint); margin: 16px 0 4px; }
+.inline-send { display: inline; }

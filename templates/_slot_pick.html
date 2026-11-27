@@ -22,16 +22,18 @@
 {% else %}
   {% if open_invitation %}
     <div class="picker-draft">
-      Draft: <strong>{{ open_invitation.teacher.person.full_name }}</strong> — not sent yet. Pick someone below to swap, or
+      Draft: <strong>{{ open_invitation.teacher.person.full_name }}</strong> — not sent yet.
+      {% include "_send_invite.html" with inv=open_invitation next=back %}
       <form method="post" action="{% url 'withdraw_invitation' open_invitation.pk %}" style="display:inline">
         {% csrf_token %}<input type="hidden" name="next" value="{{ back }}">
         <button class="btn btn-small" type="submit">take the draft off</button>
       </form>
+      <span class="sub">Or pick someone below to swap.</span>
     </div>
   {% endif %}
 
   {% if candidates %}
-    <p class="sub">Best first. {% if asks_now %}Placing someone <strong>asks them now</strong>, on Telegram and by email.{% else %}Placing someone makes a <strong>draft</strong> — they hear nothing until you press Send.{% endif %}</p>
+    <p class="sub">Best first. Placing someone makes a <strong>draft</strong> — they hear nothing until you press Send.</p>
     <ul class="picker-list">
       {% for row in candidates %}
         <li>
@@ -56,7 +58,7 @@
               <input type="hidden" name="teacher" value="{{ row.teacher.pk }}">
               <input type="hidden" name="next" value="{{ back }}">
               {% if row.blacked_out %}<input type="text" name="reason" required maxlength="300" placeholder="Away — why place them?">{% endif %}
-              <button class="btn btn-small btn-primary" type="submit">{% if asks_now %}Ask{% else %}Place{% endif %}</button>
+              <button class="btn btn-small btn-primary" type="submit">Place</button>
             </form>
           {% endif %}
         </li>

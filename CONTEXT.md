@@ -211,7 +211,7 @@ Computed, never stored: a Venue suits a Program Type when it offers every requir
 ### Assignment workflow
 
 **Invitation**:
-A request to one specific teacher to fill one Teacher Slot. Placing a teacher on a Program more than two weeks away that has not been sent yet makes a **Draft** the teacher cannot see; the coordinator presses **Send** — one Program, or a month's worth from the Plan — and each Draft becomes a request. Closer in, or once the Program has been sent, placing somebody asks them at once. Requests go on Telegram and by email both. Exactly one Invitation is open per slot at a time. Nudged on day 3 and day 6, expires on day 7, and never runs later than two days before the program; after five days with no answer the Staffing Coordinators are told. Declining needs a reason, which staffing is sent. States: Draft → Pending → Accepted, Declined, or Expired.
+A request to one specific teacher to fill one Teacher Slot. Placing a teacher always makes a **Draft** the teacher cannot see (decided 28 Nov 2026 — there is no "asks at once" any more). The coordinator presses **Send invite** on one Draft, ticks several and sends only those, or sends a whole Program's; each Draft sent becomes a request. Several people can be drafted while the coordinator decides. Requests go on Telegram and by email both. Exactly one Invitation is open per slot at a time. Nudged on day 3 and day 6, expires on day 7, and never runs later than two days before the program; after five days with no answer the Staffing Coordinators are told. Declining needs a reason, which staffing is sent. States: Draft → Pending → Accepted, Declined, or Expired.
 _Avoid_: Request, offer, schedule email
 
 **Shortlist**:
@@ -219,7 +219,7 @@ A ranked list of candidate teachers a coordinator prepares for a Teacher Slot. W
 _Avoid_: Queue, backup list
 
 **Plan**:
-The staffing coordinator's month view: one month, one Program Type, every Program a row of seats — grey dashed empty, teal dashed a Draft, amber waiting for an answer, green confirmed, red a required seat still empty after sending. **Suggest a draft** fills every empty required seat more than two weeks out with the best free name, nobody placed twice on one day; the coordinator adjusts, then sends.
+The staffing coordinator's month view: one month, one Program Type, every Program a row of seats — grey dashed empty, teal dashed a Draft, amber waiting for an answer, green confirmed, red a required seat still empty after sending. **Suggest a draft** fills every empty required seat still ahead with the best free name, nobody placed twice on one day; the coordinator adjusts, then sends the ones they are sure of. The **Year** view does the same from the other side: tap a teacher's month to see the open seats they could take, and their drafts to send.
 
 **Today**:
 The staffing coordinator's first screen: **emergencies** (a teacher pulled out within a week), Programs in the next 30 days that are **short** after sending, and requests with **no reply** for five days — each with the three best free people and a one-tap Ask.

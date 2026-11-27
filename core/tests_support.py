@@ -102,12 +102,15 @@ class PlacingOnJobsTests(SupportFixture):
         other = self.satsang_on(self.gurugram, start + timedelta(days=1))
         self.assertEqual(inviting.blocks(self.rahul, other.teacher_slots.get(role="supporting")), "")
 
-    def test_a_group_after_a_completed_program_can_still_be_filled_and_is_asked_at_once(self):
+    def test_a_group_after_a_completed_program_can_still_be_filled_and_sent(self):
         program = self.ieo_on(timezone.localdate() - timedelta(days=2))
         program.status = models.Program.Status.COMPLETED
         program.save()
         invitation = inviting.place(self.seat(program, KIND.WHATSAPP_GROUP), self.rahul)
-        self.assertFalse(invitation.is_draft)
+        self.assertTrue(invitation.is_draft)
+        sent, problems = inviting.send_chosen([invitation])
+        self.assertEqual(problems, [])
+        invitation.refresh_from_db()
         self.assertGreater(invitation.deadline_at, timezone.now() + timedelta(hours=11))
         self.assertIn("40-day WhatsApp group", invitation.notifications.first().body)
 

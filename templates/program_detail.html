@@ -222,7 +222,7 @@
       {% if can_staff and drafts %}
         <form method="post" action="{% url 'send_program' program.pk %}" style="display:inline">
           {% csrf_token %}
-          <button class="btn btn-small btn-primary" type="submit" title="Each drafted Ishanga is asked, on Telegram and by email">Send {{ drafts }} draft{{ drafts|pluralize }}</button>
+          <button class="btn btn-small btn-primary" type="submit" title="Each drafted Ishanga is asked, on Telegram and by email">Send all {{ drafts }} draft{{ drafts|pluralize }}</button>
         </form>
       {% endif %}
     </div>
@@ -267,6 +267,7 @@
                         {% if invitation.is_draft %}
                           <span class="pill pill-quiet">draft: {{ invitation.teacher.person.full_name }}</span>
                           <span class="sub">not sent yet</span>
+                          {% if can_staff %}{% include "_send_invite.html" with inv=invitation next=request.get_full_path %}{% endif %}
                         {% else %}
                           <span class="pill pill-warn">asked {{ invitation.teacher.person.full_name }}</span>
                           <span class="sub">waiting for a reply</span>
@@ -351,6 +352,7 @@
                     {% empty %}
                       {% for invitation in slot.open_invitations %}
                         {% if invitation.is_draft %}<span class="pill pill-quiet">draft: {{ invitation.teacher.person.full_name }}</span>
+                          {% include "_send_invite.html" with inv=invitation next=request.get_full_path %}
                         {% else %}<span class="pill pill-warn">asked {{ invitation.teacher.person.full_name }}</span>{% endif %}
                       {% empty %}<span class="muted">Nobody yet</span>{% endfor %}
                     {% endfor %}

@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from core import access, models, telegram_bot
 from core.admin import LoginForm
+from core.testing import regional_login
 
 
 @override_settings(
@@ -85,7 +86,7 @@ class AccessFixture(TestCase):
             full_name=name, email=f"{name.split()[0].lower()}@example.org"
         )
         user = User.objects.create_user(name.split()[0].lower(), person.email, "pw")
-        return models.Login.objects.create(user=user, person=person, role=role, **extra)
+        return regional_login(user=user, person=person, role=role, **extra)
 
     def sign_in(self, login):
         self.client.force_login(login.user)
@@ -125,7 +126,7 @@ class WhoSeesWhatTests(AccessFixture):
         staffer.program_types.add(self.satsang)
         self.assertEqual(self.visible(staffer), {self.noida_satsang, self.lucknow_satsang})
 
-    def test_a_staffing_coordinator_with_nothing_ticked_sees_everything(self):
+    def test_a_staffing_coordinator_with_no_types_or_centres_ticked_sees_their_whole_region(self):
         staffer = self.make_login("Sita Staff", models.Login.Role.STAFFING)
         self.assertEqual(len(self.visible(staffer)), 4)
 
@@ -293,7 +294,9 @@ class SignInLinkTests(AccessFixture):
 class LoginFormTests(AccessFixture):
     def test_a_login_is_made_from_a_person_in_one_step(self):
         person = models.Person.objects.create(full_name="Sita Staff", email="Sita@Example.org")
-        form = LoginForm(data={"person": person.pk, "role": models.Login.Role.STAFFING})
+        form = LoginForm(
+            data={"person": person.pk, "role": models.Login.Role.STAFFING, "regions": [self.region.pk]}
+        )
         self.assertTrue(form.is_valid(), form.errors)
         login = form.save()
         self.assertEqual(login.user.username, "sita@example.org")

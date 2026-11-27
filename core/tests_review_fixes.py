@@ -14,6 +14,7 @@ from django.utils import timezone
 from core import dates, inviting, models, notify, open_call, telegram_bot, views
 from core.tests_notifications import FAKE_TELEGRAM, ChannelFixture
 from core.tests_open_call import OpenCallFixture
+from core.testing import regional_login
 
 
 class ChatSignInTests(ChannelFixture):
@@ -44,7 +45,7 @@ class ChatSignInTests(ChannelFixture):
     def test_the_connect_link_is_not_shown_when_it_can_be_emailed(self):
         staffer = models.Person.objects.create(full_name="Sita", email="sita@example.org")
         user = User.objects.create_user("sita", staffer.email, "pw")
-        models.Login.objects.create(user=user, person=staffer, role=models.Login.Role.STAFFING)
+        regional_login(user=user, person=staffer, role=models.Login.Role.STAFFING)
         self.client.force_login(user)
         response = self.client.post(reverse("connect_telegram", args=[self.teacher.pk]), follow=True)
         self.assertNotContains(response, "start=")
@@ -118,7 +119,7 @@ class ScopedTeacherPageTests(ChannelFixture):
         models.Assignment.objects.create(teacher_slot=self.slot, teacher=self.teacher)
         staffer = models.Person.objects.create(full_name="Sita", email="sita@example.org")
         user = User.objects.create_user("sita", staffer.email, "pw")
-        login = models.Login.objects.create(user=user, person=staffer, role=models.Login.Role.STAFFING)
+        login = regional_login(user=user, person=staffer, role=models.Login.Role.STAFFING)
         login.centres.add(self.centre)
         self.client.force_login(user)
         response = self.client.get(reverse("teacher_detail", args=[self.teacher.pk]))

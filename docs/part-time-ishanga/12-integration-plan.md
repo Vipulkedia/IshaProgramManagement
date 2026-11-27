@@ -1,6 +1,6 @@
 # Integration plan — part-time Ishanga scheduling into our system
 
-**Status:** draft for review, 27 Nov 2026. Nothing here is built yet.
+**Status:** being built on the `part-time-integration` branch. **Stage A built** (27 Nov 2026).
 **For:** Praful, and the technical volunteer who will build it.
 **Built on:** files 01–11 in this folder (their design) and our own system as it stands
 after the October review (`docs/workflow.md`).

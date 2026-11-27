@@ -46,6 +46,7 @@ class LoginForm(forms.ModelForm):
             "can_add",
             "can_edit",
             "can_delete",
+            "regions",
             "program_types",
             "centres",
         ]
@@ -72,6 +73,25 @@ class LoginForm(forms.ModelForm):
         if clash.exists():
             raise forms.ValidationError(f"The username {username} is already taken.")
         cleaned["username"] = username
+
+        # Every role but Admin is regional. Staffing, nurturing and custom logins have
+        # their regions ticked here; any centres ticked must sit inside them.
+        role = cleaned.get("role")
+        regions = cleaned.get("regions")
+        if role in models.Login.TICKED_REGIONS:
+            if not regions:
+                self.add_error("regions", "Tick at least one region. Only admins cover every region.")
+            else:
+                outside = [
+                    centre.name
+                    for centre in cleaned.get("centres") or []
+                    if centre.region_id and centre.region_id not in {r.pk for r in regions}
+                ]
+                if outside:
+                    self.add_error(
+                        "centres",
+                        "These centres are outside the ticked regions: " + ", ".join(outside) + ".",
+                    )
         return cleaned
 
     def save(self, commit=True):
@@ -101,10 +121,10 @@ class LoginForm(forms.ModelForm):
 class LoginAdmin(admin.ModelAdmin):
     form = LoginForm
     list_display = ["__str__", "username", "role", "scope", "active"]
-    list_filter = ["role"]
+    list_filter = ["role", "regions"]
     search_fields = ["person__full_name", "user__username", "user__email"]
     autocomplete_fields = ["person"]
-    filter_horizontal = ["program_types", "centres"]
+    filter_horizontal = ["regions", "program_types", "centres"]
     list_select_related = ["person", "user"]
     fieldsets = [
         (None, {"fields": ["person", "role", "username", "password"]}),
@@ -116,10 +136,22 @@ class LoginAdmin(admin.ModelAdmin):
             },
         ),
         (
+            "Which regions",
+            {
+                "fields": ["regions"],
+                "description": (
+                    "Staffing coordinators, nurturing coordinators and custom logins: tick "
+                    "at least one. Admins always cover every region. A centre "
+                    "representative's region is their centre's; a teacher's is the region "
+                    "they serve."
+                ),
+            },
+        ),
+        (
             "Staffing coordinators and custom logins — which programs",
             {
                 "fields": ["program_types", "centres"],
-                "description": "Leave both empty for every program.",
+                "description": "Leave both empty for every program in their regions.",
             },
         ),
     ]
@@ -139,15 +171,18 @@ class LoginAdmin(admin.ModelAdmin):
     @admin.display(description="Sees")
     def scope(self, obj):
         if obj.role == obj.Role.ADMIN:
-            return "Everything"
+            return "Everything, every region"
         if obj.role == obj.Role.TEACHER:
             return "Their own programs"
         if obj.role == obj.Role.CENTRE_REP:
             centres = obj.person.centre_roles.values_list("centre__name", flat=True) if obj.person_id else []
             return ", ".join(sorted(set(centres))) or "No centre recorded"
+        regions = ", ".join(obj.regions.values_list("name", flat=True)) or "no region yet"
+        if obj.role == obj.Role.NURTURING:
+            return regions
         types = ", ".join(obj.program_types.values_list("name", flat=True)) or "every type"
         centres = ", ".join(obj.centres.values_list("name", flat=True)) or "every centre"
-        return f"{types} · {centres}"
+        return f"{regions} · {types} · {centres}"
 
 
 # --------------------------------------------------------------------------- people
@@ -283,7 +318,9 @@ class VolunteerAdmin(admin.ModelAdmin):
 
 @admin.register(models.Region)
 class RegionAdmin(admin.ModelAdmin):
-    list_display = ["name", "centre_count"]
+    list_display = ["name", "kind", "timezone", "centre_count", "is_active"]
+    list_filter = ["kind", "is_active"]
+    list_editable = ["timezone", "is_active"]
     search_fields = ["name"]
 
     @admin.display(description="Centres")
@@ -604,8 +641,8 @@ class StageDeadlineRuleAdmin(admin.ModelAdmin):
 
 @admin.register(models.StageOwner)
 class StageOwnerAdmin(admin.ModelAdmin):
-    list_display = ["program_category", "process_stage", "person"]
-    list_filter = ["program_category", "process_stage"]
+    list_display = ["program_category", "process_stage", "region", "person"]
+    list_filter = ["region", "program_category", "process_stage"]
     autocomplete_fields = ["person"]
 
 
@@ -687,8 +724,17 @@ class SettingAdmin(admin.ModelAdmin):
     search_fields = ["key", "description"]
 
 
+@admin.register(models.RegionSetting)
+class RegionSettingAdmin(admin.ModelAdmin):
+    """One region's own values. Easier to change on the Settings screen, by region."""
+
+    list_display = ["region", "key", "value"]
+    list_filter = ["region"]
+    search_fields = ["key"]
+
+
 # site_header is not rendered — templates/admin/base_site.html draws the logo lockup
 # instead — but it is still used as the fallback page title, so keep it accurate.
 admin.site.site_header = "Isha Program Management"
 admin.site.site_title = "Program Management"
-admin.site.index_title = "Delhi / UP Region"
+admin.site.index_title = "All regions"

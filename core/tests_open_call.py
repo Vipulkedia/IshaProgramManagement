@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core import dates, models, notify, open_call, scheduling, signin, telegram_bot
+from core.testing import regional_login
 
 
 @override_settings(TELEGRAM_BOT_TOKEN="", SITE_BASE_URL="https://programs.example.org")
@@ -34,7 +35,7 @@ class OpenCallFixture(TestCase):
         cls.bina = cls.make_teacher("Bina", "SATSANG")
         cls.senior = cls.make_teacher("Senior", "IE_7D")
         staffer = models.Person.objects.create(full_name="Sita", email="sita@example.org")
-        models.Login.objects.create(
+        regional_login(
             user=User.objects.create_user("sita", staffer.email, "pw"),
             person=staffer,
             role=models.Login.Role.STAFFING,

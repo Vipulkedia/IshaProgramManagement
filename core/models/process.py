@@ -49,13 +49,24 @@ class StageDeadlineRule(models.Model):
 
 
 class StageOwner(models.Model):
-    """Who is accountable for a stage in a category. Alerts route here, not to everyone."""
+    """Who is accountable for a stage in a category, in one region or all of them.
+
+    Alerts route here, not to everyone.
+    """
 
     program_category = models.ForeignKey(
         "core.ProgramCategory", on_delete=models.CASCADE, related_name="stage_owners"
     )
     process_stage = models.ForeignKey(
         ProcessStage, on_delete=models.CASCADE, related_name="owners"
+    )
+    region = models.ForeignKey(
+        "core.Region",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="stage_owners",
+        help_text="The region whose programs they own this stage for. Empty means every region.",
     )
     person = models.ForeignKey(
         "core.Person", on_delete=models.CASCADE, related_name="owned_stages"
@@ -65,7 +76,7 @@ class StageOwner(models.Model):
         ordering = ["program_category", "process_stage"]
         constraints = [
             models.UniqueConstraint(
-                fields=["program_category", "process_stage", "person"],
+                fields=["program_category", "process_stage", "region", "person"],
                 name="unique_stage_owner",
             )
         ]

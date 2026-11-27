@@ -104,16 +104,20 @@ _Avoid_: Vacancy, opening, C/S Ishanga
 One record per human (name, contact, WhatsApp number, timezone). Roles attach to a Person as separate facts, so contact details live in exactly one place. Organizational rule: the same person cannot be both a Teacher and a Program Coordinator.
 
 **Login**:
-What lets a person sign in, and decides what they see and do once they have. Every Login has one Role. Each is three facts underneath — what they may do (view, add, edit, delete), which Program Types, and which Centres — and the fixed Roles are presets of those facts.
+What lets a person sign in, and decides what they see and do once they have. Every Login has one Role. Each is four facts underneath — what they may do (view, add, edit, delete), which Regions, which Program Types, and which Centres — and the fixed Roles are presets of those facts. **Admin is the only Role that covers every Region; every other Role is regional**, and a regional Login with no Region sees nothing.
 _Avoid_: Account, user
 
 **Admin**:
-The Role that does everything: every Program, the back office, the settings, and other people's Logins. The region's core volunteers who create Programs and run the process are Admins. The old "regional coordinator" and "data steward" both fold in here, or into a Custom Login made to fit.
+The Role that does everything, in every Region: every Program, the back office, the settings, and other people's Logins. Several people may be Admins; there is no Admin for one Region. The old "regional coordinator" and "data steward" both fold in here, or into a Custom Login made to fit.
 _Avoid_: Regional coordinator, data steward, superuser
 
 **Staffing Coordinator**:
-The Role that picks teachers, sends Invitations and follows them up, for the Program Types and Centres they are given. Told by email when an Invitation is declined or runs out.
+The Role that picks teachers, sends Invitations and follows them up, for the Regions, Program Types and Centres they are given. Told by email when an Invitation is declined or runs out.
 _Avoid_: Allocator, scheduler
+
+**Ishanga Nurturing Coordinator**:
+The Role that looks after part-time Ishangas as people, in their Regions: who is behind their yearly target, who has gone quiet, who is newly trained, what their feedback says. They place nobody — that is the Staffing Coordinator's job. (The part-time design calls this the "Regional Coordination Team".)
+_Avoid_: Regional coordinator, coordination team
 
 **Custom Login**:
 A Login the Admin assembles for one person by ticking what they may do and where. The region's example: a Sadhana Support scheduler who adds those Programs and does their staffing, and touches nothing else.
@@ -145,7 +149,7 @@ _Avoid_: Roll call, present/absent
 ### Places
 
 **Region**:
-A grouping of Centres. Two today: **Delhi/UP**, which this system schedules, and **IYC Coimbatore**, which is here only so the mega programs it runs — Mahashivratri, Guru Purnima, Lap of Master, Samyama — are on the calendar to schedule around. Foundation-level rollout follows if the pilot succeeds.
+A grouping of Centres. The Foundation's **23**: 14 in India, 8 overseas and "Others". Every region uses the whole system, the way Delhi/UP does. Delhi/UP keeps its own name and its own 19 centres; **IYC Coimbatore** runs the mega programs — Mahashivratri, Guru Purnima, Lap of Master, Samyama. Other regions' centres are added in the back office as each region comes on. Each region has a time zone (its reminders go out at 8 am there), signs its messages in its own name ("Isha Karnataka program scheduling"), and can set its own value for any setting; a value it has not set follows the shared one.
 _Avoid_: Zone, territory
 
 **Centre**:

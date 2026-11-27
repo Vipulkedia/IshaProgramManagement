@@ -3,6 +3,19 @@
 from . import access
 
 
+def region_label(login):
+    """What the masthead says under the name: the viewer's region, or all of them."""
+    ids = login.region_ids()
+    if ids is None:
+        return "All regions"
+    from .models import Region
+
+    names = list(Region.objects.filter(pk__in=ids).order_by("name").values_list("name", flat=True))
+    if not names:
+        return ""
+    return names[0] if len(names) == 1 else f"{len(names)} regions"
+
+
 def me(request):
     """The signed-in person's role and reach, so menus show only what they can use."""
     login = access.login_for(getattr(request, "user", None))
@@ -17,5 +30,6 @@ def me(request):
             "is_teacher": login.is_teacher,
             "can_view": access.VIEW in abilities,
             "can_staff": access.STAFF in abilities,
-        }
+        },
+        "region_name": region_label(login),
     }

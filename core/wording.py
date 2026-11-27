@@ -27,7 +27,14 @@ EMAIL = "email"
 CHAT = "chat"
 CHANNELS = [(EMAIL, "Email"), (CHAT, "Telegram (and WhatsApp, later)")]
 
-SIGNATURE = "Isha Delhi/UP program scheduling"
+# The closing line every built-in message ends with. It is a fill-in word so that a
+# region's messages are signed in its own name: "Isha Delhi/UP program scheduling".
+SIGNATURE = "{team}"
+
+# Fill-in words every message knows, whatever it is about.
+COMMON_WORDS = {
+    "team": "The sign-off: 'Isha Delhi/UP program scheduling', in the program's region",
+}
 
 # Fill-in words every program message knows.
 PROGRAM_WORDS = {
@@ -41,6 +48,7 @@ PROGRAM_WORDS = {
     "start_date": "Its first day, e.g. Sun 12 Apr 2026",
     "end_date": "Its last day",
     "details": "The usual block of facts: program, dates, centre, venue, language",
+    "region": "The program's region — Delhi/UP",
 }
 
 PERSON_WORDS = {
@@ -330,6 +338,10 @@ MESSAGES = {
     },
 }
 
+for _spec in MESSAGES.values():
+    for _word, _meaning in COMMON_WORDS.items():
+        _spec["words"].setdefault(_word, _meaning)
+
 KIND_CHOICES = [(kind, spec["label"]) for kind, spec in MESSAGES.items()]
 
 WORD = re.compile(r"\{(\w+)\}")
@@ -378,6 +390,11 @@ def compose(kind, context):
     shows the subject as the message's first line, and a short chat message reads
     better starting straight in.
     """
+    from .models.places import team_name
+
+    context = dict(context)
+    if not context.get("team"):
+        context["team"] = team_name(None)
     result = {}
     for channel in (EMAIL, CHAT):
         subject, body = template_for(kind, channel)
@@ -396,8 +413,13 @@ def program_context(program):
     """The fill-in words every program message shares."""
     from .notify import program_lines, when
 
+    from .models.places import team_name
+
     venue = program.venue
+    region = program.region if program.region_id else None
     return {
+        "team": team_name(region),
+        "region": region.name if region else "",
         "program": program.program_type.name,
         "centre": program.centre.name if program.centre else "region-wide",
         "venue": venue.name if venue else "hall to be confirmed",
@@ -436,6 +458,8 @@ def sample_context(kind):
     """Made-up facts for the preview on the templates screen."""
     sample = {
         "name": "Anita Sharma",
+        "team": "Isha Delhi/UP program scheduling",
+        "region": "Delhi/UP",
         "role_word": "Ishanga",
         "program": "IEW",
         "centre": "Noida",

@@ -4,15 +4,47 @@ from django.db import models
 
 
 class Region(models.Model):
-    """A grouping of Centres — Delhi/UP for version one."""
+    """A grouping of Centres. The Foundation's 23, in India and overseas.
+
+    Every role but Admin is held to one or more regions, and each region can set its own
+    reminder days and timings (see ``RegionSetting``). Messages for a region's programs
+    go out in its own time zone and are signed in its name.
+    """
+
+    class Kind(models.TextChoices):
+        INDIA = "india", "India"
+        OVERSEAS = "overseas", "Overseas"
+        OTHERS = "others", "Others"
 
     name = models.CharField(max_length=100, unique=True)
+    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.INDIA)
+    timezone = models.CharField(
+        max_length=64,
+        default="Asia/Kolkata",
+        help_text=(
+            "Reminders for this region's programs go out at 8 am here. A best guess for "
+            "the large overseas regions — change it to where most of its centres are."
+        ),
+    )
+    is_active = models.BooleanField(
+        default=True, help_text="Untick to hide a region from every list without deleting it."
+    )
 
     class Meta:
         ordering = ["name"]
 
     def __str__(self):
         return self.name
+
+    @property
+    def team_name(self):
+        """How messages for this region are signed."""
+        return team_name(self)
+
+
+def team_name(region=None):
+    """The sign-off line: 'Isha Delhi/UP program scheduling', or without a region."""
+    return f"Isha {region.name} program scheduling" if region else "Isha program scheduling"
 
 
 class Centre(models.Model):

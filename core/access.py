@@ -35,8 +35,10 @@ __all__ = [
     "login_for",
     "person_for",
     "programs_for",
+    "regions_for",
     "requires",
     "staffing_audience",
+    "teachers_for",
 ]
 
 
@@ -89,6 +91,9 @@ def programs_for(user, queryset=None):
         ).values("teacher_slot__program_id")
         return queryset.filter(Q(pk__in=on) | Q(pk__in=asked))
 
+    regions = login.region_ids()
+    if regions is not None:
+        queryset = queryset.filter(region_id__in=regions)
     centres = login.centre_ids()
     if centres is not None:
         queryset = queryset.filter(centre_id__in=centres)
@@ -96,6 +101,36 @@ def programs_for(user, queryset=None):
     if types is not None:
         queryset = queryset.filter(program_type_id__in=types)
     return queryset
+
+
+def regions_for(user):
+    """The active regions this person works in, for pickers and filters."""
+    from .models import Region
+
+    regions = Region.objects.filter(is_active=True).order_by("name")
+    login = login_for(user)
+    if login is None:
+        return regions.none()
+    ids = login.region_ids()
+    return regions if ids is None else regions.filter(pk__in=ids)
+
+
+def teachers_for(user, queryset=None):
+    """The teachers this person may see: those serving one of their regions.
+
+    A teacher whose region is simply unrecorded stays visible to every region, the same
+    rule the shortlist uses — missing data must not quietly hide somebody.
+    """
+    from .models import Teacher
+
+    queryset = Teacher.objects.all() if queryset is None else queryset
+    login = login_for(user)
+    if login is None:
+        return queryset.none()
+    ids = login.region_ids()
+    if ids is None:
+        return queryset
+    return queryset.filter(Q(serving_region_id__in=ids) | Q(serving_region__isnull=True))
 
 
 def can(user, ability, program=None):
@@ -110,10 +145,14 @@ def can(user, ability, program=None):
     if program is None or login.is_admin:
         return True
     if program.pk is None:
+        regions = login.region_ids()
         centres = login.centre_ids()
         types = login.program_type_ids()
-        return (centres is None or program.centre_id in centres) and (
-            types is None or program.program_type_id in types
+        region_id = program.region_id or (program.centre.region_id if program.centre_id else None)
+        return (
+            (regions is None or region_id in regions)
+            and (centres is None or program.centre_id in centres)
+            and (types is None or program.program_type_id in types)
         )
     return programs_for(user).filter(pk=program.pk).exists()
 

@@ -20,6 +20,7 @@ from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
@@ -88,7 +89,7 @@ def owners_by_key():
     mapping = {}
     for owner in models.StageOwner.objects.select_related("person"):
         mapping.setdefault(
-            (owner.program_category_id, owner.process_stage_id), []
+            (owner.program_category_id, owner.process_stage_id, owner.region_id), []
         ).append(owner.person.full_name)
     return mapping
 
@@ -98,8 +99,10 @@ def decorate(rows, owner_map, today):
     for row in rows:
         days = (row.due_date - today).days
         row.days_remaining = days
-        row.owner_names = owner_map.get(
-            (row.program.program_type.category_id, row.process_stage_id), []
+        key = (row.program.program_type.category_id, row.process_stage_id)
+        # Owners for every region, then the program's own region's.
+        row.owner_names = owner_map.get(key + (None,), []) + owner_map.get(
+            key + (row.program.region_id,), []
         )
         if days < 0:
             row.urgency, row.urgency_label = "danger", f"{abs(days)} days late"
@@ -113,11 +116,28 @@ def decorate(rows, owner_map, today):
 
 
 def visible_centres(user):
-    """The centres worth offering in a filter: the ones this person can see programs at."""
-    centres = models.Centre.objects.filter(is_active=True).order_by("name")
+    """The centres worth offering in a filter: the ones this person can see programs at.
+
+    Online belongs to no region, so it is offered to every region.
+    """
+    centres = models.Centre.objects.filter(is_active=True).select_related("region").order_by("name")
     login = access.login_for(user)
-    ids = login.centre_ids() if login else set()
+    if login is None:
+        return centres.none()
+    regions = login.region_ids()
+    if regions is not None:
+        centres = centres.filter(Q(region_id__in=regions) | Q(region__isnull=True))
+    ids = login.centre_ids()
     return centres if ids is None else centres.filter(pk__in=ids)
+
+
+def chosen_region(request):
+    """The region picked in a page's filter, if it is one this person works in."""
+    regions = access.regions_for(request.user)
+    wanted = request.GET.get("region", "")
+    if wanted.isdigit():
+        return regions.filter(pk=int(wanted)).first(), regions
+    return None, regions
 
 
 @access.requires(VIEW)
@@ -215,7 +235,10 @@ def program_list(request):
     centre = request.GET.get("centre", "")
     window = request.GET.get("when", "upcoming")
     search = request.GET.get("q", "").strip()
+    region, regions = chosen_region(request)
 
+    if region:
+        programs = programs.filter(region=region)
     if status:
         programs = programs.filter(status=status)
     if category:
@@ -250,10 +273,12 @@ def program_list(request):
             "statuses": models.Program.Status.choices,
             "categories": models.ProgramCategory.objects.order_by("name"),
             "centres": visible_centres(request.user),
+            "regions": regions if regions.count() > 1 else [],
             "selected": {
                 "status": status,
                 "category": category,
                 "centre": centre,
+                "region": str(region.pk) if region else "",
                 "when": window,
                 "q": search,
             },
@@ -627,7 +652,12 @@ def add_programs(request):
     programs deserves forty seconds of looking before it is real.
     """
     types, centres = addable(request.user)
-    form = AddProgramsForm(request.POST or None, program_types=types, centres=centres)
+    form = AddProgramsForm(
+        request.POST or None,
+        program_types=types,
+        centres=centres,
+        regions=access.regions_for(request.user),
+    )
     rows = None
 
     if request.method == "POST" and form.is_valid():
@@ -639,7 +669,9 @@ def add_programs(request):
             row.allowed = access.can(
                 request.user,
                 ADD,
-                models.Program(program_type=data["program_type"], centre=row.centre),
+                models.Program(
+                    program_type=data["program_type"], centre=row.centre, region=data["region"]
+                ),
             )
         if request.POST.get("step") == "add":
             chosen = set(request.POST.getlist("row"))
@@ -647,7 +679,9 @@ def add_programs(request):
             if not wanted:
                 messages.error(request, "Nothing was ticked, so nothing was added.")
             else:
-                created = scheduling.create(data["program_type"], wanted, language=data["language"])
+                created = scheduling.create(
+                    data["program_type"], wanted, language=data["language"], region=data["region"]
+                )
                 said = (
                     f"Added {len(created)} program(s) of {data['program_type'].name}. "
                     "Each has its days, teacher slots and milestones, and the centre "
@@ -710,7 +744,8 @@ def cancel_program(request, pk):
 @access.requires(STAFF)
 def teacher_list(request):
     teachers = (
-        models.Teacher.objects.select_related("person", "home_centre", "serving_region")
+        access.teachers_for(request.user)
+        .select_related("person", "home_centre", "serving_region")
         .prefetch_related("trainings", "languages")
         .annotate(n_assignments=Count("assignments", distinct=True))
     )
@@ -718,7 +753,10 @@ def teacher_list(request):
     training = request.GET.get("training", "")
     centre = request.GET.get("centre", "")
     search = request.GET.get("q", "").strip()
+    region, regions = chosen_region(request)
 
+    if region:
+        teachers = teachers.filter(serving_region=region)
     if training:
         teachers = teachers.filter(trainings__id=training)
     if centre:
@@ -738,9 +776,15 @@ def teacher_list(request):
             "page": page,
             "total": page.paginator.count,
             "trainings": models.Training.objects.order_by("kind", "rank", "name"),
-            "centres": models.Centre.objects.filter(is_active=True).order_by("name"),
-            "selected": {"training": training, "centre": centre, "q": search},
-            "missing_email": models.Teacher.objects.filter(person__email="").count(),
+            "centres": visible_centres(request.user).filter(region__isnull=False),
+            "regions": regions if regions.count() > 1 else [],
+            "selected": {
+                "training": training,
+                "centre": centre,
+                "region": str(region.pk) if region else "",
+                "q": search,
+            },
+            "missing_email": access.teachers_for(request.user).filter(person__email="").count(),
         },
     )
 
@@ -755,9 +799,9 @@ def teacher_detail(request, pk):
     because the question this page exists to answer is "what have they got coming up".
     """
     teacher = get_object_or_404(
-        models.Teacher.objects.select_related(
-            "person", "home_centre", "serving_region"
-        ).prefetch_related("trainings", "languages"),
+        access.teachers_for(request.user)
+        .select_related("person", "home_centre", "serving_region")
+        .prefetch_related("trainings", "languages"),
         pk=pk,
     )
     today = timezone.localdate()
@@ -1374,15 +1418,27 @@ def settings_page(request):
     front to it. What is set per program type — default slots, session timings, whether
     the centre may change them — stays on the program type, and is linked from here.
     """
-    form = SettingsForm(request.POST or None, initial=SettingsForm.current())
+    region, regions = chosen_region(request)
+    form = SettingsForm(request.POST or None, initial=SettingsForm.current(region))
     if request.method == "POST" and form.is_valid():
-        changed = form.save()
+        changed = form.save(region)
+        where = f" for {region.name}" if region else ""
         messages.success(
             request,
-            f"Saved — {changed} setting(s) changed." if changed else "Nothing had changed.",
+            f"Saved{where} — {changed} setting(s) changed." if changed else "Nothing had changed.",
         )
-        return redirect("settings_page")
-    return render(request, "settings.html", {"nav": "settings", "form": form})
+        url = reverse("settings_page")
+        return redirect(f"{url}?region={region.pk}" if region else url)
+    own = (
+        set(models.RegionSetting.objects.filter(region=region).values_list("key", flat=True))
+        if region
+        else set()
+    )
+    return render(
+        request,
+        "settings.html",
+        {"nav": "settings", "form": form, "region": region, "regions": regions, "own_count": len(own)},
+    )
 
 
 @access.requires(ADMIN)

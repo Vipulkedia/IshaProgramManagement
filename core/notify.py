@@ -20,8 +20,10 @@ Every offset — reminder days, nudge days, how long an invitation lives — com
 
 import logging
 from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from . import access, channels, wording
@@ -39,17 +41,55 @@ from .models import (
 
 logger = logging.getLogger(__name__)
 
-SIGNOFF = "\n\nIsha Delhi/UP program scheduling"
+def signoff(region=None):
+    """The closing line of a message the templates do not cover."""
+    from .models.places import team_name
+
+    return "\n\n" + team_name(region)
+
+
+def region_of(person):
+    """The one region somebody works in, if there is exactly one — for a sign-off."""
+    teacher = getattr(person, "teacher", None)
+    if teacher is not None and teacher.serving_region_id:
+        return teacher.serving_region
+    login = getattr(person, "login", None)
+    if login is not None:
+        ids = login.region_ids()
+        if ids and len(ids) == 1:
+            from .models import Region
+
+            return Region.objects.filter(pk=next(iter(ids))).first()
+    return None
 
 # Reminders and alerts are day-grained: "seven days before" means that morning, not
 # whatever time of night the sweep happened to run.
 SEND_HOUR = 8
 
 
-def at_local_hour(day, hour=SEND_HOUR):
-    """A date turned into the moment that morning, in the region's timezone."""
+def at_local_hour(day, hour=SEND_HOUR, region=None):
+    """A date turned into the moment that morning, in the region's own time zone.
+
+    Without a region, or with one whose time zone is not recognised, the server's.
+    """
     naive = datetime.combine(day, time(hour=hour))
-    return timezone.make_aware(naive, timezone.get_current_timezone())
+    zone = timezone.get_current_timezone()
+    if region is not None and getattr(region, "timezone", ""):
+        try:
+            zone = ZoneInfo(region.timezone)
+        except (ZoneInfoNotFoundError, ValueError):
+            logger.warning("Unknown time zone %r on region %s", region.timezone, region)
+    return timezone.make_aware(naive, zone)
+
+
+def widest(key, default):
+    """The largest day count any region uses for a list setting — how far ahead to look."""
+    from .models import RegionSetting
+
+    values = list(Setting.get_int_list(key, default))
+    for raw in RegionSetting.objects.filter(key=key).values_list("value", flat=True):
+        values += [int(part) for part in raw.split(",") if part.strip().isdigit()]
+    return max(values) if values else 0
 
 
 # --------------------------------------------------------------------------- wording
@@ -118,6 +158,7 @@ def stage_audience(stage_status):
     coordinators about all five stages is a board nobody reads.
     """
     owners = StageOwner.objects.filter(
+        Q(region__isnull=True) | Q(region_id=stage_status.program.region_id),
         program_category=stage_status.program.program_type.category_id,
         process_stage=stage_status.process_stage_id,
     ).select_related("person")
@@ -211,7 +252,6 @@ def queue_stage_alerts(today=None):
     program which ran in March is history, not work — the same rule the board uses.
     """
     today = today or timezone.localdate()
-    lead_days = Setting.get_int("stage-alert-lead-days", 7)
     queued = 0
 
     pending = (
@@ -228,27 +268,30 @@ def queue_stage_alerts(today=None):
             "program__program_type",
             "program__program_type__category",
             "program__centre",
+            "program__region",
             "process_stage",
         )
     )
 
     for status in pending:
+        region = status.program.region
+        lead_days = Setting.get_int("stage-alert-lead-days", 7, region=region)
         days_left = (status.due_date - today).days
         if days_left == lead_days:
             moment, tag, urgency = (
-                at_local_hour(today),
+                at_local_hour(today, region=region),
                 "lead",
                 f"is due in {days_left} days",
             )
         elif days_left == 0:
-            moment, tag, urgency = at_local_hour(today), "due", "is due today"
+            moment, tag, urgency = at_local_hour(today, region=region), "due", "is due today"
         elif days_left < 0:
             # One chase per week once late, not one a day — a daily alert about the
             # same overdue milestone trains people to ignore the whole channel.
             if abs(days_left) % 7 != 0:
                 continue
             moment, tag, urgency = (
-                at_local_hour(today),
+                at_local_hour(today, region=region),
                 f"late{abs(days_left)}",
                 f"is {abs(days_left)} days late",
             )
@@ -284,21 +327,23 @@ def queue_program_reminders(today=None):
     The admin can switch these off altogether with the ``program-reminders-on`` setting.
     """
     today = today or timezone.localdate()
-    if not Setting.get_bool("program-reminders-on", True):
-        return 0
-    offsets = Setting.get_int_list("program-reminder-days", [28, 14, 7, 3, 1])
-    if not offsets:
+    reach = widest("program-reminder-days", [28, 14, 7, 3, 1])
+    if not reach:
         return 0
     queued = 0
 
-    horizon = today + timedelta(days=max(offsets))
+    horizon = today + timedelta(days=reach)
     programs = (
         Program.objects.filter(start_date__gte=today, start_date__lte=horizon)
         .exclude(status__in=[Program.Status.COMPLETED, Program.Status.CANCELLED])
-        .select_related("program_type", "centre", "venue", "language")
+        .select_related("program_type", "centre", "venue", "language", "region")
     )
 
     for program in programs:
+        region = program.region
+        if not Setting.get_bool("program-reminders-on", True, region=region):
+            continue
+        offsets = Setting.get_int_list("program-reminder-days", [28, 14, 7, 3, 1], region=region)
         days_away = (program.start_date - today).days
         if days_away not in offsets:
             continue
@@ -309,7 +354,7 @@ def queue_program_reminders(today=None):
                 Notification.Kind.PROGRAM_REMINDER,
                 person,
                 **words,
-                scheduled_for=at_local_hour(today),
+                scheduled_for=at_local_hour(today, region=region),
                 program=program,
                 dedupe_key=f"reminder:{program.pk}:{person.pk}:{days_away}",
             )
@@ -389,9 +434,6 @@ def queue_invitation(invitation):
 def queue_invitation_nudges(now=None):
     """Nudge unanswered invitations on the configured days, never past the deadline."""
     now = now or timezone.now()
-    nudge_days = Setting.get_int_list("invitation-nudge-days", [3, 6])
-    if not nudge_days:
-        return 0
     queued = 0
 
     pending = Invitation.objects.filter(
@@ -408,7 +450,8 @@ def queue_invitation_nudges(now=None):
 
     for invitation in pending:
         days_since = (now - invitation.sent_at).days
-        if days_since not in nudge_days:
+        region = invitation.teacher_slot.program.region_id
+        if days_since not in Setting.get_int_list("invitation-nudge-days", [3, 6], region=region):
             continue
         if invitation.deadline_at and invitation.deadline_at <= now:
             continue
@@ -526,7 +569,7 @@ def queue_chat_link(person, provider=ChatAccount.Provider.TELEGRAM):
         f"{url}\n\n"
         "Afterwards, send /schedule to the bot any time to see what you have coming up. "
         "You will keep receiving email either way."
-    ) + SIGNOFF
+    ) + signoff(region_of(person))
 
     return queue(
         Notification.Kind.CHAT_LINK,
@@ -573,9 +616,10 @@ def venue_reminder_interval(program, today):
     Weekly as a rule. More often once the venue milestone is close or late — the admin
     sets both gaps, and how close "close" is.
     """
-    every = max(1, Setting.get_int("venue-reminder-every-days", 7))
-    urgent_every = max(1, Setting.get_int("venue-reminder-urgent-every-days", 2))
-    urgent_within = Setting.get_int("venue-reminder-urgent-within-days", 14)
+    region = program.region_id
+    every = max(1, Setting.get_int("venue-reminder-every-days", 7, region=region))
+    urgent_every = max(1, Setting.get_int("venue-reminder-urgent-every-days", 2, region=region))
+    urgent_within = Setting.get_int("venue-reminder-urgent-within-days", 14, region=region)
 
     stage = program.stage_statuses.filter(process_stage__code="venue_confirmation").first()
     due = stage.due_date if stage and stage.due_date else program.start_date - timedelta(weeks=4)
@@ -596,7 +640,7 @@ def queue_venue_reminders(today=None):
     programs = (
         Program.objects.filter(start_date__gte=today, venue__isnull=True, centre__isnull=False)
         .exclude(status__in=[Program.Status.COMPLETED, Program.Status.CANCELLED])
-        .select_related("program_type", "centre", "language")
+        .select_related("program_type", "centre", "language", "region")
     )
     for program in programs:
         if lifecycle.ticks(program)["venue"]:
@@ -618,7 +662,7 @@ def queue_venue_reminders(today=None):
                 Notification.Kind.VENUE_REMINDER,
                 person,
                 **worded("venue_reminder", wording.context_for(program, person, days_left=days_left)),
-                scheduled_for=at_local_hour(today),
+                scheduled_for=at_local_hour(today, region=program.region),
                 program=program,
                 dedupe_key=f"venue:{program.pk}:{person.pk}:{today.isoformat()}",
             )
@@ -714,7 +758,7 @@ def queue_sign_in(person, chat_allowed=False):
         f"Namaskaram {person.full_name},\n\n"
         "Here is your link to sign in to Isha program scheduling. It works once, and "
         "only for the next few days. If you did not ask for it, you can ignore this."
-    ) + SIGNOFF
+    ) + signoff(region_of(person))
     return queue(
         Notification.Kind.SIGN_IN,
         person,

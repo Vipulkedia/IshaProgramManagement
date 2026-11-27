@@ -205,6 +205,12 @@ chasing them is worthwhile work.
 
 **Centre** is the organisational base — name, city, region.
 
+**Regions** — all 23 of the Foundation's are there. Delhi/UP has its centres; the others
+start empty. When a region comes on, add its centres here (Back office → **Centres** →
+*Add centre*, and pick the region). Back office → **Regions** shows each region's **time
+zone** — its reminders go out at 8 am there — which you can change in the list. The
+overseas ones are a best guess. Untick **Active** to hide a region from every picker.
+
 **Venue** is a bookable hall. Set its **ownership** (Property = we own it, Hired), whether
 it is **paid**, its **hall capacity**, and its **facilities**. Capacity and facilities are
 what let the system judge whether a venue suits a program type, so a venue without them is
@@ -309,8 +315,10 @@ dates are removed, unless a headcount was recorded on them.
 
 ### 6.8 Set the stage owners
 
-**Admin → Core → Stage owners.** One row per category + stage + person. This is what
-makes the "Owner" column on the board say a name instead of "not set". Currently unset
+**Admin → Core → Stage owners.** One row per category + stage + person, and the
+**region** they own it for. Leave the region empty for somebody who owns that stage in
+every region. This is what makes the "Owner" column on the board say a name instead of
+"not set". Currently unset
 for most stages, which is why the board looks anonymous.
 
 ### 6.9 Send the program brief
@@ -363,6 +371,15 @@ before a program everyone is reminded (and an off switch), when invitations are 
 and when they expire, when milestone owners are warned, how often centres are chased
 for a missing venue, and whether the brief goes out by itself.
 
+The **Settings for** picker at the top chooses whose: **every region** (the shared
+values) or one region. A region's page shows what that region works to. Change a value
+there and only that region changes; set it back to the shared value and the region
+follows the shared one again.
+
+Messages end with **{team}**, which reads "Isha Delhi/UP program scheduling" for a
+Delhi/UP program and "Isha Karnataka program scheduling" for one in Karnataka. Keep it
+in any template you rewrite, rather than typing a region's name.
+
 **Settings → Message templates** lists every message the system sends. Each has an
 **Email** and a **Telegram** version. Open one to rewrite it; the preview beside it shows
 the result with made-up details. Words in curly brackets — `{name}`, `{program}`,
@@ -390,18 +407,25 @@ screen.
 Back office → **Logins** → *Add login*.
 
 1. **Person** — pick them. Add them under People first if they are not there.
-2. **Role** — Admin, Staffing coordinator, Centre representative, Teacher, or Custom.
+2. **Role** — Admin, Staffing coordinator, Ishanga nurturing coordinator, Centre
+   representative, Teacher, or Custom.
 3. **Username** — leave empty to use their email.
 4. **Password** — leave empty. They sign in with a link sent to their email or Telegram.
    Fill it in only for somebody who would rather have a password.
 
 Then, depending on the role:
 
+**Admin is the only role that covers every region.** Several people can be admins.
+Every other role is regional: tick its **Regions**. A staffing, nurturing or custom login
+with no region ticked sees nothing, and the form will not save one.
+
 | Role | Also set |
 |---|---|
-| Staffing coordinator | **Program types** and **Centres** they look after. Leave both empty for all |
+| Admin | Nothing. Admins see every region |
+| Staffing coordinator | **Regions** (at least one). Then the **Program types** and **Centres** they look after within them — leave both empty for all |
+| Ishanga nurturing coordinator | **Regions** (at least one). Their screens arrive with Stage C of the part-time plan |
 | Centre representative | Nothing here — but they must already be recorded as a **centre coordinator** for their centre. That record is what decides which centre they see |
-| Custom | What they may do — **add**, **edit** (which includes staffing), **delete** — and the program types and centres |
+| Custom | **Regions**, what they may do — **add**, **edit** (which includes staffing), **delete** — and the program types and centres |
 | Teacher | Nothing. You rarely need this: a teacher who asks for a sign-in link gets a login by themselves |
 
 Sign-in links for anyone above a teacher go **by email only**, never Telegram — so make

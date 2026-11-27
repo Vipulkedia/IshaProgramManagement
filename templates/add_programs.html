@@ -17,6 +17,7 @@
     <div class="card-head"><h2>1 &middot; Which program</h2></div>
     <div class="card-body form-grid">
       {% include "_field.html" with field=form.program_type %}
+      {% if form.region.is_hidden %}{{ form.region }}{% else %}{% include "_field.html" with field=form.region %}{% endif %}
       {% include "_field.html" with field=form.language %}
       {% include "_field.html" with field=form.duration_days %}
     </div>

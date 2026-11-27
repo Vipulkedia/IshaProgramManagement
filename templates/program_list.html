@@ -40,12 +40,23 @@
         {% endfor %}
       </select>
     </div>
+    {% if regions %}
+    <div class="field">
+      <label for="region">Region</label>
+      <select id="region" name="region">
+        <option value="">All mine</option>
+        {% for region in regions %}
+          <option value="{{ region.pk }}" {% if selected.region == region.pk|stringformat:"s" %}selected{% endif %}>{{ region.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
     <div class="field">
       <label for="centre">Centre</label>
       <select id="centre" name="centre">
         <option value="">Any</option>
         {% for centre in centres %}
-          <option value="{{ centre.pk }}" {% if selected.centre == centre.pk|stringformat:"s" %}selected{% endif %}>{{ centre.name }}</option>
+          <option value="{{ centre.pk }}" {% if selected.centre == centre.pk|stringformat:"s" %}selected{% endif %}>{{ centre.name }}{% if regions and centre.region %} · {{ centre.region.name }}{% endif %}</option>
         {% endfor %}
       </select>
     </div>

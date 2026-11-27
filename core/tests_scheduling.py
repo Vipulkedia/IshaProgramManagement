@@ -9,6 +9,7 @@ from django.utils import timezone
 from core import models, scheduling
 from core.forms import parse_dates
 from core.tests_notifications import ChannelFixture
+from core.testing import regional_login
 
 
 class DatePatternTests(ChannelFixture):
@@ -113,7 +114,7 @@ class AddScreenTests(ChannelFixture):
         other_type = models.ProgramType.objects.create(category=self.category, name="Other")
         person = models.Person.objects.create(full_name="Uma", email="uma@example.org")
         user = User.objects.create_user("uma", person.email, "pw")
-        login = models.Login.objects.create(
+        login = regional_login(
             user=user, person=person, role=models.Login.Role.CUSTOM, can_add=True
         )
         login.program_types.add(self.program_type)
@@ -130,7 +131,7 @@ class AddScreenTests(ChannelFixture):
     def test_without_add_rights_there_is_no_add_screen(self):
         person = models.Person.objects.create(full_name="Sita", email="sita@example.org")
         user = User.objects.create_user("sita", person.email, "pw")
-        models.Login.objects.create(user=user, person=person, role=models.Login.Role.STAFFING)
+        regional_login(user=user, person=person, role=models.Login.Role.STAFFING)
         self.client.force_login(user)
         self.assertEqual(self.client.get(reverse("add_programs")).status_code, 403)
         self.assertFalse(self.client.get(reverse("program_list")).context["can_add"])

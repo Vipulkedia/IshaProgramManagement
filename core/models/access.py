@@ -1,18 +1,24 @@
 """Who may sign in, and what they may see and do once they have.
 
-Four fixed roles, plus custom logins the admin assembles for one person. Every role is
-the same three facts underneath — *what* someone may do (view, add, edit, staff,
-delete), *which program types*, and *which centres* — so one set of checks serves them
-all. The fixed roles are just presets of those facts:
+Five fixed roles, plus custom logins the admin assembles for one person. Every role is
+the same four facts underneath — *what* someone may do (view, add, edit, staff,
+delete), *which regions*, *which program types*, and *which centres* — so one set of
+checks serves them all. The fixed roles are just presets of those facts.
+
+**Admin is the only role that covers every region.** Several people may be admins.
+Every other role is held to the regions ticked on it — at least one — and sees nothing
+outside them:
 
 - **Admin** does everything, everywhere, and is the only role that reaches the back
   office, the message log, and other people's logins.
 - **Staffing coordinator** picks teachers and chases invitations, for the program types
-  and centres they are given (none ticked means all).
+  and centres they are given within their regions (none ticked means all of them).
+- **Ishanga nurturing coordinator** looks after part-time Ishangas as people: who is
+  behind, who has gone quiet, their feedback. They place nobody.
 - **Centre representative** looks after their own centre's programs. Which centre is
   read from their centre representative record, not ticked here, so the two can never
-  disagree.
-- **Teacher** sees only the programs they are on.
+  disagree — and so is their region, the centre's own.
+- **Teacher** sees only the programs they are on. Their region is the one they serve.
 
 The old "data steward" and "regional coordinator" are not roles any more: they are an
 admin, or a custom login made to fit them.
@@ -37,8 +43,14 @@ class Login(models.Model):
         ADMIN = "admin", "Admin"
         STAFFING = "staffing", "Staffing coordinator"
         CENTRE_REP = "centre_rep", "Centre representative"
+        NURTURING = "nurturing", "Ishanga nurturing coordinator"
         TEACHER = "teacher", "Teacher"
         CUSTOM = "custom", "Custom"
+
+    # The roles whose regions are ticked on the login itself. A centre representative's
+    # comes from their centre and a teacher's from the region they serve; an admin has
+    # every region.
+    TICKED_REGIONS = {"staffing", "nurturing", "custom"}
 
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="login"
@@ -71,6 +83,15 @@ class Login(models.Model):
         help_text=(
             "Custom logins only. Programs are cancelled, not deleted; deleting is for "
             "true mistakes such as a duplicate."
+        ),
+    )
+    regions = models.ManyToManyField(
+        "core.Region",
+        blank=True,
+        related_name="logins",
+        help_text=(
+            "Staffing coordinators, nurturing coordinators and custom logins: tick at "
+            "least one. Admins always cover every region."
         ),
     )
     program_types = models.ManyToManyField(
@@ -134,6 +155,8 @@ class Login(models.Model):
             return {VIEW, STAFF}
         if self.role == self.Role.CENTRE_REP:
             return {VIEW, LOCAL}
+        if self.role == self.Role.NURTURING:
+            return {VIEW}
         if self.role == self.Role.CUSTOM:
             granted = {VIEW}
             if self.can_add:
@@ -156,6 +179,29 @@ class Login(models.Model):
     @property
     def teacher(self):
         return getattr(self.person, "teacher", None) if self.person_id else None
+
+    def region_ids(self):
+        """The regions this login is held to, or None for every region (admins only).
+
+        An empty set means none at all: a regional login nobody has given a region
+        sees nothing, rather than everything.
+        """
+        if self.is_admin:
+            return None
+        if self.role == self.Role.CENTRE_REP:
+            if not self.person_id:
+                return set()
+            return set(
+                self.person.centre_roles.filter(centre__region__isnull=False).values_list(
+                    "centre__region_id", flat=True
+                )
+            )
+        if self.role == self.Role.TEACHER:
+            teacher = self.teacher
+            return {teacher.serving_region_id} if teacher and teacher.serving_region_id else set()
+        if self.role in self.TICKED_REGIONS and self.pk:
+            return set(self.regions.values_list("pk", flat=True))
+        return set()
 
     def centre_ids(self):
         """The centres this login is held to, or None for every centre."""

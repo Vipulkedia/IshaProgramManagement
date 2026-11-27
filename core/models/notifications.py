@@ -246,7 +246,12 @@ class MessageTemplate(models.Model):
 
 
 class Setting(models.Model):
-    """Tunable values — reminder offsets, nudge days — so changes need no developer."""
+    """Tunable values — reminder offsets, nudge days — so changes need no developer.
+
+    Each value can be set once for everybody and again for one region. A reader that
+    knows the region asks with ``region=``; the region's own value wins, and a region
+    that has set nothing follows the shared one.
+    """
 
     key = models.SlugField(max_length=60, unique=True)
     value = models.CharField(max_length=250)
@@ -259,28 +264,42 @@ class Setting(models.Model):
         return f"{self.key} = {self.value}"
 
     @classmethod
-    def get(cls, key, default=None):
+    def get(cls, key, default=None, region=None):
+        region_id = getattr(region, "pk", region)
+        if region_id:
+            own = RegionSetting.objects.filter(region_id=region_id, key=key).first()
+            if own is not None:
+                return own.value
         row = cls.objects.filter(key=key).first()
         return row.value if row else default
 
     @classmethod
-    def get_int(cls, key, default=0):
-        raw = cls.get(key)
+    def get_int(cls, key, default=0, region=None):
+        raw = cls.get(key, region=region)
         try:
             return int(str(raw).strip())
         except (TypeError, ValueError):
             return default
 
     @classmethod
-    def get_bool(cls, key, default=False):
-        raw = cls.get(key)
+    def get_bool(cls, key, default=False, region=None):
+        raw = cls.get(key, region=region)
         if raw is None or str(raw).strip() == "":
             return default
         return str(raw).strip().lower() in {"1", "yes", "true", "on"}
 
     @classmethod
-    def put(cls, key, value, description=""):
-        """Write one setting, keeping its description unless a new one is given."""
+    def put(cls, key, value, description="", region=None):
+        """Write one setting, keeping its description unless a new one is given.
+
+        With ``region``, write that region's own value instead of the shared one.
+        """
+        region_id = getattr(region, "pk", region)
+        if region_id:
+            row, _ = RegionSetting.objects.update_or_create(
+                region_id=region_id, key=key, defaults={"value": str(value)}
+            )
+            return row
         row, _ = cls.objects.get_or_create(key=key, defaults={"value": str(value), "description": description})
         row.value = str(value)
         if description:
@@ -289,8 +308,25 @@ class Setting(models.Model):
         return row
 
     @classmethod
-    def get_int_list(cls, key, default=None):
-        raw = cls.get(key)
+    def get_int_list(cls, key, default=None, region=None):
+        raw = cls.get(key, region=region)
         if not raw:
             return default or []
         return [int(part.strip()) for part in raw.split(",") if part.strip()]
+
+
+class RegionSetting(models.Model):
+    """One region's own value for a setting, overriding the shared one."""
+
+    region = models.ForeignKey("core.Region", on_delete=models.CASCADE, related_name="settings")
+    key = models.SlugField(max_length=60)
+    value = models.CharField(max_length=250)
+
+    class Meta:
+        ordering = ["region__name", "key"]
+        constraints = [
+            models.UniqueConstraint(fields=["region", "key"], name="unique_setting_per_region")
+        ]
+
+    def __str__(self):
+        return f"{self.region}: {self.key} = {self.value}"

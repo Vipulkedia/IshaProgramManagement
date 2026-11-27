@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from core import dates, inviting, models, notify
 from core.tests_notifications import FAKE_TELEGRAM, ChannelFixture
+from core.testing import regional_login
 
 
 class BothChannelsTests(ChannelFixture):
@@ -56,7 +57,7 @@ class BothChannelsTests(ChannelFixture):
     def test_a_decline_alert_goes_by_email_even_to_someone_on_telegram(self):
         person = models.Person.objects.create(full_name="Sita", email="sita@example.org")
         user = User.objects.create_user("sita", person.email, "pw")
-        models.Login.objects.create(user=user, person=person, role=models.Login.Role.STAFFING)
+        regional_login(user=user, person=person, role=models.Login.Role.STAFFING)
         self.link_telegram(person, "4242")
 
         invitation = inviting.send_invitation(self.slot, self.teacher)

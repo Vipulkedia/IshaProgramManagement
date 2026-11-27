@@ -6,7 +6,7 @@ from datetime import datetime
 from django import forms
 
 from . import scheduling, wording
-from .models import Centre, Language, ProgramType, Setting, Venue
+from .models import Centre, Language, ProgramType, Region, RegionSetting, Setting, Venue
 
 WEEKDAYS = [(0, "Monday"), (1, "Tuesday"), (2, "Wednesday"), (3, "Thursday"),
             (4, "Friday"), (5, "Saturday"), (6, "Sunday")]
@@ -40,6 +40,15 @@ class AddProgramsForm(forms.Form):
     """
 
     program_type = forms.ModelChoiceField(queryset=ProgramType.objects.none(), label="Program")
+    region = forms.ModelChoiceField(
+        queryset=Region.objects.none(),
+        required=False,
+        empty_label="Each centre's own region",
+        help_text=(
+            "Needed only for Online, which belongs to no region: say whose online "
+            "programs these are. Every other centre's programs take that centre's region."
+        ),
+    )
     language = forms.ModelChoiceField(
         queryset=Language.objects.all(),
         required=False,
@@ -76,13 +85,46 @@ class AddProgramsForm(forms.Form):
         help_text="Leave empty to use the program's usual length.",
     )
 
-    def __init__(self, *args, program_types, centres, **kwargs):
+    def __init__(self, *args, program_types, centres, regions=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["program_type"].queryset = program_types
         self.fields["centres"].queryset = centres
+        regions = regions if regions is not None else Region.objects.filter(is_active=True)
+        self.fields["region"].queryset = regions
+        self.only_region = regions.first() if regions.count() == 1 else None
+        if self.only_region is not None:
+            # Nothing to choose: one region is all this person works in.
+            self.fields["region"].initial = self.only_region.pk
+            self.fields["region"].widget = forms.HiddenInput()
+        # Centres in different regions can share a name (Chittoor), so say whose.
+        if centres.exclude(region__isnull=True).values("region").distinct().count() > 1:
+            self.fields["centres"].label_from_instance = (
+                lambda c: f"{c.name} · {c.region.name}" if c.region_id else c.name
+            )
 
     def clean(self):
         cleaned = super().clean()
+        if cleaned.get("region") is None and self.only_region is not None:
+            cleaned["region"] = self.only_region
+        region = cleaned.get("region")
+        centres = cleaned.get("centres") or []
+        if region is None:
+            # Online belongs to no region. If the other ticked centres all share one,
+            # that is whose these are; otherwise somebody has to say.
+            named = {c.region for c in centres if c.region_id}
+            if any(c.region_id is None for c in centres):
+                if len(named) == 1:
+                    cleaned["region"] = region = named.pop()
+                else:
+                    self.add_error("region", "Say which region these online programs belong to.")
+        if region is not None:
+            outside = [
+                c.name for c in cleaned.get("centres") or [] if c.region_id and c.region_id != region.pk
+            ]
+            if outside:
+                self.add_error(
+                    "centres", f"Not in {region.name}: {', '.join(outside)}. Add those separately."
+                )
         mode = cleaned.get("mode")
         if mode == scheduling.SPECIFIC:
             found, bad = parse_dates(cleaned.get("specific_dates"))
@@ -263,11 +305,11 @@ class SettingsForm(forms.Form):
     }
 
     @classmethod
-    def current(cls):
-        """The form's starting values, read from the Setting table."""
-        initial = {field: Setting.get(key, "") for field, key in cls.KEYS.items()}
-        initial["program_reminders_on"] = Setting.get_bool("program-reminders-on", True)
-        lead = Setting.get_int("brief-lead-days", 0)
+    def current(cls, region=None):
+        """The form's starting values: the shared ones, or what one region works to."""
+        initial = {field: Setting.get(key, "", region=region) for field, key in cls.KEYS.items()}
+        initial["program_reminders_on"] = Setting.get_bool("program-reminders-on", True, region=region)
+        lead = Setting.get_int("brief-lead-days", 0, region=region)
         initial["brief_auto_on"] = lead > 0
         initial["brief_lead_days"] = lead or 7
         return initial
@@ -299,8 +341,12 @@ class SettingsForm(forms.Form):
             self.add_error("invitation_nudge_days", "Nudges must come before the invitation expires.")
         return cleaned
 
-    def save(self):
-        """Write the settings that changed. Returns how many did."""
+    def save(self, region=None):
+        """Write the settings that changed. Returns how many did.
+
+        For one region, a value the same as the shared one is not stored — the region
+        then keeps following the shared value if that changes later.
+        """
         data = self.cleaned_data
         values = {}
         for field, key in self.KEYS.items():
@@ -310,8 +356,18 @@ class SettingsForm(forms.Form):
         values["brief-lead-days"] = str(data["brief_lead_days"] if data["brief_auto_on"] else 0)
         changed = 0
         for key, value in values.items():
-            if Setting.get(key) != value:
-                Setting.put(key, value)
+            if region is None:
+                if Setting.get(key) != value:
+                    Setting.put(key, value)
+                    changed += 1
+                continue
+            own = RegionSetting.objects.filter(region=region, key=key).first()
+            if value == Setting.get(key):
+                if own is not None:
+                    own.delete()
+                    changed += 1
+            elif own is None or own.value != value:
+                Setting.put(key, value, region=region)
                 changed += 1
         return changed
 

@@ -85,7 +85,7 @@ Application rule: a person with a `teacher` row cannot also hold `program_coordi
 
 ## Places
 
-**region** — `id, name`. **centre** — `id, region_id, name, city, timezone`.
+**region** — `id, name, kind ('india'|'overseas'|'others'), timezone, is_active`. The 23 are loaded by migration 0019. **centre** — `id, region_id, name, city, timezone`.
 
 **venue** — a single bookable hall, not a campus (Sadhguru Sannidhi has several).
 `id, centre_id, name, address, ownership ('property'|'hired'), is_paid, hall_capacity, iprs_id (Foundation ref, nullable), is_active`
@@ -139,7 +139,7 @@ The region works to milestones counted backwards in weeks, with different lead t
 
 **stage_deadline_rule** — `id, program_category_id, process_stage_id, weeks_before` — e.g. IE + venue = 10; Sadhana Support + venue = 3.
 
-**stage_owner** — `id, program_category_id, process_stage_id, person_id` — who is accountable; alerts route here rather than to the whole team.
+**stage_owner** — `id, program_category_id, process_stage_id, region_id (nullable: every region), person_id` — who is accountable; alerts route here rather than to the whole team.
 
 **program_stage_status** — `program_id + process_stage_id, status ('pending'|'done'|'na'), due_date (computed from rule), completed_at, completed_by`.
 
@@ -184,6 +184,8 @@ Confirmation is deliberately not a column on `assignment`: coordinators confirm 
 
 **setting** — `key, value` — reminder offsets, nudge days, the reminder on/off switch, so tuning needs no developer. Edited on the `/settings/` screen.
 
+**region_setting** — `region_id, key, value` — one region's own value, overriding the shared `setting`. `Setting.get(key, region=…)` reads it first. The settings screen stores a row only when the region's value differs from the shared one.
+
 **message_template** — `kind, channel ('email' | 'chat'), subject, body, is_active` — an admin's own wording for one message; absent means the built-in wording in `core/wording.py`. Each queued `notification` stores both versions it was rendered to (`subject`/`body` and `chat_subject`/`chat_body`), so the log shows exactly what each channel sent.
 
-**login** — `user_id (FK→auth user), person_id (nullable), role ('admin' | 'staffing' | 'centre_rep' | 'teacher' | 'custom'), can_add, can_edit, can_delete` plus two optional many-to-many scopes, **program_types** and **centres** (empty means all). One row per person who may sign in. The fixed roles are presets of the same abilities; a centre representative's centre is read from their `centre_coordinator` row so the two cannot disagree. Admin also sets Django's `is_staff`/`is_superuser`, so the back office follows the role.
+**login** — `user_id (FK→auth user), person_id (nullable), role ('admin' | 'staffing' | 'nurturing' | 'centre_rep' | 'teacher' | 'custom'), can_add, can_edit, can_delete` plus three many-to-many scopes: **regions** (required for staffing, nurturing and custom; admins cover every region; a centre representative's region is their centre's, a teacher's their serving region), and **program_types** and **centres** (empty means all within the regions). One row per person who may sign in. The fixed roles are presets of the same abilities; a centre representative's centre is read from their `centre_coordinator` row so the two cannot disagree. Admin also sets Django's `is_staff`/`is_superuser`, so the back office follows the role.

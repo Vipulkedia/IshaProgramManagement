@@ -63,7 +63,10 @@ TEACHER_BAND = 100
 PROGRAM_COORDINATOR_BAND = 500
 CENTRE_COORDINATOR_BAND = 700
 
-SIGNOFF = "In Love, Light and Laughter,\nIsha Delhi/UP program scheduling"
+def signoff(region=None):
+    from .models.places import team_name
+
+    return "In Love, Light and Laughter,\n" + team_name(region)
 
 
 # --------------------------------------------------------------------------- wording
@@ -512,7 +515,7 @@ def retire(recipient):
                 f"Namaskaram {recipient.person.full_name},\n\n"
                 "You are no longer listed on this program, so there is nothing to "
                 "confirm here. If that is a surprise, please contact the program "
-                f"coordinator.\n\n{SIGNOFF}"
+                f"coordinator.\n\n{signoff(recipient.program.region)}"
             ),
             actions=[],
         )
@@ -653,14 +656,21 @@ def circulate_due(today=None):
     Programs already circulated are skipped rather than re-sent — their cards are kept
     current by :func:`refresh` instead.
     """
-    lead_days = Setting.get_int("brief-lead-days", 0)
-    if lead_days <= 0:
+    from .models import RegionSetting
+
+    leads = [Setting.get_int("brief-lead-days", 0)]
+    leads += [
+        int(v) for v in RegionSetting.objects.filter(key="brief-lead-days").values_list("value", flat=True)
+        if str(v).strip().isdigit()
+    ]
+    reach = max(leads)
+    if reach <= 0:
         return {}
 
     today = today or timezone.localdate()
     programs = (
         Program.objects.filter(
-            start_date__gte=today, start_date__lte=today + timedelta(days=lead_days)
+            start_date__gte=today, start_date__lte=today + timedelta(days=reach)
         )
         .exclude(status__in=[Program.Status.COMPLETED, Program.Status.CANCELLED])
         .exclude(brief_recipients__circulated_at__isnull=False)
@@ -670,6 +680,11 @@ def circulate_due(today=None):
 
     done = {}
     for program in programs:
+        # Each region sets its own lead; the query above only looked far enough for the
+        # widest of them.
+        lead = Setting.get_int("brief-lead-days", 0, region=program.region_id)
+        if lead <= 0 or (program.start_date - today).days > lead:
+            continue
         try:
             done[program.pk] = circulate(program)
         except Exception:  # noqa: BLE001 — one program must not stop the sweep

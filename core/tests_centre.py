@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from core import editing, models, notify, telegram_bot
 from core.tests_notifications import ChannelFixture
+from core.testing import regional_login
 
 
 class CentreFixture(ChannelFixture):
@@ -56,7 +57,7 @@ class CentreScreenTests(CentreFixture):
     def test_a_staffing_coordinator_cannot_change_local_details(self):
         person = models.Person.objects.create(full_name="Sita", email="s@example.org")
         user = User.objects.create_user("sita", person.email, "pw")
-        models.Login.objects.create(user=user, person=person, role=models.Login.Role.STAFFING)
+        regional_login(user=user, person=person, role=models.Login.Role.STAFFING)
         self.client.force_login(user)
         response = self.client.get(reverse("program_local", args=[self.program.pk]))
         self.assertEqual(response.status_code, 403)
@@ -154,7 +155,7 @@ class DatesChangedTests(CentreFixture):
         super().setUp()
         self.assignment = models.Assignment.objects.create(teacher_slot=self.slot, teacher=self.teacher)
         staffer = models.Person.objects.create(full_name="Sita", email="sita@example.org")
-        models.Login.objects.create(
+        regional_login(
             user=User.objects.create_user("sita", staffer.email, "pw"),
             person=staffer, role=models.Login.Role.STAFFING,
         )

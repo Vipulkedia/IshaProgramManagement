@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from core import briefing, inviting, models, notify, wording
 from core.tests_notifications import FAKE_TELEGRAM, ChannelFixture
+from core.testing import regional_login
 
 
 class FillTests(ChannelFixture):
@@ -143,7 +144,7 @@ class SettingsScreenTests(ChannelFixture):
     def test_only_admins_reach_it(self):
         person = models.Person.objects.create(full_name="Sita", email="s@example.org")
         user = User.objects.create_user("sita", person.email, "pw")
-        models.Login.objects.create(user=user, person=person, role=models.Login.Role.STAFFING)
+        regional_login(user=user, person=person, role=models.Login.Role.STAFFING)
         self.client.force_login(user)
         self.assertEqual(self.client.get(reverse("settings_page")).status_code, 403)
         self.assertEqual(self.client.get(reverse("message_templates")).status_code, 403)

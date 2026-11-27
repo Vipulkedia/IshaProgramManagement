@@ -116,6 +116,20 @@ All thirteen changes from the review are built. What remains is data — the reg
 updated program workbook, slot templates on the programs that still lack them, venues,
 map links, stage owners, and logins for the people who will use the system.
 
+## Phase 9 — Part-time Ishanga scheduling ([plan](part-time-ishanga/12-integration-plan.md))
+
+The other team's design for Satsang and SPS Ishangas, built into this system in six
+stages, on the `part-time-integration` branch.
+
+| Stage | What | State |
+|---|---|---|
+| A | **Many regions** — the 23 regions, regional logins (Admin is the only all-region role), the Ishanga nurturing coordinator role, per-region settings, local-time reminders, messages signed in the region's name, region filters, bulk add asking whose online programs these are | **built** |
+| B | Draft → send → accept; extra seats; Observing and Monitoring; emergencies; the "today" list and month planner; open call removed | next |
+| C | Yearly targets and progress | — |
+| D | Feedback | — |
+| E | Support jobs on IE / IEO programs | — |
+| F | Centre reps and wrap-up | — |
+
 ## What is actually blocking progress now
 
 The code for phases 1–5 is built. What is left is mostly **data**, and most of it needs

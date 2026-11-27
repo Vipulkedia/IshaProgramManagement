@@ -7,7 +7,28 @@
   <p>Every reminder and timing the system works to. Changes apply from the next time it checks, a few minutes from now.</p>
 </div>
 
-<form method="post">
+<form method="get" class="filters">
+  <div class="field">
+    <label for="region">Settings for</label>
+    <select id="region" name="region" onchange="this.form.submit()">
+      <option value="">Every region (the shared values)</option>
+      {% for r in regions %}
+        <option value="{{ r.pk }}" {% if region and region.pk == r.pk %}selected{% endif %}>{{ r.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <noscript><button class="btn" type="submit">Show</button></noscript>
+</form>
+
+{% if region %}
+  <p class="note">
+    Showing what <strong>{{ region.name }}</strong> works to.
+    {% if own_count %}{{ own_count }} value(s) are its own; the rest follow the shared ones.{% else %}All of them follow the shared values for now.{% endif %}
+    Change a value here and only {{ region.name }} changes. Set it back to the shared value and it follows the shared one again.
+  </p>
+{% endif %}
+
+<form method="post"{% if region %} action="?region={{ region.pk }}"{% endif %}>
   {% csrf_token %}
   {% if form.non_field_errors %}
     <ul class="messages">{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}</ul>
@@ -67,6 +88,7 @@
       <dt>Per program type</dt><dd><a href="/admin/core/programtype/">Program types</a> — default teacher slots, default session timings, and whether the centre may change them</dd>
       <dt>Deadlines</dt><dd><a href="/admin/core/stagedeadlinerule/">Deadline rules</a> — how many weeks before a program each milestone is due, per category</dd>
       <dt>Who is told</dt><dd><a href="/admin/core/stageowner/">Stage owners</a> — who gets each milestone's warnings</dd>
+      <dt>Regions and centres</dt><dd><a href="/admin/core/region/">Regions</a> — time zone, and whether a region is in use · <a href="/admin/core/centre/">Centres</a> — add a region's centres as it comes on</dd>
       <dt>Who can sign in</dt><dd><a href="/admin/core/login/">Logins</a> — roles, and what each person can see and do</dd>
     </dl>
   </div>

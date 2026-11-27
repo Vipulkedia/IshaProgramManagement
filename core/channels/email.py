@@ -19,7 +19,7 @@ class EmailChannel(BaseChannel):
 
     def send(self, message, address):
         send_mail(
-            subject=message.subject or "Isha Delhi/UP programs",
+            subject=message.subject or "Isha programs",
             message=message.as_text(),
             from_email=settings.DEFAULT_FROM_EMAIL,
             recipient_list=[address],

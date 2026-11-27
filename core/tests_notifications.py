@@ -18,6 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core import channels, inviting, models, notify, telegram_bot
+from core.testing import regional_login
 
 # A token shaped like a real one, so a stray call fails loudly rather than reaching Meta.
 FAKE_TELEGRAM = {
@@ -380,7 +381,7 @@ class InvitationWorkflowTests(ChannelFixture):
     def make_login(self, name, role, **extra):
         person = models.Person.objects.create(full_name=name, email=f"{name.lower()}@example.org")
         user = User.objects.create_user(name.lower(), person.email, "pw")
-        return models.Login.objects.create(user=user, person=person, role=role, **extra)
+        return regional_login(user=user, person=person, role=role, **extra)
 
     def test_declining_tells_whoever_does_the_staffing_and_names_the_next_candidate(self):
         staffing = self.make_login("Staffer", models.Login.Role.STAFFING)

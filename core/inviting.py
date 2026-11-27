@@ -175,8 +175,12 @@ def send_invitation(slot, teacher):
         deadline_at=Invitation.compute_deadline(
             slot.program.start_date,
             sent_at=now,
-            response_days=Setting.get_int("invitation-response-days", 7),
-            min_lead_days=Setting.get_int("invitation-min-lead-days", 2),
+            response_days=Setting.get_int(
+                "invitation-response-days", 7, region=slot.program.region_id
+            ),
+            min_lead_days=Setting.get_int(
+                "invitation-min-lead-days", 2, region=slot.program.region_id
+            ),
         ),
     )
     notify.queue_invitation(invitation)

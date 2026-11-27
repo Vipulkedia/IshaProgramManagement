@@ -126,10 +126,11 @@ def preview(program_type, centres, starts, duration_days=None):
 
 
 def default_region():
-    """The region a program at a centre with none (Online) belongs to.
+    """The region a program at a centre with none (Online) belongs to, if nobody said.
 
-    Online is shared by every region, so the program has to say whose it is. The region
-    with the most centres is the one this system schedules for.
+    Online is shared by every region, so the program has to say whose it is, and the
+    add-programs screen asks. This is only the fallback for callers that do not: the
+    region with the most centres.
     """
     from django.db.models import Count
 
@@ -137,10 +138,14 @@ def default_region():
 
 
 @transaction.atomic
-def create(program_type, rows, language=None):
-    """Add one program per row, set up as fully as one added in the back office."""
+def create(program_type, rows, language=None, region=None):
+    """Add one program per row, set up as fully as one added in the back office.
+
+    ``region`` is whose programs these are. A row at a real centre always takes its
+    centre's region; ``region`` decides for Online rows.
+    """
     created = []
-    fallback_region = None
+    fallback_region = region
     for row in rows:
         region = row.centre.region
         if region is None:

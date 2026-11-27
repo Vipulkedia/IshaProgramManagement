@@ -305,6 +305,26 @@ corrections not given. Nurturing coordinators can **Flag for leadership**, **Mar
 reviewed** (say what was done; it clears the flags) and **Reopen**, and press **Remind
 those missing**. Staffing coordinators can read but not mark.
 
+### 6.4c Support jobs on IE programs
+
+Every IE program gets a **40-day WhatsApp group** job, starting the day after it ends.
+Every IEO also gets the **Pre-Step 7 WhatsApp group** (the week before Step 7), the
+**Pre-Step 7 webinar** (the day before) and **Step 7 proctoring** (the first live day).
+They are made when the program is added; an older program shows **Add the support jobs**
+on its page.
+
+They are not programs. On the program page, under **Support jobs**, each has its dates
+and its seats — tap **Find an Ishanga** and place, send and accept as on any seat. For a
+WhatsApp group, type the **participants**: it needs one Ishanga per 30, at least one, and
+the seats follow (nobody already placed is ever dropped). The IE's Conducting teacher is
+shown as in the group; nobody asks them.
+
+These seats count towards the **online** target, never clash with an in-person program,
+and a 40-day group ignores days away. **Plan → WhatsApp groups / Step 7** shows the
+month's jobs and their seats. Change which jobs a type gets, and their timings, under
+Program types → *Support jobs* in the back office. *The IEO timings are a first guess;
+please confirm them.*
+
 ### 6.5 Milestones and status — mostly automatic now
 
 The system ticks most milestones and moves the status by itself:

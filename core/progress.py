@@ -52,6 +52,18 @@ def counts_as(program):
     return kind
 
 
+def seat_counts(slot):
+    """(which target, first day, last day) for one seat.
+
+    A seat on an online support job counts online, on the job's own dates. Any other
+    seat counts as its program does.
+    """
+    if slot.support_job_id:
+        return ONLINE, slot.support_job.start_date, slot.support_job.end_date
+    program = slot.program
+    return counts_as(program), program.start_date, program.end_date
+
+
 def in_person_target(region):
     return Setting.get_int("in-person-target", 6, region=region)
 
@@ -97,6 +109,7 @@ def _live(teacher, region):
         .exclude(teacher_slot__program__status="cancelled")
         .select_related(
             "teacher_slot",
+            "teacher_slot__support_job",
             "teacher_slot__program",
             "teacher_slot__program__program_type",
             "teacher_slot__program__centre",
@@ -113,6 +126,7 @@ def _asked(teacher, region):
         teacher=teacher, status=Invitation.Status.PENDING
     ).exclude(teacher_slot__program__status="cancelled").select_related(
         "teacher_slot",
+        "teacher_slot__support_job",
         "teacher_slot__program",
         "teacher_slot__program__program_type",
         "teacher_slot__program__centre",
@@ -199,21 +213,19 @@ def for_teacher(teacher, today=None):
     by_month = {}
     last_volunteered = None
     for assignment in live:
-        program = assignment.teacher_slot.program
-        kind = counts_as(program)
-        if program.end_date < today and (last_volunteered is None or program.end_date > last_volunteered):
-            last_volunteered = program.end_date
-        if kind == IN_PERSON and first <= program.start_date <= last:
-            if program.end_date < today:
+        kind, start, end = seat_counts(assignment.teacher_slot)
+        if end < today and (last_volunteered is None or end > last_volunteered):
+            last_volunteered = end
+        if kind == IN_PERSON and first <= start <= last:
+            if end < today:
                 done += 1
             else:
                 coming += 1
-        elif kind == ONLINE and program.start_date.year == today.year:
-            key = program.start_date.month
-            by_month[key] = by_month.get(key, 0) + 1
+        elif kind == ONLINE and start.year == today.year:
+            by_month[start.month] = by_month.get(start.month, 0) + 1
     for invitation in asked:
-        program = invitation.teacher_slot.program
-        if counts_as(program) == IN_PERSON and first <= program.start_date <= last:
+        kind, start, _ = seat_counts(invitation.teacher_slot)
+        if kind == IN_PERSON and first <= start <= last:
             coming += 1
 
     monthly = online_target(region)
@@ -270,7 +282,7 @@ def for_teachers(teachers, today=None):
 # ------------------------------------------------------------- for the ranking
 
 
-def shortfall_for(teacher, program):
+def shortfall_for(teacher, program, slot=None):
     """How far behind this Ishanga is on the target this program would count towards.
 
     Used to put the furthest-behind first when choosing who to ask. In person: the
@@ -280,31 +292,25 @@ def shortfall_for(teacher, program):
     if teacher.commitment != Teacher.Commitment.PART_TIME:
         return 0
     region = teacher.serving_region_id
-    kind = counts_as(program)
+    if slot is not None:
+        kind, starts, _ = seat_counts(slot)
+    else:
+        kind, starts = counts_as(program), program.start_date
     if kind == NONE:
         return 0
     if kind == ONLINE:
-        month = program.start_date.replace(day=1)
+        month = starts.replace(day=1)
         after = (month + timedelta(days=32)).replace(day=1)
-        accepted = sum(
-            1
-            for a in _live(teacher, region)
-            if counts_as(a.teacher_slot.program) == ONLINE
-            and month <= a.teacher_slot.program.start_date < after
-        )
+        accepted = 0
+        for a in _live(teacher, region):
+            seat_kind, seat_start, _ = seat_counts(a.teacher_slot)
+            accepted += seat_kind == ONLINE and month <= seat_start < after
         return 1 if accepted < online_target(region) else 0
-    first, last = period_around(program.start_date, region)
-    counted = sum(
-        1
-        for a in _live(teacher, region)
-        if counts_as(a.teacher_slot.program) == IN_PERSON
-        and first <= a.teacher_slot.program.start_date <= last
-    ) + sum(
-        1
-        for i in _asked(teacher, region)
-        if counts_as(i.teacher_slot.program) == IN_PERSON
-        and first <= i.teacher_slot.program.start_date <= last
-    )
+    first, last = period_around(starts, region)
+    counted = 0
+    for row in _live(teacher, region) + _asked(teacher, region):
+        seat_kind, seat_start, _ = seat_counts(row.teacher_slot)
+        counted += seat_kind == IN_PERSON and first <= seat_start <= last
     return max(0, in_person_target(region) - counted)
 
 

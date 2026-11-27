@@ -40,6 +40,7 @@ from . import (
     notify,
     progress,
     scheduling,
+    support,
     telegram_bot,
     wording,
 )
@@ -338,7 +339,16 @@ def program_detail(request, pk):
         )
         .order_by("sort_order", "pk")
     )
+    job_slots = [slot for slot in slots if slot.support_job_id]
+    slots = [slot for slot in slots if not slot.support_job_id]
     can_staff = access.can(request.user, STAFF, program)
+    jobs = []
+    if can_staff:
+        for job in program.support_jobs.all():
+            job.seat_rows = [slot for slot in job_slots if slot.support_job_id == job.pk]
+            job.member = support.group_member(job)
+            job.is_over = job.end_date < today
+            jobs.append(job)
     if not can_staff:
         # A centre representative, or anybody else who does not staff, sees who is
         # confirmed and nothing else: never a draft, a request still waiting, or a
@@ -346,7 +356,7 @@ def program_detail(request, pk):
         for slot in slots:
             slot.open_invitations = []
         slots = [slot for slot in slots if slot.is_required or slot.live_assignments]
-    drafts = sum(1 for slot in slots for inv in slot.open_invitations if inv.is_draft)
+    drafts = sum(1 for slot in slots + job_slots for inv in slot.open_invitations if inv.is_draft)
 
     brief = list(
         program.brief_recipients.select_related("person").order_by("sort_order", "pk")
@@ -370,6 +380,9 @@ def program_detail(request, pk):
             "stages": stages,
             "slots": slots,
             "drafts": drafts,
+            "jobs": jobs,
+            "can_add_jobs": can_staff and not jobs and support.can_have_jobs(program)
+            and program.status != models.Program.Status.CANCELLED,
             "extra_roles": EXTRA_ROLES,
             "is_past": program.end_date < today,
             "can_mark_attendance": can_staff or access.can(request.user, NURTURE),
@@ -1090,6 +1103,7 @@ def my_programs(request):
         models.Assignment.objects.filter(teacher=teacher, withdrawn_at__isnull=True)
         .select_related(
             "teacher_slot",
+            "teacher_slot__support_job",
             "teacher_slot__program",
             "teacher_slot__program__program_type",
             "teacher_slot__program__centre",
@@ -1102,6 +1116,14 @@ def my_programs(request):
     for assignment in assignments:
         program = assignment.teacher_slot.program
         if program.status == models.Program.Status.CANCELLED:
+            continue
+        if assignment.teacher_slot.support_job_id:
+            # An online support job: its own dates, and nobody else's roster to show.
+            if assignment.teacher_slot.ends >= today:
+                assignment.others = []
+                upcoming.append(assignment)
+            else:
+                past.append(assignment)
             continue
         if program.end_date >= today:
             assignment.others = [
@@ -1301,7 +1323,7 @@ def add_seat(request, pk):
     if role not in dict(EXTRA_ROLES):
         messages.error(request, "Pick which kind of seat to add.")
         return redirect("program_detail", pk=pk)
-    slots = program.teacher_slots.all()
+    slots = program.teacher_slots.filter(support_job__isnull=True)
     # The training it needs: the same as a seat of that role already on the program,
     # else the program's lowest-ranked requirement, so an SPS Ishanga can support.
     like = slots.filter(role=role).exclude(required_training=None).first()
@@ -1414,10 +1436,15 @@ SEAT_STATES = {
 }
 
 
-def seat_states(program, sent):
-    """Each seat on one program, with who is in it and what state it is in."""
+def seat_states(program, sent, slots=None):
+    """Each seat on one program, with who is in it and what state it is in.
+
+    The program's own seats unless ``slots`` says otherwise — a support job passes its own.
+    """
     seats = []
-    for slot in program.teacher_slots.order_by("sort_order", "pk").prefetch_related(
+    if slots is None:
+        slots = program.teacher_slots.filter(support_job__isnull=True)
+    for slot in slots.order_by("sort_order", "pk").prefetch_related(
         Prefetch(
             "assignments",
             queryset=models.Assignment.objects.filter(withdrawn_at__isnull=True).select_related(
@@ -1869,6 +1896,86 @@ def my_profile(request):
             "teacher": teacher,
             "centres": centres.order_by("name"),
             "extra": set(teacher.additional_centres.values_list("pk", flat=True)),
+        },
+    )
+
+
+# ------------------------------------------------------------------- IE support jobs
+
+
+@access.requires(STAFF)
+@require_POST
+def add_jobs(request, pk):
+    """Give an IE program its support jobs, for one added before they existed."""
+    program = get_object_or_404(models.Program, pk=pk)
+    access.check_program(request.user, STAFF, program)
+    made = support.create_jobs(program)
+    messages.success(
+        request,
+        f"Added {len(made)} support job(s)." if made else "This program already has its support jobs.",
+    )
+    return redirect("program_detail", pk=pk)
+
+
+@access.requires(STAFF)
+@require_POST
+def job_participants(request, pk):
+    """How many are in a WhatsApp group — one Ishanga per 30, at least one."""
+    job = get_object_or_404(models.SupportJob.objects.select_related("program"), pk=pk)
+    access.check_program(request.user, STAFF, job.program)
+    raw = request.POST.get("participants", "").strip()
+    if not raw.isdigit() or int(raw) > 100000:
+        messages.error(request, "Give the number of participants as a whole number.")
+    else:
+        seats = support.resize(job, int(raw))
+        messages.success(request, f"{job.label}: {raw} participants, {seats} seat(s).")
+    return redirect("program_detail", pk=job.program_id)
+
+
+JOB_TABS = {
+    "groups": ("WhatsApp groups", ["whatsapp_group", "pre_step7_group"]),
+    "step7": ("Step 7", ["pre_step7_webinar", "step7_proctoring"]),
+}
+
+
+@access.requires(STAFF)
+def plan_jobs(request):
+    """The month's online support jobs — WhatsApp groups, or the Step 7 jobs — and their seats."""
+    from datetime import date
+
+    today = timezone.localdate()
+    first = month_from(request.GET.get("month"), today)
+    after = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
+    which = request.GET.get("kind", "groups")
+    if which not in JOB_TABS:
+        which = "groups"
+    jobs = (
+        models.SupportJob.objects.filter(
+            program__in=access.programs_for(request.user),
+            kind__in=JOB_TABS[which][1],
+            start_date__lt=after,
+            end_date__gte=first,
+        )
+        .exclude(program__status=models.Program.Status.CANCELLED)
+        .select_related("program", "program__program_type", "program__centre")
+        .order_by("start_date", "pk")
+    )
+    rows = [
+        {"job": job, "seats": seat_states(job.program, True, slots=job.seats.all()), "member": support.group_member(job)}
+        for job in jobs
+    ]
+    return render(
+        request,
+        "plan_jobs.html",
+        {
+            "nav": "plan",
+            "month": first,
+            "previous": (first - timedelta(days=1)).replace(day=1),
+            "following": after,
+            "tabs": [(key, label) for key, (label, _) in JOB_TABS.items()],
+            "which": which,
+            "rows": rows,
+            "seat_states": SEAT_STATES,
         },
     )
 

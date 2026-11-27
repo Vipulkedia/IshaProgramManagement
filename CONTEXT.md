@@ -44,6 +44,10 @@ Inner Engineering run online in **7 steps**: six recorded sessions, then one liv
 A WhatsApp group formed after every IE Program finishes, to support its participants through the first **40 days** of their practice. It is **not a Program** — it is a feature of one IE Program, and belongs to it. It still needs a few SPS or Satsang Ishangas assigned to it, and the IE Program's Conducting teacher is often in the group too.
 _Avoid_: WhatsApp program, Mandala program
 
+**Support Job**:
+An online job that belongs to one IE Program: the 40-day **Support WhatsApp Group** (every IE), and for an IEO the **Pre-Step 7 WhatsApp group**, the **Pre-Step 7 webinar** and **Step 7 proctoring**. Each program type says which jobs it gets and when (back office → Program types). Its seats are ordinary Teacher Slots marked with the job: placed, sent and accepted like any seat, on the job's own dates. They count towards the **online** target, never clash with in-person programs, never make the program short, and get no reminders, brief or feedback. A group needs one Ishanga per 30 participants, at least one. The IE's Conducting teacher is shown in its groups without being asked.
+_Avoid_: calling a job a program
+
 ### Teachers
 
 **Ishanga**:

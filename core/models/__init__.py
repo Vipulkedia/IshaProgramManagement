@@ -3,7 +3,14 @@
 from .access import Login
 from .briefing import BriefRecipient
 from .feedback import Feedback
-from .catalog import ProgramCategory, ProgramType, SessionTemplate, SlotTemplate
+from .catalog import (
+    JobKind,
+    ProgramCategory,
+    ProgramType,
+    SessionTemplate,
+    SlotTemplate,
+    SupportJobTemplate,
+)
 from .notifications import (
     ChatAccount,
     HandMessage,
@@ -39,6 +46,7 @@ from .programs import (
     ProgramRegistration,
     Session,
     SessionAttendance,
+    SupportJob,
     TeacherSlot,
 )
 from .workflow import Assignment, Invitation, ShortlistEntry, StaffingEvent
@@ -55,6 +63,7 @@ __all__ = [
     "Feedback",
     "HandMessage",
     "Invitation",
+    "JobKind",
     "Language",
     "Login",
     "MessageTemplate",
@@ -78,6 +87,8 @@ __all__ = [
     "StaffingEvent",
     "StageDeadlineRule",
     "StageOwner",
+    "SupportJob",
+    "SupportJobTemplate",
     "Teacher",
     "TeacherNote",
     "TeacherSlot",

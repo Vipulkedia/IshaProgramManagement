@@ -172,6 +172,10 @@ Deadline = min(sent + 7 days, program start − 2 days). Each invitation is queu
 
 **teacher_note** — `teacher_id, text, by (person), at` — a nurturing coordinator's notes; making somebody inactive or experienced writes one too. `teacher` also gains `additional_centres` (many-to-many, same region) and `experienced_override`.
 
+**support_job** — `program_id, kind, start_date, end_date, participants` — an online job belonging to an IE program (`whatsapp_group`, `pre_step7_group`, `pre_step7_webinar`, `step7_proctoring`), one of each kind per program. Its seats are `teacher_slot` rows with `support_job_id` set; program-level staffing counts ignore them.
+
+**support_job_template** — `program_type_id, kind, anchor ('start'|'end'), offset_days, duration_days, participants_per_ishanga (0 = fixed), seats, role, required_training_id, sort_order` — which jobs a type gets and when; copied onto each new program.
+
 **feedback** — `assignment_id (one-to-one), token, answers (JSON), created_at, submitted_at, edited_at, first_seen_at, flag_note, flagged_by, flagged_at, review_note, reviewed_by, reviewed_at` — made the day after a program for each Conducting and Supporting part-time Ishanga; empty `submitted_at` means still missing. The questions are in `core/feedback.py`. `program_type.feedback_form` — `'satsang'|'note'|'none'`.
 
 **hand_message** — `name, subject, body, is_active` — messages coordinators send by hand; `{name}` and `{team}` filled in.

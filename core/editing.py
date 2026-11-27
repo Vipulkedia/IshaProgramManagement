@@ -134,8 +134,11 @@ def dates_changed(program, before):
         )
 
     asked = 0
+    from .support import follow_dates
+
+    follow_dates(program)
     for assignment in Assignment.objects.filter(
-        teacher_slot__program=program, withdrawn_at__isnull=True
+        teacher_slot__program=program, teacher_slot__support_job__isnull=True, withdrawn_at__isnull=True
     ).select_related("teacher__person", "teacher_slot__program"):
         assignment.ask_to_reconfirm()
         notify.queue_reconfirm(assignment, before)

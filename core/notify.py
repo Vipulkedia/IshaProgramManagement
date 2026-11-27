@@ -134,7 +134,7 @@ def program_audience(program):
     """
     people = []
     for assignment in Assignment.objects.filter(
-        teacher_slot__program=program, withdrawn_at__isnull=True
+        teacher_slot__program=program, teacher_slot__support_job__isnull=True, withdrawn_at__isnull=True
     ).select_related("teacher__person"):
         people.append(assignment.teacher.person)
     for coordinator in program.coordinators.select_related("person"):
@@ -391,7 +391,16 @@ def invitation_context(invitation):
     from .inviting import setup_day
 
     slot = invitation.teacher_slot
-    setup = setup_day(invitation.teacher, invitation.program)
+    job = slot.support_job if slot.support_job_id else None
+    setup = None if job else setup_day(invitation.teacher, invitation.program)
+    extra = {}
+    if job is not None:
+        extra = {
+            "job": f"This is the {job.label}, from {wording.day(job.start_date)} to {wording.day(job.end_date)}. It is online.",
+            "dates": f"{job.start_date:%d %b} to {job.end_date:%d %b %Y}"
+            if job.start_date != job.end_date
+            else job.start_date.strftime("%d %b %Y"),
+        }
     return wording.context_for(
         invitation.program,
         invitation.teacher.person,
@@ -399,6 +408,7 @@ def invitation_context(invitation):
         role=slot.get_role_display().lower(),
         deadline=wording.deadline_words(invitation.deadline_at),
         setup=f"Setup is on {wording.day(setup)}, in the afternoon." if setup else "",
+        **extra,
     )
 
 

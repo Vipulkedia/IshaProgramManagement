@@ -9,6 +9,7 @@
     {{ program.start_date|date:"j F Y" }}{% if program.end_date != program.start_date %} to {{ program.end_date|date:"j F Y" }}{% endif %}
     {% if program.centre %} &middot; {{ program.centre.name }}{% endif %}
     {% if program.language %} &middot; {{ program.language.name }}{% endif %}
+    {% if slot.support_job %}<br><strong>{{ slot.support_job.label }}</strong>, {{ slot.support_job.start_date|date:"j M" }}{% if slot.support_job.end_date != slot.support_job.start_date %} – {{ slot.support_job.end_date|date:"j M Y" }}{% endif %} · online{% endif %}
   </p>
 </div>
 

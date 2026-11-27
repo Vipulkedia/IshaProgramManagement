@@ -312,6 +312,66 @@
     {% endif %}
   </div>
 
+  {% if jobs or can_add_jobs %}
+    <div class="card">
+      <div class="card-head">
+        <h2>Support jobs</h2>
+        <span class="note">online, after or around the program — they count towards the online target</span>
+      </div>
+      {% for job in jobs %}
+        <div class="card-body job">
+          <h3>{{ job.label }} <span class="sub">{{ job.start_date|date:"j M" }}{% if job.end_date != job.start_date %} – {{ job.end_date|date:"j M Y" }}{% endif %}{% if job.is_over %} · over{% endif %}</span></h3>
+          {% if job.is_group %}
+            <form method="post" action="{% url 'job_participants' job.pk %}" class="inline-form">
+              {% csrf_token %}
+              <label>Participants <input type="number" name="participants" min="0" value="{{ job.participants|default_if_none:'' }}" style="width:90px"></label>
+              <button class="btn btn-small" type="submit">Save</button>
+              <span class="sub">one Ishanga per 30, at least one</span>
+            </form>
+            {% if job.member %}<p class="sub">Also in the group: {{ job.member.person.full_name }} (conducting the program — not asked)</p>{% endif %}
+          {% endif %}
+          <table>
+            <tbody>
+              {% for slot in job.seat_rows %}
+                <tr>
+                  <td>{{ slot.get_role_display }} <span class="sub">{{ slot.required_training.name|default:"" }}</span></td>
+                  <td>
+                    {% for assignment in slot.live_assignments %}
+                      <a class="row-link" href="{% url 'teacher_detail' assignment.teacher.pk %}">{{ assignment.teacher.person.full_name }}</a>
+                      {% if not job.is_over %}
+                        <details class="inline-form">
+                          <summary class="btn btn-small">Take off</summary>
+                          <form method="post" action="{% url 'remove_assignment' assignment.pk %}">
+                            {% csrf_token %}
+                            <input type="text" name="reason" required maxlength="300" placeholder="Why? (kept in the history)">
+                            <button class="btn btn-small" type="submit">Take {{ assignment.teacher.person.full_name }} off</button>
+                          </form>
+                        </details>
+                      {% endif %}
+                    {% empty %}
+                      {% for invitation in slot.open_invitations %}
+                        {% if invitation.is_draft %}<span class="pill pill-quiet">draft: {{ invitation.teacher.person.full_name }}</span>
+                        {% else %}<span class="pill pill-warn">asked {{ invitation.teacher.person.full_name }}</span>{% endif %}
+                      {% empty %}<span class="muted">Nobody yet</span>{% endfor %}
+                    {% endfor %}
+                  </td>
+                  <td class="num">{% if not slot.live_assignments and not job.is_over %}<a class="btn btn-small" href="{% url 'slot_detail' slot.pk %}">Find an Ishanga</a>{% endif %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endfor %}
+      {% if can_add_jobs %}
+        <form method="post" action="{% url 'add_jobs' program.pk %}" class="card-body">
+          {% csrf_token %}
+          <button class="btn btn-small" type="submit">Add the support jobs</button>
+          <span class="sub">The WhatsApp group{% if program.program_type.name == 'IEO' %}, the Pre-Step 7 webinar and group, and Step 7 proctoring{% endif %}, with their seats.</span>
+        </form>
+      {% endif %}
+    </div>
+  {% endif %}
+
   <div class="card">
     <div class="card-head"><h2>Days</h2><span class="note">attendance headcount</span></div>
     <div class="table-wrap">

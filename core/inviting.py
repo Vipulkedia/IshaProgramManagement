@@ -24,7 +24,7 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from . import briefing, dates, notify, progress
+from . import briefing, dates, notify, progress, support
 from .models import (
     Assignment,
     BlackoutDate,
@@ -65,6 +65,7 @@ def clashes(teacher, program):
     return Assignment.objects.filter(
         teacher=teacher,
         withdrawn_at__isnull=True,
+        teacher_slot__support_job__isnull=True,
         teacher_slot__program__start_date__lte=end,
         teacher_slot__program__end_date__gte=start,
     ).exclude(teacher_slot__program_id=program.pk).exclude(
@@ -82,6 +83,7 @@ def held_elsewhere(teacher, program):
     return Invitation.objects.filter(
         teacher=teacher,
         status__in=[Invitation.Status.DRAFT, Invitation.Status.PENDING],
+        teacher_slot__support_job__isnull=True,
         teacher_slot__program__start_date__lte=end,
         teacher_slot__program__end_date__gte=start,
     ).exclude(teacher_slot__program_id=program.pk).exists()
@@ -107,19 +109,31 @@ NO_DATES_GIVEN = 1
 NOT_ON_FREE_DATES = 2
 
 
-def date_fit(teacher, program):
+def date_fit(teacher, program, start=None, end=None):
     """Whether a part-time teacher has said they are free on these days.
 
     A part-time teacher who has marked no days at all is still offered, lower down and
-    tagged — missing data must never quietly hide somebody.
+    tagged — missing data must never quietly hide somebody. ``start`` and ``end`` default
+    to the program's; a seat on a support job passes the job's.
     """
     if teacher.commitment != Teacher.Commitment.PART_TIME:
         return FITS
     if not dates.has_given_free_dates(teacher):
         return NO_DATES_GIVEN
-    if dates.covers(teacher, program.start_date, program.end_date):
+    if dates.covers(teacher, start or program.start_date, end or program.end_date):
         return FITS
     return NOT_ON_FREE_DATES
+
+
+def is_away_for(teacher, slot):
+    """Days away, for one seat. A long support job — a 40-day group — ignores them."""
+    if not slot.support_job_id:
+        return is_blacked_out(teacher, slot.program)
+    if not support.is_short(slot):
+        return False
+    return BlackoutDate.objects.filter(
+        teacher=teacher, start_date__lte=slot.ends, end_date__gte=slot.starts
+    ).exists()
 
 
 HOME, EXTRA_CENTRE, ELSEWHERE = 0, 1, 2
@@ -151,8 +165,29 @@ def this_year(teacher, year):
     return on + asked
 
 
-def assess(teacher, program):
-    """Everything the ranking cares about, worked out once per candidate."""
+def assess(teacher, program, slot=None):
+    """Everything the ranking cares about, worked out once per candidate.
+
+    For a seat on an online support job the job's own dates count, nothing clashes, and
+    where somebody lives does not matter.
+    """
+    if slot is not None and slot.support_job_id:
+        short = support.is_short(slot)
+        return {
+            "teacher": teacher,
+            "clashes": False,
+            "blacked_out": is_away_for(teacher, slot),
+            "held_elsewhere": False,
+            "date_fit": date_fit(teacher, program, slot.starts, slot.ends) if short else FITS,
+            "locality": ELSEWHERE,
+            "is_local": False,
+            "is_extra_centre": False,
+            "this_year": this_year(teacher, slot.starts.year),
+            "shortfall": progress.shortfall_for(teacher, program, slot),
+            "invited_before": Invitation.objects.filter(
+                teacher=teacher, teacher_slot__support_job=slot.support_job_id
+            ).exists(),
+        }
     where = locality(teacher, program)
     return {
         "teacher": teacher,
@@ -166,7 +201,7 @@ def assess(teacher, program):
         "this_year": this_year(teacher, program.start_date.year),
         "shortfall": progress.shortfall_for(teacher, program),
         "invited_before": Invitation.objects.filter(
-            teacher=teacher, teacher_slot__program=program
+            teacher=teacher, teacher_slot__program=program, teacher_slot__support_job__isnull=True
         ).exists(),
     }
 
@@ -183,7 +218,7 @@ def rank_candidates(slot):
     """
     program = slot.program
     candidates = slot.eligible_teachers()
-    assessed = [assess(teacher, program) for teacher in candidates]
+    assessed = [assess(teacher, program, slot) for teacher in candidates]
     assessed.sort(
         key=lambda row: (
             row["clashes"],
@@ -271,7 +306,7 @@ def is_sent(program):
     )
 
 
-def asks_now(program, today=None):
+def asks_now(program, today=None, slot=None):
     """Whether placing somebody on this program sends the request at once.
 
     Yes once the program has been sent, or when it is two weeks away or closer (the
@@ -280,7 +315,26 @@ def asks_now(program, today=None):
     """
     today = today or timezone.localdate()
     window = Setting.get_int("draft-or-ask-days", 14, region=program.region_id)
-    return is_sent(program) or (program.start_date - today).days <= window
+    start = slot.starts if slot is not None else program.start_date
+    return is_sent(program) or (start - today).days <= window
+
+
+def closed(slot, today=None):
+    """Why nobody can be placed on this seat any more, or "".
+
+    A support job runs after its program — the 40-day group starts when an IE ends — so
+    a job seat stays open until the job itself is over.
+    """
+    program = slot.program
+    if program.status == "cancelled":
+        return "That program is cancelled."
+    if slot.support_job_id:
+        if slot.ends < (today or timezone.localdate()):
+            return "That job is over."
+        return ""
+    if program.status == "completed":
+        return "That program is completed."
+    return ""
 
 
 def blocks(teacher, slot):
@@ -302,9 +356,9 @@ def blocks(teacher, slot):
         return f"does not teach in {program.language.name}"
     if slot.required_training and not teacher.qualifies_for(slot.required_training):
         return f"does not hold {slot.required_training.name}"
-    if slot.role in TeacherSlot.NEEDS_EXPERIENCE and teacher.is_newly_trained(on=program.start_date):
+    if slot.role in TeacherSlot.NEEDS_EXPERIENCE and teacher.is_newly_trained(on=slot.starts):
         return "is newly trained, so cannot conduct or monitor yet"
-    if clashes(teacher, program):
+    if not slot.support_job_id and clashes(teacher, program):
         return "is already on another program those days"
     return ""
 
@@ -320,8 +374,8 @@ def place(slot, teacher, *, by=None, override_reason="", ask_now=None):
     """
     program = slot.program
     name = teacher.person.full_name
-    if program.status in {"cancelled", "completed"}:
-        raise ValueError(f"That program is {program.get_status_display().lower()}.")
+    if closed(slot):
+        raise ValueError(closed(slot))
     if slot.assignments.filter(withdrawn_at__isnull=True).exists():
         raise ValueError("That seat already has a teacher.")
     problem = blocks(teacher, slot)
@@ -333,7 +387,7 @@ def place(slot, teacher, *, by=None, override_reason="", ask_now=None):
     if current is not None and current.status == Invitation.Status.PENDING:
         raise ValueError("Somebody has already been asked for that seat and has not answered yet.")
 
-    away = is_blacked_out(teacher, program)
+    away = is_away_for(teacher, slot)
     override_reason = (override_reason or "").strip()
     if away and not override_reason:
         raise ValueError(
@@ -351,7 +405,7 @@ def place(slot, teacher, *, by=None, override_reason="", ask_now=None):
     )
     if away:
         log(program, StaffingEvent.Kind.OVERRIDDEN, slot=slot, teacher=teacher, note=override_reason, by=by)
-    if asks_now(program) if ask_now is None else ask_now:
+    if asks_now(program, slot=slot) if ask_now is None else ask_now:
         send(invitation, by=by, kind=StaffingEvent.Kind.ASKED)
     else:
         log(program, StaffingEvent.Kind.DRAFTED, slot=slot, teacher=teacher, by=by)
@@ -363,15 +417,23 @@ def send(invitation, *, by=None, kind=None):
     if invitation.status != Invitation.Status.DRAFT:
         raise ValueError("Only a draft can be sent.")
     program = invitation.program
+    slot = invitation.teacher_slot
     now = timezone.now()
     invitation.status = Invitation.Status.PENDING
     invitation.sent_at = now
     invitation.deadline_at = Invitation.compute_deadline(
-        program.start_date,
+        slot.starts,
         sent_at=now,
         response_days=Setting.get_int("invitation-response-days", 7, region=program.region_id),
-        min_lead_days=Setting.get_int("invitation-min-lead-days", 2, region=program.region_id),
+        min_lead_days=(
+            0
+            if slot.support_job_id
+            else Setting.get_int("invitation-min-lead-days", 2, region=program.region_id)
+        ),
     )
+    if slot.support_job_id:
+        # A group can start the day after it is filled; give them at least half a day.
+        invitation.deadline_at = max(invitation.deadline_at, now + timedelta(hours=12))
     invitation.save(update_fields=["status", "sent_at", "deadline_at"])
     notify.queue_invitation(invitation)
     log(
@@ -391,8 +453,8 @@ def send_invitation(slot, teacher, by=None):
     taken or somebody is already being asked; the database enforces both, but failing
     here gives a coordinator a sentence they can act on instead of an integrity error.
     """
-    if slot.program.status in {"cancelled", "completed"}:
-        raise ValueError(f"That program is {slot.program.get_status_display().lower()}.")
+    if closed(slot):
+        raise ValueError(closed(slot))
     if slot.assignments.filter(withdrawn_at__isnull=True).exists():
         raise ValueError("That slot already has a teacher.")
     if slot.invitations.filter(status=Invitation.Status.PENDING).exists():
@@ -453,7 +515,9 @@ def suggest_draft(programs, *, by=None, today=None):
     for program in sorted(programs, key=lambda p: (p.start_date, p.pk)):
         if program.status in {"cancelled", "completed"} or asks_now(program, today):
             continue
-        for slot in program.teacher_slots.filter(is_required=True).order_by("sort_order", "pk"):
+        for slot in program.teacher_slots.filter(is_required=True, support_job__isnull=True).order_by(
+            "sort_order", "pk"
+        ):
             if slot.assignments.filter(withdrawn_at__isnull=True).exists():
                 continue
             if slot.invitations.filter(
@@ -538,11 +602,11 @@ def record_response(invitation, accepted, channel, reason=""):
 # ------------------------------------------------------------------- pulling out
 
 
-def is_emergency(program, today=None):
+def is_emergency(program, today=None, start=None):
     """Whether pulling out of this program now is an emergency — a week out or closer."""
     today = today or timezone.localdate()
     window = Setting.get_int("emergency-window-days", 7, region=program.region_id)
-    return (program.start_date - today).days <= window
+    return ((start or program.start_date) - today).days <= window
 
 
 @transaction.atomic
@@ -558,9 +622,9 @@ def pull_out(assignment, reason, *, today=None):
     if assignment.withdrawn_at is not None:
         raise ValueError("You are no longer on this program.")
     program = assignment.teacher_slot.program
-    if program.end_date < (today or timezone.localdate()):
+    if assignment.teacher_slot.ends < (today or timezone.localdate()):
         raise ValueError("This program has already happened.")
-    emergency = is_emergency(program, today)
+    emergency = is_emergency(program, today, start=assignment.teacher_slot.starts)
     assignment.withdraw(reason=reason, by=Assignment.WithdrawnBy.TEACHER, emergency=emergency)
     log(
         program,
@@ -667,6 +731,7 @@ def short_seats(programs, within_days=30, today=None):
     return (
         Slot.objects.filter(
             is_required=True,
+            support_job__isnull=True,
             program__in=programs,
             program__start_date__gte=today,
             program__start_date__lte=today + timedelta(days=within_days),
@@ -791,6 +856,7 @@ def slots_needing_attention(within_days=90):
     return (
         TeacherSlot.objects.filter(
             is_required=True,
+            support_job__isnull=True,
             program__start_date__gte=today,
             program__start_date__lte=today + timedelta(days=within_days),
         )

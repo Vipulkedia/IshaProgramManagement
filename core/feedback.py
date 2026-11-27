@@ -151,6 +151,7 @@ def prefill(assignment):
     others = (
         Assignment.objects.filter(
             teacher_slot__program=assignment.teacher_slot.program,
+            teacher_slot__support_job__isnull=True,
             withdrawn_at__isnull=True,
         )
         .exclude(pk=assignment.pk)
@@ -261,6 +262,7 @@ def owed():
             withdrawn_at__isnull=True,
             did_not_attend=False,
             teacher_slot__role__in=OWED_ROLES,
+            teacher_slot__support_job__isnull=True,
             teacher__in=tracked(),
         )
         .exclude(teacher_slot__program__status="cancelled")

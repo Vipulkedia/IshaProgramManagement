@@ -65,7 +65,9 @@ def slot_facts(program):
     Extra seats — another supporter, an observer — are welcome but never hold a program
     back from Staffed. A draft is not an invitation: nobody has been asked yet.
     """
-    slots = list(program.teacher_slots.filter(is_required=True).values_list("pk", flat=True))
+    slots = list(
+        program.teacher_slots.filter(is_required=True, support_job__isnull=True).values_list("pk", flat=True)
+    )
     if not slots:
         return 0, 0, 0
     filled = set(

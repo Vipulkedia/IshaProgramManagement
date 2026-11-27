@@ -111,7 +111,8 @@
         {% with program=assignment.teacher_slot.program %}
           <div class="mine-program">
             <h3>
-              {{ program.program_type.name }}
+              {% if assignment.teacher_slot.support_job %}{{ assignment.teacher_slot.support_job.label }} <span class="sub">for {{ program.program_type.name }}, online, {{ assignment.teacher_slot.support_job.start_date|date:"j M" }} – {{ assignment.teacher_slot.support_job.end_date|date:"j M Y" }}</span>
+              {% else %}{{ program.program_type.name }}{% endif %}
               <span class="pill status-{{ program.status }}">{{ program.get_status_display }}</span>
             </h3>
             <p>

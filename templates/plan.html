@@ -16,6 +16,8 @@
     {% for t in types %}
       <a href="?month={{ month|date:'Y-m' }}&amp;type={{ t.pk }}" class="{% if chosen and t.pk == chosen.pk %}active{% endif %}">{{ t.name }}</a>
     {% endfor %}
+    <a href="{% url 'plan_jobs' %}?month={{ month|date:'Y-m' }}&amp;kind=groups">WhatsApp groups</a>
+    <a href="{% url 'plan_jobs' %}?month={{ month|date:'Y-m' }}&amp;kind=step7">Step 7</a>
   </nav>
 {% endif %}
 

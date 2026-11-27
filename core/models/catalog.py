@@ -146,6 +146,63 @@ class SessionTemplate(models.Model):
         return (row.start_time, row.end_time) if row else (None, None)
 
 
+class JobKind(models.TextChoices):
+    """The online support jobs that belong to an IE program. Not programs of their own."""
+
+    WHATSAPP_GROUP = "whatsapp_group", "40-day WhatsApp group"
+    PRE_STEP7_GROUP = "pre_step7_group", "Pre-Step 7 WhatsApp group"
+    PRE_STEP7_WEBINAR = "pre_step7_webinar", "Pre-Step 7 webinar"
+    STEP7_PROCTORING = "step7_proctoring", "Step 7 proctoring"
+
+
+class SupportJobTemplate(models.Model):
+    """Which support jobs a program type gets, when, and how many Ishangas each needs.
+
+    Copied onto each new program of the type. Dates are counted from the program's first
+    or last day: the 40-day WhatsApp group starts the day after an IE ends (from "end",
+    +1 day, 40 days); the Pre-Step 7 group runs the week before an IEO's live Step 7
+    (from "start", -7 days, 7 days).
+    """
+
+    class Anchor(models.TextChoices):
+        START = "start", "The program's first day"
+        END = "end", "The program's last day"
+
+    program_type = models.ForeignKey(
+        ProgramType, on_delete=models.CASCADE, related_name="job_templates"
+    )
+    kind = models.CharField(max_length=30, choices=JobKind.choices)
+    anchor = models.CharField(max_length=10, choices=Anchor.choices, default=Anchor.END)
+    offset_days = models.SmallIntegerField(
+        default=1, help_text="Days after the anchor day it starts (negative for before)."
+    )
+    duration_days = models.PositiveSmallIntegerField(default=1)
+    participants_per_ishanga = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=(
+            "For WhatsApp groups: one Ishanga per this many participants (30). Leave 0 "
+            "for a fixed number of seats."
+        ),
+    )
+    seats = models.PositiveSmallIntegerField(
+        default=1, help_text="The number of seats — or, counted by participants, the fewest."
+    )
+    role = models.CharField(max_length=20, default="supporting")
+    required_training = models.ForeignKey(
+        "core.Training", null=True, blank=True, on_delete=models.PROTECT, related_name="job_templates"
+    )
+    sort_order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["program_type", "sort_order"]
+        constraints = [
+            models.UniqueConstraint(fields=["program_type", "kind"], name="one_job_template_per_kind")
+        ]
+
+    def __str__(self):
+        return f"{self.program_type} — {self.get_kind_display()}"
+
+
 class SlotTemplate(models.Model):
     """The default teacher slots copied onto each new Program of this type.
 

@@ -393,6 +393,16 @@ class SlotTemplateInline(admin.TabularInline):
     autocomplete_fields = ["required_training"]
 
 
+class SupportJobTemplateInline(admin.TabularInline):
+    """The online support jobs an IE type gets — WhatsApp groups, webinar, Step 7 proctoring."""
+
+    model = models.SupportJobTemplate
+    extra = 0
+    autocomplete_fields = ["required_training"]
+    verbose_name = "support job"
+    verbose_name_plural = "support jobs (IE programs)"
+
+
 @admin.register(models.ProgramCategory)
 class ProgramCategoryAdmin(admin.ModelAdmin):
     list_display = ["name", "code", "program_type_count", "is_active"]
@@ -419,7 +429,7 @@ class ProgramTypeAdmin(admin.ModelAdmin):
     list_filter = ["review_pending", "cr_can_edit_timings", "feedback_form", "category", "is_active"]
     search_fields = ["name", "mapping_note"]
     filter_horizontal = ["required_facilities"]
-    inlines = [SlotTemplateInline, SessionTemplateInline]
+    inlines = [SlotTemplateInline, SupportJobTemplateInline, SessionTemplateInline]
     list_select_related = ["category"]
 
     @admin.display(description="Default slots")

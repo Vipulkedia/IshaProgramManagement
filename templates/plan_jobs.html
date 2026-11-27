@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Support jobs {{ month|date:"F Y" }} — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Plan &middot; {{ month|date:"F Y" }}</h1>
+  <p>
+    <a class="btn btn-small" href="?month={{ previous|date:'Y-m' }}&amp;kind={{ which }}">&larr; {{ previous|date:"M" }}</a>
+    <a class="btn btn-small" href="?month={{ following|date:'Y-m' }}&amp;kind={{ which }}">{{ following|date:"M" }} &rarr;</a>
+    Online support jobs on IE programs running this month. Tap a seat to see who could take it.
+  </p>
+</div>
+
+<nav class="plan-tabs" aria-label="Kinds of job">
+  <a href="{% url 'plan' %}?month={{ month|date:'Y-m' }}">Programs</a>
+  {% for key, label in tabs %}
+    <a href="?month={{ month|date:'Y-m' }}&amp;kind={{ key }}" class="{% if key == which %}active{% endif %}">{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{% if rows %}
+  <div class="card">
+    <div class="table-wrap">
+      <table class="plan-table">
+        <thead><tr><th>Dates</th><th>Job</th><th>Seats</th></tr></thead>
+        <tbody>
+          {% for row in rows %}
+            {% with job=row.job %}
+              <tr>
+                <td class="nowrap">{{ job.start_date|date:"j M" }}{% if job.end_date != job.start_date %} – {{ job.end_date|date:"j M" }}{% endif %}</td>
+                <td>
+                  <a class="row-link" href="{% url 'program_detail' job.program.pk %}">{{ job.label }}</a>
+                  <span class="sub">{{ job.program.program_type.name }}, {{ job.program.centre.name|default:"Online" }} &middot; {{ job.program.start_date|date:"j M" }}{% if job.participants %} &middot; {{ job.participants }} participants{% endif %}</span>
+                  {% if row.member %}<span class="sub">with {{ row.member.person.full_name }}</span>{% endif %}
+                </td>
+                <td>
+                  <div class="seats">
+                    {% for seat in row.seats %}
+                      <a class="seat seat-{{ seat.state }}" href="{% url 'slot_detail' seat.slot.pk %}"
+                         title="{{ seat.slot.get_role_display }}: {% if seat.who %}{{ seat.who.person.full_name }} — {% endif %}{{ seat.label }}">
+                        <span class="seat-dot">{% if seat.who %}{{ seat.who.person.full_name|slice:":1" }}{% endif %}</span>
+                        <span class="seat-text">
+                          <span class="seat-role">{{ seat.slot.get_role_display }}</span>
+                          <span class="seat-who">{% if seat.who %}{{ seat.who.person.full_name }}{% else %}{{ seat.label }}{% endif %}</span>
+                        </span>
+                      </a>
+                    {% endfor %}
+                  </div>
+                </td>
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="legend">
+    {% for key, label in seat_states.items %}
+      <span class="seat seat-{{ key }} seat-legend"><span class="seat-dot"></span><span class="seat-text">{{ label }}</span></span>
+    {% endfor %}
+  </p>
+{% else %}
+  <div class="empty">No {% if which == 'step7' %}Step 7 jobs{% else %}WhatsApp groups{% endif %} running in {{ month|date:"F Y" }}. They are made when an IE program is added, or with "Add the support jobs" on an older program's page.</div>
+{% endif %}
+{% endblock %}

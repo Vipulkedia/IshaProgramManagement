@@ -18,6 +18,7 @@ from datetime import date, timedelta
 
 from django.db import transaction
 
+from . import support
 from .models import Program, Region, create_stage_statuses
 
 SPECIFIC = "specific"
@@ -160,6 +161,7 @@ def create(program_type, rows, language=None, region=None):
             end_date=row.end,
         )
         program.create_slots_from_template()
+        support.create_jobs(program)
         program.create_sessions()
         create_stage_statuses(program)
         created.append(program)

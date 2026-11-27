@@ -114,6 +114,7 @@ class Program(models.Model):
         return (
             self.teacher_slots.filter(
                 is_required=True,
+                support_job__isnull=True,
                 assignments__isnull=False,
                 assignments__withdrawn_at__isnull=True,
             )
@@ -124,13 +125,14 @@ class Program(models.Model):
     @property
     def is_fully_staffed(self):
         """Every required seat holds a teacher. Extra seats never count against it."""
-        total = self.teacher_slots.filter(is_required=True).count()
+        total = self.teacher_slots.filter(is_required=True, support_job__isnull=True).count()
         return total > 0 and self.filled_slot_count == total
 
     @property
     def staffing_summary(self):
         """The familiar program-level roll-up, alongside the per-slot detail."""
-        return f"{self.filled_slot_count}/{self.teacher_slots.filter(is_required=True).count()}"
+        total = self.teacher_slots.filter(is_required=True, support_job__isnull=True).count()
+        return f"{self.filled_slot_count}/{total}"
 
     def create_slots_from_template(self):
         """Copy the program type's default slots. Coordinators may then adjust them."""
@@ -206,6 +208,47 @@ class Session(models.Model):
         return f"{self.program} — day {self.session_date}"
 
 
+class SupportJob(models.Model):
+    """An online job that belongs to one IE program: a WhatsApp group, a webinar, proctoring.
+
+    Not a program of its own. Its seats are ordinary teacher slots on the program, marked
+    with this job, so placing, sending, accepting, pulling out and the yearly targets all
+    work as they do for any seat. They count towards the online target, never clash with
+    in-person programs, and never make the program itself short.
+    """
+
+    program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name="support_jobs")
+    kind = models.CharField(max_length=30)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    participants = models.PositiveIntegerField(
+        null=True, blank=True, help_text="How many are in the group — sets how many Ishangas it needs."
+    )
+
+    class Meta:
+        ordering = ["start_date", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["program", "kind"], name="one_job_of_a_kind_per_program")
+        ]
+
+    def __str__(self):
+        return f"{self.label} — {self.program}"
+
+    @property
+    def label(self):
+        from .catalog import JobKind
+
+        return dict(JobKind.choices).get(self.kind, self.kind)
+
+    @property
+    def is_group(self):
+        return self.kind in {"whatsapp_group", "pre_step7_group"}
+
+    @property
+    def duration_days(self):
+        return (self.end_date - self.start_date).days + 1
+
+
 class TeacherSlot(models.Model):
     """One teacher position on a Program, with its own required training.
 
@@ -225,6 +268,14 @@ class TeacherSlot(models.Model):
     NEEDS_EXPERIENCE = {"conducting", "monitoring"}
 
     program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name="teacher_slots")
+    support_job = models.ForeignKey(
+        SupportJob,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="seats",
+        help_text="Set for a seat on one of the program's online support jobs.",
+    )
     is_required = models.BooleanField(
         default=True,
         help_text=(
@@ -248,6 +299,15 @@ class TeacherSlot(models.Model):
 
     def __str__(self):
         return f"{self.program} — {self.get_role_display()}"
+
+    @property
+    def starts(self):
+        """The seat's first day: the job's, for a seat on a support job, else the program's."""
+        return self.support_job.start_date if self.support_job_id else self.program.start_date
+
+    @property
+    def ends(self):
+        return self.support_job.end_date if self.support_job_id else self.program.end_date
 
     @property
     def assigned_teacher(self):
@@ -279,7 +339,7 @@ class TeacherSlot(models.Model):
         if self.required_training is not None:
             candidates = [t for t in candidates if t.qualifies_for(self.required_training)]
         if self.role in self.NEEDS_EXPERIENCE:
-            today = self.program.start_date
+            today = self.starts
             candidates = [t for t in candidates if not t.is_newly_trained(on=today)]
         return candidates
 

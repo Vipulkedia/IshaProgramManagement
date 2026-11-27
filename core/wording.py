@@ -66,11 +66,13 @@ MESSAGES = {
             "role": "The slot — conducting, supporting, practice correction",
             "deadline": "When they must reply by",
             "setup": "For a Satsang Ishanga on a Monthly Satsang: 'Setup is on Sat 14 Nov, in the afternoon.' Empty otherwise",
+            "job": "For a seat on an online support job: 'This is the 40-day WhatsApp group, from … to …' Empty otherwise",
         },
         EMAIL: (
             "Invitation: {program}, {dates}",
             "Namaskaram {name},\n\n"
             "You are invited to be the {role} {role_word} for {program} at {centre}.\n"
+            "{job}\n"
             "{setup}\n\n"
             "{details}\n\n"
             "Please reply by {deadline}.\n\n" + SIGNATURE,
@@ -81,6 +83,7 @@ MESSAGES = {
             "You are invited as {role} {role_word} for {program}\n"
             "📍 {centre} · {venue}\n"
             "📅 {dates}\n"
+            "💬 {job}\n"
             "🛠️ {setup}\n\n"
             "Please reply by {deadline}.",
         ),
@@ -561,5 +564,6 @@ def sample_context(kind):
         "due_date": "07 Nov 2026",
         "reminder": "A gentle reminder — we have not had yours yet.",
         "missing": "Bhavesh Rao, Kavita Jain",
+        "job": "This is the 40-day WhatsApp group, from Mon 16 Nov 2026 to Fri 25 Dec 2026. It is online.",
     }
     return {name: sample.get(name, "") for name in MESSAGES[kind]["words"]}

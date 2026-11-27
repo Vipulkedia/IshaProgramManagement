@@ -164,7 +164,7 @@ def slot_rows(program):
     needs to know is which seat is still empty.
     """
     slots = (
-        TeacherSlot.objects.filter(program=program)
+        TeacherSlot.objects.filter(program=program, support_job__isnull=True)
         .select_related("required_training")
         .order_by("sort_order", "pk")
     )

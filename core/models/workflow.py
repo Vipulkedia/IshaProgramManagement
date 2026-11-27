@@ -211,6 +211,10 @@ class Assignment(models.Model):
 
     withdrawal_reason = models.CharField(max_length=300, blank=True)
     withdrawn_by = models.CharField(max_length=20, choices=WithdrawnBy.choices, blank=True)
+    did_not_attend = models.BooleanField(
+        default=False,
+        help_text="Marked after the program by staff. It then stops counting towards their targets.",
+    )
     is_emergency = models.BooleanField(
         default=False,
         help_text=(

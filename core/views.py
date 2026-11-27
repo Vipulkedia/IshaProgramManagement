@@ -9,6 +9,7 @@ that fell due for a program which ran three months ago is history, not work.
 
 import json
 import logging
+import re
 from datetime import timedelta
 
 from django.conf import settings
@@ -36,11 +37,12 @@ from . import (
     lifecycle,
     models,
     notify,
+    progress,
     scheduling,
     telegram_bot,
     wording,
 )
-from .access import ADD, ADMIN, EDIT, LOCAL, STAFF, VIEW
+from .access import ADD, ADMIN, EDIT, LOCAL, NURTURE, STAFF, VIEW
 from .forms import AddProgramsForm, LocalDetailsForm, MessageTemplateForm, SettingsForm
 
 logger = logging.getLogger(__name__)
@@ -368,6 +370,8 @@ def program_detail(request, pk):
             "slots": slots,
             "drafts": drafts,
             "extra_roles": EXTRA_ROLES,
+            "is_past": program.end_date < today,
+            "can_mark_attendance": can_staff or access.can(request.user, NURTURE),
             "events": (
                 program.staffing_events.select_related("teacher__person", "by")[:30]
                 if can_staff
@@ -802,7 +806,7 @@ def teacher_list(request):
     )
 
 
-@access.requires(STAFF)
+@access.requires_any(STAFF, NURTURE)
 def teacher_detail(request, pk):
     """One teacher: what they are qualified for, and what they are committed to.
 
@@ -851,6 +855,14 @@ def teacher_detail(request, pk):
             "nav": "teachers",
             "teacher": teacher,
             "today": today,
+            "year": (
+                progress.for_teacher(teacher, today)
+                if progress.tracked(models.Teacher.objects.filter(pk=teacher.pk)).exists()
+                else None
+            ),
+            "notes": teacher.care_notes.select_related("by")[:20],
+            "can_nurture": access.can(request.user, NURTURE),
+            "can_mark_attendance": access.can(request.user, STAFF) or access.can(request.user, NURTURE),
             "upcoming": upcoming,
             "past": past[:PAST_PROGRAMS_SHOWN],
             "past_total": len(past),
@@ -1112,6 +1124,11 @@ def my_programs(request):
             "past": past[:PAST_PROGRAMS_SHOWN],
             "past_total": len(past),
             "invitations": inviting.open_invitations_for(teacher),
+            "year": (
+                progress.for_teacher(teacher, today)
+                if progress.tracked(models.Teacher.objects.filter(pk=teacher.pk)).exists()
+                else None
+            ),
             "dates_kind": dates.kind_for(teacher),
             "has_dates": dates.upcoming(teacher, dates.kind_for(teacher)).exists(),
         },
@@ -1570,6 +1587,285 @@ def pull_out(request, pk):
         request,
         "pull_out.html",
         {"nav": "mine", "assignment": assignment, "program": program, "emergency": emergency, "error": error},
+    )
+
+
+# ------------------------------------------------------------------- Ishangas as people
+
+
+def tracked_for(user):
+    """The part-time Ishangas with targets that this person may see."""
+    return progress.tracked(access.teachers_for(user))
+
+
+@access.requires(NURTURE)
+def nurture_home(request):
+    """The Ishanga nurturing coordinator's home: a few numbers, and who to reach out to.
+
+    Four lists — behind their target, quiet for 90 days, newly trained, pulled out or
+    declined lately — each row with a phone number to call and a way to add a note.
+    """
+    today = timezone.localdate()
+    teachers = tracked_for(request.user)
+    rows = progress.for_teachers(teachers, today)
+    lists = progress.lists(rows)
+    which = request.GET.get("list", "behind")
+    if which not in lists:
+        which = "behind"
+
+    soon = live_programs(request.user).filter(start_date__lte=today + timedelta(days=30))
+    soon_list = list(soon.prefetch_related("teacher_slots"))
+    return render(
+        request,
+        "nurture.html",
+        {
+            "nav": "nurture",
+            "numbers": {
+                "confirmed": sum(1 for p in soon_list if p.is_fully_staffed),
+                "programs": len(soon_list),
+                "active": len(rows),
+                "marked": len(progress.marked_dates_ahead(teachers, today=today)),
+            },
+            "lists": lists,
+            "which": which,
+            "rows": lists[which],
+            "tabs": [
+                (key, label, len(lists[key]))
+                for key, label in (
+                    ("behind", "Behind"),
+                    ("quiet", "Quiet 90+ days"),
+                    ("new", "Newly trained"),
+                    ("pulled", "Pulled out lately"),
+                )
+            ],
+        },
+    )
+
+
+ISHANGA_VIEWS = {
+    "all": "Everyone",
+    "behind": "Behind",
+    "quiet": "Quiet 90+ days",
+    "new": "Newly trained",
+    "no_dates": "No dates marked for six weeks",
+}
+
+
+@access.requires_any(STAFF, NURTURE)
+def ishangas(request):
+    """Every part-time Ishanga with their year: a bar for in person, twelve boxes for online.
+
+    Tick some and send them a message by hand — "Thank you for the year".
+    """
+    today = timezone.localdate()
+    teachers = tracked_for(request.user)
+    centre = request.GET.get("centre", "")
+    search = request.GET.get("q", "").strip()
+    if centre:
+        teachers = teachers.filter(home_centre_id=centre)
+    if search:
+        teachers = teachers.filter(person__full_name__icontains=search)
+    rows = progress.for_teachers(teachers, today)
+
+    which = request.GET.get("view", "all")
+    if which == "no_dates":
+        marked = progress.marked_dates_ahead(teachers, today=today)
+        rows = [r for r in rows if r.teacher.pk not in marked]
+    elif which in {"behind", "quiet", "new"}:
+        rows = progress.lists(rows)[which]
+    else:
+        which = "all"
+
+    return render(
+        request,
+        "ishangas.html",
+        {
+            "nav": "ishangas",
+            "rows": rows,
+            "which": which,
+            "heading": ISHANGA_VIEWS[which],
+            "views": ISHANGA_VIEWS,
+            "centres": visible_centres(request.user).filter(region__isnull=False),
+            "selected": {"centre": centre, "q": search},
+            "messages_ready": models.HandMessage.objects.filter(is_active=True).exists(),
+        },
+    )
+
+
+@access.requires_any(STAFF, NURTURE)
+@require_POST
+def hand_message(request):
+    """Send a hand-picked message to the Ishangas ticked on the Ishangas page.
+
+    Two steps: pick the message and see it filled in for the first person; then send.
+    Each copy goes on every channel the person can be reached on.
+    """
+    chosen = [int(x) for x in request.POST.getlist("teacher") if x.isdigit()]
+    teachers = list(
+        tracked_for(request.user).filter(pk__in=chosen).select_related("person", "serving_region")
+    )
+    if not teachers:
+        messages.error(request, "Tick at least one Ishanga first.")
+        return redirect("ishangas")
+    options = models.HandMessage.objects.filter(is_active=True)
+    message = options.filter(pk=request.POST.get("message") or 0).first() or options.first()
+    if message is None:
+        messages.error(request, "No message is set up yet. An admin adds them in the back office.")
+        return redirect("ishangas")
+
+    def filled(teacher, text):
+        return wording.fill(
+            text,
+            {
+                "name": teacher.person.full_name,
+                "team": models.places.team_name(teacher.serving_region),
+            },
+        )
+
+    if request.POST.get("step") == "send":
+        sent = 0
+        stamp = timezone.now().strftime("%Y%m%d%H%M")
+        for teacher in teachers:
+            rows = notify.queue_everywhere(
+                models.Notification.Kind.BY_HAND,
+                teacher.person,
+                subject=filled(teacher, message.subject),
+                body=filled(teacher, message.body),
+                scheduled_for=timezone.now(),
+                dedupe_key=f"hand:{message.pk}:{teacher.pk}:{stamp}",
+            )
+            sent += bool(rows)
+        messages.success(request, f"“{message.name}” is on its way to {sent} Ishanga(s).")
+        return redirect("ishangas")
+
+    first = teachers[0]
+    return render(
+        request,
+        "hand_message.html",
+        {
+            "nav": "ishangas",
+            "teachers": teachers,
+            "options": options,
+            "message": message,
+            "preview_subject": filled(first, message.subject),
+            "preview_body": filled(first, message.body),
+        },
+    )
+
+
+def care_target(request, pk):
+    teacher = get_object_or_404(access.teachers_for(request.user), pk=pk)
+    return teacher, access.person_for(request.user)
+
+
+@access.requires(NURTURE)
+@require_POST
+def add_note(request, pk):
+    teacher, by = care_target(request, pk)
+    text = request.POST.get("text", "").strip()
+    if text:
+        models.TeacherNote.objects.create(teacher=teacher, text=text[:2000], by=by)
+        messages.success(request, "Note added.")
+    else:
+        messages.error(request, "Write something in the note first.")
+    return redirect(safe_next(request) or reverse("teacher_detail", args=[pk]))
+
+
+@access.requires(NURTURE)
+@require_POST
+def set_active(request, pk):
+    """Make an Ishanga inactive (or active again). A note saying why is required."""
+    teacher, by = care_target(request, pk)
+    note = request.POST.get("note", "").strip()
+    if not note:
+        messages.error(request, "Say why — it is kept with their notes.")
+        return redirect("teacher_detail", pk=pk)
+    active = request.POST.get("active") == "yes"
+    teacher.is_active = active
+    teacher.save(update_fields=["is_active"])
+    models.TeacherNote.objects.create(
+        teacher=teacher, by=by, text=f"{'Made active again' if active else 'Made inactive'}: {note}"
+    )
+    messages.success(
+        request,
+        f"{teacher.person.full_name} is {'active' if active else 'inactive'}"
+        + ("." if active else " — they will not be suggested for any seat."),
+    )
+    return redirect("teacher_detail", pk=pk)
+
+
+@access.requires(NURTURE)
+@require_POST
+def toggle_experienced(request, pk):
+    teacher, by = care_target(request, pk)
+    teacher.experienced_override = not teacher.experienced_override
+    teacher.save(update_fields=["experienced_override"])
+    models.TeacherNote.objects.create(
+        teacher=teacher,
+        by=by,
+        text="Marked experienced — may now conduct and monitor."
+        if teacher.experienced_override
+        else "No longer marked experienced.",
+    )
+    messages.success(request, "Saved.")
+    return redirect("teacher_detail", pk=pk)
+
+
+@access.requires_any(STAFF, NURTURE)
+@require_POST
+def toggle_attendance(request, pk):
+    """Did not attend, or did after all. Only for a program that has already happened."""
+    assignment = get_object_or_404(
+        models.Assignment.objects.select_related("teacher_slot__program", "teacher__person"),
+        pk=pk,
+        withdrawn_at__isnull=True,
+    )
+    program = assignment.teacher_slot.program
+    access.check_program(request.user, VIEW, program)
+    if program.end_date >= timezone.localdate():
+        messages.error(request, "Attendance can be marked once the program has happened.")
+    else:
+        assignment.did_not_attend = not assignment.did_not_attend
+        assignment.save(update_fields=["did_not_attend"])
+        messages.success(
+            request,
+            f"{assignment.teacher.person.full_name}: "
+            + ("marked as did not attend." if assignment.did_not_attend else "marked as attended."),
+        )
+    return redirect(safe_next(request) or reverse("program_detail", args=[program.pk]))
+
+
+@login_required
+def my_profile(request):
+    """An Ishanga's own details: their phone, and the other centres they will travel to."""
+    login = access.login_for(request.user)
+    teacher = login.teacher if login else None
+    if teacher is None:
+        return redirect("dashboard")
+    centres = models.Centre.objects.filter(
+        region=teacher.serving_region_id, is_active=True
+    ).exclude(pk=teacher.home_centre_id) if teacher.serving_region_id else models.Centre.objects.none()
+    if request.method == "POST":
+        phone = request.POST.get("phone", "").strip()
+        if phone and not re.fullmatch(r"\+?[0-9 ()-]{7,20}", phone):
+            messages.error(request, "That phone number does not look right.")
+        else:
+            person = teacher.person
+            person.whatsapp_number = phone
+            person.save(update_fields=["whatsapp_number"])
+            picked = [int(x) for x in request.POST.getlist("centre") if x.isdigit()]
+            teacher.additional_centres.set(centres.filter(pk__in=picked))
+            messages.success(request, "Saved. Thank you.")
+            return redirect("my_programs")
+    return render(
+        request,
+        "my_profile.html",
+        {
+            "nav": "mine",
+            "teacher": teacher,
+            "centres": centres.order_by("name"),
+            "extra": set(teacher.additional_centres.values_list("pk", flat=True)),
+        },
     )
 
 

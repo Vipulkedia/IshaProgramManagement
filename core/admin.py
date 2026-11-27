@@ -627,6 +627,20 @@ class AssignmentAdmin(admin.ModelAdmin):
 # -------------------------------------------------------------------------- process
 
 
+@admin.register(models.HandMessage)
+class HandMessageAdmin(admin.ModelAdmin):
+    """Messages coordinators send by hand to Ishangas they pick on the Ishangas page."""
+
+    list_display = ["name", "subject", "is_active"]
+
+
+@admin.register(models.TeacherNote)
+class TeacherNoteAdmin(admin.ModelAdmin):
+    list_display = ["at", "teacher", "text", "by"]
+    search_fields = ["teacher__person__full_name", "text"]
+    list_select_related = ["teacher__person", "by"]
+
+
 @admin.register(models.StaffingEvent)
 class StaffingEventAdmin(admin.ModelAdmin):
     """The staffing history, read-only: it is a record, not something to edit."""

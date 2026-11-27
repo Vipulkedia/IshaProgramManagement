@@ -16,6 +16,23 @@
   </div>
 {% endif %}
 
+{% if year %}
+  <div class="card">
+    <div class="card-head">
+      <h2>Your year</h2>
+      <span class="note"><a href="{% url 'my_profile' %}">My details</a></span>
+    </div>
+    <div class="card-body">
+      {% include "_year.html" with year=year %}
+      <p class="sub">
+        {% if year.behind %}{{ year.shortfall }} more in person would meet this year's {{ year.target }}.
+        {% else %}You have met this year's {{ year.target }} in person — thank you.{% endif %}
+        Online: {{ year.months_met }} of 12 months met.
+      </p>
+    </div>
+  </div>
+{% endif %}
+
 <div class="stats">
   <div class="stat {% if invitations %}is-warn{% endif %}">
     <div class="n">{{ invitations|length }}</div>

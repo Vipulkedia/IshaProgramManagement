@@ -3,7 +3,14 @@
 from .access import Login
 from .briefing import BriefRecipient
 from .catalog import ProgramCategory, ProgramType, SessionTemplate, SlotTemplate
-from .notifications import ChatAccount, MessageTemplate, Notification, RegionSetting, Setting
+from .notifications import (
+    ChatAccount,
+    HandMessage,
+    MessageTemplate,
+    Notification,
+    RegionSetting,
+    Setting,
+)
 from .people import (
     AvailableDate,
     BlackoutDate,
@@ -11,6 +18,7 @@ from .people import (
     Language,
     Person,
     Teacher,
+    TeacherNote,
     TeacherTraining,
     Training,
     Volunteer,
@@ -43,6 +51,7 @@ __all__ = [
     "CentreCoordinator",
     "ChatAccount",
     "Facility",
+    "HandMessage",
     "Invitation",
     "Language",
     "Login",
@@ -68,6 +77,7 @@ __all__ = [
     "StageDeadlineRule",
     "StageOwner",
     "Teacher",
+    "TeacherNote",
     "TeacherSlot",
     "TeacherTraining",
     "Training",

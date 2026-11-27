@@ -30,6 +30,7 @@ def me(request):
             "is_teacher": login.is_teacher,
             "can_view": access.VIEW in abilities,
             "can_staff": access.STAFF in abilities,
+            "can_nurture": access.NURTURE in abilities,
         },
         "region_name": region_label(login),
     }

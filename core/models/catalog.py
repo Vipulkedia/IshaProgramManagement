@@ -63,6 +63,20 @@ class ProgramType(models.Model):
             "Otherwise the timings below are used as they are, and only an admin changes them."
         ),
     )
+    class CountsTowards(models.TextChoices):
+        IN_PERSON = "in_person", "In-person target"
+        ONLINE = "online", "Online target"
+        NONE = "none", "Neither"
+
+    counts_towards = models.CharField(
+        max_length=20,
+        choices=CountsTowards.choices,
+        default=CountsTowards.IN_PERSON,
+        help_text=(
+            "Which of a part-time Ishanga's yearly targets a program of this type counts "
+            "towards. A run at the Online centre always counts as online."
+        ),
+    )
     setup_day_before = models.BooleanField(
         default=False,
         help_text=(

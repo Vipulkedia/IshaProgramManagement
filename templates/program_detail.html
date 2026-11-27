@@ -244,7 +244,14 @@
                   {% for assignment in slot.live_assignments %}
                     <a class="row-link" href="{% url 'teacher_detail' assignment.teacher.pk %}">{{ assignment.teacher.person.full_name }}</a>
                     {% if assignment.awaiting_reconfirm %}<span class="pill pill-warn">asked to confirm the new dates</span>{% endif %}
-                    {% if can_staff %}
+                    {% if assignment.did_not_attend %}<span class="pill pill-danger">did not attend</span>{% endif %}
+                    {% if is_past and can_mark_attendance %}
+                      <form method="post" action="{% url 'toggle_attendance' assignment.pk %}" style="display:inline">
+                        {% csrf_token %}
+                        <button class="btn btn-small" type="submit">{% if assignment.did_not_attend %}They did attend{% else %}Did not attend{% endif %}</button>
+                      </form>
+                    {% endif %}
+                    {% if can_staff and not is_past %}
                       <details class="inline-form">
                         <summary class="btn btn-small">Take off</summary>
                         <form method="post" action="{% url 'remove_assignment' assignment.pk %}">

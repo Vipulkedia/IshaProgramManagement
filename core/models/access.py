@@ -35,6 +35,7 @@ EDIT = "edit"
 STAFF = "staff"
 DELETE = "delete"
 LOCAL = "local"  # a centre representative's own details: venue, coordinators, timings
+NURTURE = "nurture"  # Ishangas as people: notes, active or not, marked experienced
 ADMIN = "admin"  # settings, logins, the message log, the back office
 
 
@@ -150,13 +151,13 @@ class Login(models.Model):
     @property
     def abilities(self):
         if self.role == self.Role.ADMIN:
-            return {VIEW, ADD, EDIT, STAFF, DELETE, LOCAL, ADMIN}
+            return {VIEW, ADD, EDIT, STAFF, DELETE, LOCAL, NURTURE, ADMIN}
         if self.role == self.Role.STAFFING:
             return {VIEW, STAFF}
         if self.role == self.Role.CENTRE_REP:
             return {VIEW, LOCAL}
         if self.role == self.Role.NURTURING:
-            return {VIEW}
+            return {VIEW, NURTURE}
         if self.role == self.Role.CUSTOM:
             granted = {VIEW}
             if self.can_add:

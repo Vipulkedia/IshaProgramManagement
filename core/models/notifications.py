@@ -31,6 +31,7 @@ class Notification(models.Model):
         OPEN_CALL = "open_call", "Sadhana Support open call"
         PICKED = "picked", "A teacher picked a date"
         NO_REPLY = "no_reply", "No reply yet"
+        BY_HAND = "by_hand", "Message sent by hand"
         PULLED_OUT = "pulled_out", "A teacher pulled out"
 
     class Channel(models.TextChoices):
@@ -315,6 +316,25 @@ class Setting(models.Model):
         if not raw:
             return default or []
         return [int(part.strip()) for part in raw.split(",") if part.strip()]
+
+
+class HandMessage(models.Model):
+    """A message coordinators pick and send to Ishangas they select — "Thank you for the year".
+
+    Unlike the system's own messages, nothing sends these by itself. Written by an admin
+    in the back office; ``{name}`` and ``{team}`` are filled in for each person.
+    """
+
+    name = models.CharField(max_length=100, help_text="What coordinators see when choosing it.")
+    subject = models.CharField(max_length=250)
+    body = models.TextField(help_text="Fill-in words: {name}, {team}.")
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
 
 
 class RegionSetting(models.Model):

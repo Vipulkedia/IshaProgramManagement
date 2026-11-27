@@ -290,6 +290,20 @@ class SettingsForm(forms.Form):
         min_value=0, max_value=30,
         label="A teacher pulling out this many days before a program, or closer, is an emergency",
     )
+    in_person_target = forms.IntegerField(
+        min_value=0, max_value=100,
+        label="In-person programs each part-time Ishanga is expected to do",
+    )
+    in_person_period = forms.ChoiceField(
+        choices=[("year", "a year (January to December)"), ("half", "every six months")],
+        label="…per",
+    )
+    online_target_per_month = forms.IntegerField(
+        min_value=0, max_value=30, label="Online activities expected each month"
+    )
+    count_observing = forms.BooleanField(
+        required=False, label="Observing and Monitoring count towards the targets"
+    )
     brief_auto_on = forms.BooleanField(required=False, label="Send the program brief by itself")
     brief_lead_days = forms.IntegerField(
         min_value=1, max_value=60, required=False,
@@ -309,6 +323,9 @@ class SettingsForm(forms.Form):
         "draft_or_ask_days": "draft-or-ask-days",
         "no_reply_alert_days": "no-reply-alert-days",
         "emergency_window_days": "emergency-window-days",
+        "in_person_target": "in-person-target",
+        "in_person_period": "in-person-period",
+        "online_target_per_month": "online-target-per-month",
     }
 
     @classmethod
@@ -316,6 +333,7 @@ class SettingsForm(forms.Form):
         """The form's starting values: the shared ones, or what one region works to."""
         initial = {field: Setting.get(key, "", region=region) for field, key in cls.KEYS.items()}
         initial["program_reminders_on"] = Setting.get_bool("program-reminders-on", True, region=region)
+        initial["count_observing"] = Setting.get_bool("count-observing", True, region=region)
         lead = Setting.get_int("brief-lead-days", 0, region=region)
         initial["brief_auto_on"] = lead > 0
         initial["brief_lead_days"] = lead or 7
@@ -348,6 +366,7 @@ class SettingsForm(forms.Form):
             value = data[field]
             values[key] = ",".join(str(v) for v in value) if isinstance(value, list) else str(value)
         values["program-reminders-on"] = "yes" if data["program_reminders_on"] else "no"
+        values["count-observing"] = "yes" if data["count_observing"] else "no"
         values["brief-lead-days"] = str(data["brief_lead_days"] if data["brief_auto_on"] else 0)
         changed = 0
         for key, value in values.items():

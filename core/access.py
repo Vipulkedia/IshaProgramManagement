@@ -20,7 +20,7 @@ from django.http import Http404
 from django.shortcuts import redirect
 
 from .models import Assignment, Invitation, Login, Program
-from .models.access import ADD, ADMIN, DELETE, EDIT, LOCAL, STAFF, VIEW
+from .models.access import ADD, ADMIN, DELETE, EDIT, LOCAL, NURTURE, STAFF, VIEW
 
 __all__ = [
     "ADD",
@@ -28,6 +28,7 @@ __all__ = [
     "DELETE",
     "EDIT",
     "LOCAL",
+    "NURTURE",
     "STAFF",
     "VIEW",
     "can",
@@ -37,6 +38,7 @@ __all__ = [
     "programs_for",
     "regions_for",
     "requires",
+    "requires_any",
     "staffing_audience",
     "teachers_for",
 ]
@@ -191,6 +193,37 @@ def requires(ability):
         return wrapped
 
     return decorator
+
+
+def requires_any(*abilities):
+    """Sign-in plus at least one of several abilities — a page two roles share."""
+
+    def decorator(view):
+        @login_required
+        @wraps(view)
+        def wrapped(request, *args, **kwargs):
+            login = login_for(request.user)
+            if login is not None and login.is_teacher:
+                return redirect("my_programs")
+            if not any(can(request.user, ability) for ability in abilities):
+                raise PermissionDenied("You do not have permission to see this page.")
+            return view(request, *args, **kwargs)
+
+        return wrapped
+
+    return decorator
+
+
+def nurturing_audience(region_id):
+    """The Ishanga nurturing coordinators for a region — told about unshared feedback."""
+    logins = Login.objects.filter(
+        role=Login.Role.NURTURING,
+        regions=region_id,
+        person__isnull=False,
+        person__is_active=True,
+        user__is_active=True,
+    ).select_related("person")
+    return [login.person for login in logins]
 
 
 def staffing_audience(program):

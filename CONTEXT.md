@@ -118,6 +118,15 @@ _Avoid_: Regional coordinator, data steward, superuser
 The Role that picks teachers, sends Invitations and follows them up, for the Regions, Program Types and Centres they are given. Told by email when an Invitation is declined or runs out.
 _Avoid_: Allocator, scheduler
 
+**Yearly Target**:
+What each part-time Ishanga is expected to do: by default **6 programs in person a year** and **1 online a month**. Set per Region — the same for everybody in it; there are no personal targets. A Region may count in person by half-year instead. Full-time and Hatha Yoga teachers have none.
+
+**Progress**:
+An Ishanga's year against the Yearly Target, worked out and never stored. In person counts what is **done** and what is **coming up** (accepted, or asked and not yet answered), in any role; Observing and Monitoring count unless the Region switches that off. A month online is **met** by programs done or accepted. A program at the Online centre counts online; each Program Type says which target it counts towards. **Did not attend**, marked by staff after a program, stops it counting. **Behind**: done plus coming up is below the target. **Quiet**: last volunteered over 90 days ago or never, nothing coming up, and not Newly Trained. The furthest behind are suggested first when choosing who to ask.
+
+**Hand Message**:
+A message an admin writes once ("Thank you for the year") for coordinators to send to Ishangas they tick on the Ishangas page. Nothing sends it by itself.
+
 **Ishanga Nurturing Coordinator**:
 The Role that looks after part-time Ishangas as people, in their Regions: who is behind their yearly target, who has gone quiet, who is newly trained, what their feedback says. They place nobody — that is the Staffing Coordinator's job. (The part-time design calls this the "Regional Coordination Team".)
 _Avoid_: Regional coordinator, coordination team

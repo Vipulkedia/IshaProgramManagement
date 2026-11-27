@@ -264,6 +264,27 @@ channel. If the person can come after all, **Keep** them from the Today page.
 Only **one active assignment per seat** is allowed. Never delete an assignment; take the
 person off instead.
 
+### 6.4a Look after Ishangas as people
+
+Every part-time Ishanga has the region's **yearly target**: by default 6 programs in
+person a year and 1 online a month. Change them per region on **Settings → Yearly
+targets**. Each program type says which target it counts towards (back office → Program
+types → *Counts towards*); a run at the Online centre always counts online.
+
+- **Nurture** (nurturing coordinators and admins) — three numbers, then four lists: who
+  is **behind**, who has been **quiet** 90 days, who is **newly trained**, and who
+  **pulled out or declined** lately. Each row has their phone and *Add a note*.
+- **Ishangas** (also staffing coordinators) — everyone with their year: a bar for in
+  person (dark done, light coming up) and twelve boxes for online. Tick some and **send a
+  message by hand**. Write those messages in the back office under **Hand messages**;
+  "Thank you for the year" is there already.
+- On an Ishanga's page: **notes**, **Make inactive** (a reason is required, and kept),
+  and **Mark experienced** to let somebody trained this year conduct.
+- After a program, **Did not attend** beside a name stops it counting towards their year.
+
+Ishangas see their own year on their page, and can change their phone and the other
+centres they will go to under **My details**.
+
 ### 6.5 Milestones and status — mostly automatic now
 
 The system ticks most milestones and moves the status by itself:
@@ -446,7 +467,7 @@ with no region ticked sees nothing, and the form will not save one.
 |---|---|
 | Admin | Nothing. Admins see every region |
 | Staffing coordinator | **Regions** (at least one). Then the **Program types** and **Centres** they look after within them — leave both empty for all |
-| Ishanga nurturing coordinator | **Regions** (at least one). Their screens arrive with Stage C of the part-time plan |
+| Ishanga nurturing coordinator | **Regions** (at least one). They get **Nurture** and **Ishangas** in the menu; they can add notes, make an Ishanga inactive, and mark one experienced. They place nobody |
 | Centre representative | Nothing here — but they must already be recorded as a **centre coordinator** for their centre. That record is what decides which centre they see |
 | Custom | **Regions**, what they may do — **add**, **edit** (which includes staffing), **delete** — and the program types and centres |
 | Teacher | Nothing. You rarely need this: a teacher who asks for a sign-in link gets a login by themselves |

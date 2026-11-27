@@ -121,6 +121,10 @@ class SettingsScreenTests(ChannelFixture):
             "draft_or_ask_days": "14",
             "no_reply_alert_days": "5",
             "emergency_window_days": "7",
+            "in_person_target": "6",
+            "in_person_period": "year",
+            "online_target_per_month": "1",
+            "count_observing": "on",
         }
         data.update(changes)
         return {k: v for k, v in data.items() if v is not None}

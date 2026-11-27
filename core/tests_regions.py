@@ -95,9 +95,9 @@ class WhoSeesWhichRegionTests(TwoRegionFixture):
         self.assertEqual(rep.region_ids(), {self.karnataka.pk})
         self.assertEqual(set(access.programs_for(rep.user)), {self.bangalore_satsang})
 
-    def test_the_nurturing_coordinator_is_a_regional_view_only_role(self):
+    def test_the_nurturing_coordinator_looks_after_people_and_places_nobody(self):
         carer = self.login("Nita Nurture", models.Login.Role.NURTURING, self.karnataka)
-        self.assertEqual(carer.abilities, {access.VIEW})
+        self.assertEqual(carer.abilities, {access.VIEW, access.NURTURE})
         self.assertEqual(set(access.programs_for(carer.user)), {self.bangalore_satsang})
 
     def test_teachers_are_listed_by_the_region_they_serve(self):
@@ -188,6 +188,10 @@ class RegionSettingTests(TwoRegionFixture):
             "draft_or_ask_days": "14",
             "no_reply_alert_days": "5",
             "emergency_window_days": "7",
+            "in_person_target": "6",
+            "in_person_period": "year",
+            "online_target_per_month": "1",
+            "count_observing": "on",
         }
         data.update(changes)
         return data

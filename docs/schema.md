@@ -168,6 +168,14 @@ Deadline = min(sent + 7 days, program start − 2 days). Each invitation is queu
 
 **assignment** — `id, teacher_slot_id (unique), teacher_id, invitation_id, created_at, withdrawn_at, withdrawal_reason, withdrawn_by ('teacher'|'coordinator'|'system'), is_emergency, reconfirm_requested_at, reconfirm_token`.
 
+`assignment.did_not_attend` — marked after the program; it then stops counting towards targets.
+
+**teacher_note** — `teacher_id, text, by (person), at` — a nurturing coordinator's notes; making somebody inactive or experienced writes one too. `teacher` also gains `additional_centres` (many-to-many, same region) and `experienced_override`.
+
+**hand_message** — `name, subject, body, is_active` — messages coordinators send by hand; `{name}` and `{team}` filled in.
+
+`program_type.counts_towards` — `'in_person'|'online'|'none'`: which yearly target its programs count towards. The targets themselves are settings (`in-person-target`, `in-person-period`, `online-target-per-month`, `count-observing`), per region. Progress is computed in `core/progress.py`, never stored.
+
 **staffing_event** — `program_id, teacher_slot_id, teacher_id, kind, note, by (person), at` — the staffing history shown on the program page: drafted, asked, sent, accepted, declined, pulled out, emergency, removed, kept, overridden. Withdrawal reopens the slot. `picked_by_teacher` marks an assignment the teacher took from the Sadhana Support open call themselves. When a program's dates move after the teacher said yes, `reconfirm_requested_at` is set and the token signs the yes/no link; "no" withdraws them.
 
 ## Notifications & settings

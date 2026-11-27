@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Ishangas — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Ishangas</h1>
+  <p>{{ rows|length }} part-time Ishanga{{ rows|length|pluralize }} &middot; the bar is in person this year (dark: done, light: coming up), the boxes are online, one a month.</p>
+</div>
+
+<nav class="plan-tabs" aria-label="Views">
+  {% for key, label in views.items %}
+    <a href="?view={{ key }}{% if selected.centre %}&amp;centre={{ selected.centre }}{% endif %}" class="{% if key == which %}active{% endif %}">{{ label }}</a>
+  {% endfor %}
+</nav>
+
+<form method="get" class="filters">
+  <input type="hidden" name="view" value="{{ which }}">
+  <div class="field">
+    <label for="q">Name</label>
+    <input id="q" name="q" value="{{ selected.q }}">
+  </div>
+  <div class="field">
+    <label for="centre">Home centre</label>
+    <select id="centre" name="centre">
+      <option value="">Any</option>
+      {% for centre in centres %}<option value="{{ centre.pk }}" {% if selected.centre == centre.pk|stringformat:"s" %}selected{% endif %}>{{ centre.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <button class="btn btn-primary" type="submit">Filter</button>
+</form>
+
+<form method="post" action="{% url 'hand_message' %}">
+  {% csrf_token %}
+  <div class="card">
+    <div class="card-head">
+      <h2>{{ heading }}</h2>
+      {% if messages_ready and rows %}
+        <span class="note"><button class="btn btn-small" type="submit">Send a message to the ticked</button></span>
+      {% endif %}
+    </div>
+    {% if rows %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><input type="checkbox" aria-label="Tick all" onclick="this.form.querySelectorAll('input[name=teacher]').forEach(function(b){b.checked=this.checked}, this)"></th><th>Ishanga</th><th>This year</th><th>Last volunteered</th><th>Home centre</th></tr></thead>
+          <tbody>
+            {% for row in rows %}
+              {% with t=row.teacher %}
+                <tr>
+                  <td><input type="checkbox" name="teacher" value="{{ t.pk }}" aria-label="Tick {{ t.person.full_name }}"></td>
+                  <td>
+                    <a class="row-link" href="{% url 'teacher_detail' t.pk %}">{{ t.person.full_name }}</a>
+                    {% if row.newly_trained %}<span class="pill pill-teal">newly trained</span>{% endif %}
+                    {% if row.quiet %}<span class="pill pill-warn">quiet</span>{% endif %}
+                  </td>
+                  <td>{% include "_year.html" with year=row compact=True %}</td>
+                  <td class="nowrap">{{ row.last_volunteered|date:"j M Y"|default:"never" }}</td>
+                  <td>{{ t.home_centre.name|default:"—" }}</td>
+                </tr>
+              {% endwith %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty">Nobody here.</div>
+    {% endif %}
+  </div>
+</form>
+{% endblock %}

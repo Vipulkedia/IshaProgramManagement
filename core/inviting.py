@@ -24,7 +24,7 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from . import briefing, dates, notify
+from . import briefing, dates, notify, progress
 from .models import (
     Assignment,
     BlackoutDate,
@@ -164,6 +164,7 @@ def assess(teacher, program):
         "is_local": where == HOME,
         "is_extra_centre": where == EXTRA_CENTRE,
         "this_year": this_year(teacher, program.start_date.year),
+        "shortfall": progress.shortfall_for(teacher, program),
         "invited_before": Invitation.objects.filter(
             teacher=teacher, teacher_slot__program=program
         ).exists(),
@@ -176,8 +177,8 @@ def rank_candidates(slot):
     Order, most to least important: not already on something those days; not away; not
     drafted or asked for another program those days; not already placed on or asked
     about this program; free by their own dates (part-time teachers who gave none come
-    next, then those whose free days miss this program); fewest programs this calendar
-    year, so work spreads across the roster instead of landing on the same three willing
+    next, then those whose free days miss this program); furthest behind their yearly
+    target; fewest programs this calendar year, so work spreads across the roster instead of landing on the same three willing
     people; home centre, then their extra centres, then everyone else; and name.
     """
     program = slot.program
@@ -190,6 +191,7 @@ def rank_candidates(slot):
             row["held_elsewhere"],
             row["invited_before"],
             row["date_fit"],
+            -row["shortfall"],
             row["this_year"],
             row["locality"],
             row["teacher"].person.full_name,

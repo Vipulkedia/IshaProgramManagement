@@ -852,3 +852,30 @@ td .sub {
   .seat-text .seat-who { max-width: 9em; }
   .plan-table th:nth-child(3), .plan-table td:nth-child(3) { display: none; }
 }
+
+/* ============================================================ an Ishanga's year
+ * In person: a bar, dark for done and light for coming up. Online: twelve boxes, one a
+ * month, filled when that month's target is met. */
+
+.year { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.year-bar {
+  position: relative; width: 160px; height: 10px; border-radius: 100px;
+  background: var(--sand); border: 1px solid var(--stone); overflow: hidden;
+}
+.year-bar span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 100px; }
+.year-coming { background: var(--saffron-tint); border-right: 1px solid #f0d3c6; }
+.year-done { background: var(--saffron); z-index: 1; }
+.year-count { font-size: 12.5px; color: var(--ink-soft); }
+.year-count.is-behind { color: var(--danger); font-weight: 600; }
+.months { display: inline-flex; gap: 2px; }
+.month {
+  width: 16px; height: 16px; border-radius: 3px; border: 1px solid var(--stone-strong);
+  font-size: 9px; line-height: 14px; text-align: center; color: var(--ink-faint);
+}
+.month.is-met { background: var(--ok); border-color: var(--ok); color: #fff; }
+.month.is-ahead { border-style: dashed; opacity: 0.6; }
+.year-compact .year-bar { width: 90px; }
+.year-compact .month { width: 7px; height: 12px; }
+.stat .of { font-size: 0.5em; color: var(--ink-quiet); }
+.preview-box { border: 1px solid var(--stone); border-radius: var(--radius); padding: 12px 14px; background: var(--paper); }
+.preview-box pre { white-space: pre-wrap; font-family: var(--sans); margin: 8px 0 0; }

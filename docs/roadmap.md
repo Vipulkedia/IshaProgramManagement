@@ -125,8 +125,8 @@ stages, on the `part-time-integration` branch.
 |---|---|---|
 | A | **Many regions** — the 23 regions, regional logins (Admin is the only all-region role), the Ishanga nurturing coordinator role, per-region settings, local-time reminders, messages signed in the region's name, region filters, bulk add asking whose online programs these are | **built** |
 | B | **Placing Ishangas** — drafts and Send, extra seats, Observing and Monitoring, the newly-trained rule, the setup day, days away made soft, decline reasons, pulling out and emergencies, the no-reply alert, Today and the month Plan, staffing history; the open call removed | **built** |
-| C | Yearly targets and progress | next |
-| D | Feedback | — |
+| C | **Yearly targets and progress** — the region's targets on Settings, each Ishanga's year (a bar in person, twelve boxes online), the furthest behind suggested first, the nurturing coordinator's home with Behind / Quiet / Newly trained / Pulled out lately, the Ishangas page, notes, active or inactive with a reason, marked experienced, did not attend, hand messages, and the Ishanga's own "Your year" and details | **built** |
+| D | Feedback | next |
 | E | Support jobs on IE / IEO programs | — |
 | F | Centre reps and wrap-up | — |
 

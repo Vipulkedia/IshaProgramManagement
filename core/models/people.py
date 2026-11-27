@@ -265,6 +265,23 @@ class Teacher(models.Model):
         return rung is not None and self.qualifies_for(rung)
 
 
+class TeacherNote(models.Model):
+    """A coordinator's note about an Ishanga: a call, a conversation, a status change."""
+
+    teacher = models.ForeignKey(Teacher, on_delete=models.CASCADE, related_name="care_notes")
+    text = models.TextField()
+    by = models.ForeignKey(
+        Person, null=True, blank=True, on_delete=models.SET_NULL, related_name="notes_written"
+    )
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-at", "-pk"]
+
+    def __str__(self):
+        return f"Note on {self.teacher} ({self.at:%d %b %Y})"
+
+
 class TeacherTraining(models.Model):
     teacher = models.ForeignKey(Teacher, on_delete=models.CASCADE, related_name="training_records")
     training = models.ForeignKey(Training, on_delete=models.PROTECT, related_name="holders")

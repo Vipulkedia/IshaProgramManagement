@@ -35,6 +35,14 @@
             {% if me.can_staff %}
               <a href="{% url 'staffing' %}" class="{% if nav == 'staffing' %}active{% endif %}">Today</a>
               <a href="{% url 'plan' %}" class="{% if nav == 'plan' %}active{% endif %}">Plan</a>
+            {% endif %}
+            {% if me.can_nurture %}
+              <a href="{% url 'nurture_home' %}" class="{% if nav == 'nurture' %}active{% endif %}">Nurture</a>
+            {% endif %}
+            {% if me.can_staff or me.can_nurture %}
+              <a href="{% url 'ishangas' %}" class="{% if nav == 'ishangas' %}active{% endif %}">Ishangas</a>
+            {% endif %}
+            {% if me.can_staff %}
               <a href="{% url 'teacher_list' %}" class="{% if nav == 'teachers' %}active{% endif %}">Teachers</a>
             {% endif %}
             {% if me.is_admin %}

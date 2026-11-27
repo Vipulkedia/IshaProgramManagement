@@ -12,6 +12,64 @@
   </p>
 </div>
 
+{% if year %}
+  <div class="card">
+    <div class="card-head">
+      <h2>This year</h2>
+      <span class="note">
+        last volunteered {{ year.last_volunteered|date:"j M Y"|default:"never" }}
+        {% if year.newly_trained %}&middot; <span class="pill pill-teal">newly trained</span>{% endif %}
+        {% if teacher.experienced_override %}&middot; <span class="pill pill-ok">marked experienced</span>{% endif %}
+      </span>
+    </div>
+    <div class="card-body">
+      {% include "_year.html" with year=year %}
+      {% if year.pulled_out %}
+        <p class="sub">Lately:
+          {% for p in year.pulled_out|slice:":3" %}{{ p.kind }} {{ p.program.program_type.name }} ({{ p.when|date:"j M" }}){% if p.reason %} — “{{ p.reason }}”{% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}
+        </p>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+
+{% if can_nurture or notes %}
+  <div class="card">
+    <div class="card-head"><h2>Notes</h2><span class="note">calls, conversations, changes</span></div>
+    <div class="card-body">
+      {% if can_nurture %}
+        <form method="post" action="{% url 'add_note' teacher.pk %}" class="seat-add">
+          {% csrf_token %}
+          <input type="text" name="text" required maxlength="2000" placeholder="Add a note" style="flex:1">
+          <button class="btn btn-small" type="submit">Save note</button>
+        </form>
+      {% endif %}
+      {% for note in notes %}
+        <p><span class="sub">{{ note.at|date:"j M Y" }}{% if note.by %} · {{ note.by.full_name }}{% endif %}</span><br>{{ note.text|linebreaksbr }}</p>
+      {% empty %}
+        <p class="muted">No notes yet.</p>
+      {% endfor %}
+      {% if can_nurture %}
+        <div class="seat-add">
+          <details class="inline-form">
+            <summary class="btn btn-small">{% if teacher.is_active %}Make inactive{% else %}Make active again{% endif %}</summary>
+            <form method="post" action="{% url 'set_active' teacher.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="active" value="{% if teacher.is_active %}no{% else %}yes{% endif %}">
+              <input type="text" name="note" required maxlength="500" placeholder="Why? Kept with the notes">
+              <button class="btn btn-small" type="submit">Save</button>
+            </form>
+          </details>
+          <form method="post" action="{% url 'toggle_experienced' teacher.pk %}" style="display:inline">
+            {% csrf_token %}
+            <button class="btn btn-small" type="submit" title="Lets somebody trained this year conduct and monitor">{% if teacher.experienced_override %}Unmark experienced{% else %}Mark experienced{% endif %}</button>
+          </form>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+
 <div class="stats">
   <div class="stat {% if upcoming %}is-warn{% endif %}">
     <div class="n">{{ upcoming|length }}</div>

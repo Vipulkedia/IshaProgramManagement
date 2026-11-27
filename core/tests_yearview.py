@@ -1,0 +1,99 @@
+"""The planner's Year view: April to March, one row per teacher."""
+
+from datetime import date
+
+from django.contrib.auth.models import User
+from django.urls import reverse
+
+from core import inviting, models, yearview
+from core.testing import regional_login
+from core.tests_progress import ProgressFixture
+
+TODAY = date(2026, 6, 15)
+FY = 2026  # April 2026 to March 2027
+
+
+class YearGridTests(ProgressFixture):
+    def grid(self, sort="name", who="ishangas"):
+        teachers = yearview.filter_teachers(models.Teacher.objects.all(), who)
+        return yearview.build(teachers, models.Program.objects.all(), FY, TODAY, sort)
+
+    def row(self, rows, teacher):
+        return next(r for r in rows if r.teacher == teacher)
+
+    def test_the_columns_run_april_to_march(self):
+        rows, months = self.grid()
+        self.assertEqual([m.first for m in months][:2], [date(2026, 4, 1), date(2026, 5, 1)])
+        self.assertEqual(months[-1].first, date(2027, 3, 1))
+
+    def test_each_month_counts_confirmed_asked_and_drafts_separately(self):
+        self.on(self.priya, date(2026, 5, 10))
+        asked = self.satsang_on(self.noida, date(2026, 6, 20))
+        inviting.place(asked.teacher_slots.get(role="conducting"), self.priya, ask_now=True)
+        drafted = self.satsang_on(self.gurugram, date(2026, 7, 18))
+        inviting.place(drafted.teacher_slots.get(role="conducting"), self.priya, ask_now=False)
+        cells = self.row(self.grid()[0], self.priya).cells
+        self.assertEqual((cells[1].confirmed, cells[1].items[0]["state"]), (1, "done"))
+        self.assertEqual(cells[2].asked, 1)
+        self.assertEqual(cells[3].drafts, 1)
+
+    def test_march_2026_is_last_year_and_march_2027_the_last_column(self):
+        self.on(self.priya, date(2026, 3, 15))
+        self.on(self.priya, date(2027, 3, 15))
+        cells = self.row(self.grid()[0], self.priya).cells
+        self.assertEqual(sum(c.confirmed for c in cells), 1)
+        self.assertEqual(cells[11].confirmed, 1)
+
+    def test_a_busy_month_and_days_away(self):
+        for day in (3, 10, 17):
+            self.on(self.vikram, date(2026, 10, day))
+        models.BlackoutDate.objects.create(teacher=self.rahul, start_date=date(2026, 8, 30), end_date=date(2026, 9, 2))
+        rows, _ = self.grid()
+        self.assertTrue(self.row(rows, self.vikram).cells[6].busy)
+        rahul = self.row(rows, self.rahul).cells
+        self.assertEqual([c.away for c in rahul[4:7]], [True, True, False], "August and September")
+
+    def test_the_bottom_rows_count_programs_and_empty_seats_still_ahead(self):
+        self.on(self.priya, date(2026, 5, 10))  # past, one seat left empty: not counted
+        self.satsang_on(self.noida, date(2026, 8, 9))  # ahead, two empty seats
+        _, months = self.grid()
+        self.assertEqual((months[1].programs, months[1].empty_seats), (1, 0))
+        self.assertEqual((months[4].programs, months[4].empty_seats), (1, 2))
+
+    def test_sorting_by_least_used(self):
+        self.on(self.priya, date(2026, 5, 10))
+        self.on(self.priya, date(2026, 9, 10))
+        self.on(self.vikram, date(2026, 5, 17))
+        names = [r.teacher for r in self.grid(sort="least")[0]]
+        self.assertEqual(names[-1], self.priya)
+        self.assertLess(names.index(self.rahul), names.index(self.vikram))
+
+    def test_full_time_teachers_have_their_own_filter(self):
+        self.vikram.commitment = models.Teacher.Commitment.FULL_TIME
+        self.vikram.save()
+        rows, _ = self.grid(who="full_time")
+        self.assertEqual([r.teacher for r in rows], [self.vikram])
+        self.assertIsNone(rows[0].year, "no targets for full-time teachers")
+
+
+class YearPageTests(ProgressFixture):
+    def test_staffing_sees_the_year_and_the_switch(self):
+        self.client.force_login(self.staff_user)
+        page = self.client.get(reverse("plan_year"))
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(len(page.context["rows"]), 4)
+        self.assertContains(page, reverse("plan"))
+        month = self.client.get(reverse("plan"))
+        self.assertContains(month, reverse("plan_year"))
+
+    def test_a_centre_representative_cannot(self):
+        self.client.force_login(self.rep_user)
+        self.assertEqual(self.client.get(reverse("plan_year")).status_code, 403)
+
+    def test_another_region_sees_nobody_from_here(self):
+        karnataka = models.Region.objects.get(name="Karnataka")
+        person = models.Person.objects.create(full_name="Kar Staff", email="kar@example.org")
+        user = User.objects.create_user("kar", person.email, "pw")
+        regional_login(region=karnataka, user=user, person=person, role=models.Login.Role.STAFFING)
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(reverse("plan_year")).context["rows"], [])

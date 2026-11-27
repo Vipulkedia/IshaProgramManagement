@@ -21,7 +21,9 @@ from django.utils import timezone
 from . import notify, progress, wording
 from .models import Assignment, Feedback, Invitation, Notification, Program
 
-QUARTERS = {1: (1, 3), 2: (4, 6), 3: (7, 9), 4: (10, 12)}
+# Financial-year quarters: Q1 is April to June.
+QUARTERS = {1: (4, 6), 2: (7, 9), 3: (10, 12), 4: (1, 3)}
+FY_MONTHS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3]
 
 
 # ------------------------------------------------------------------ the period
@@ -31,15 +33,31 @@ def month_end(year, month):
     return date(year + (month == 12), month % 12 + 1, 1) - timedelta(days=1)
 
 
-def period(kind, year, part=None):
-    """(first day, last day, label) for a year, a quarter (1–4) or a month (1–12)."""
+def in_fy(fy, month):
+    """The calendar year a month falls in, within the financial year starting in ``fy``."""
+    return fy if month >= 4 else fy + 1
+
+
+def period(kind, fy, part=None):
+    """(first day, last day, label) for a financial year (April to March), one of its
+    quarters (1–4, Q1 = April to June), or one of its months (1–12).
+
+    ``fy`` is the year it starts in: 2026 is FY 2026–27.
+    """
+    label = f"FY {progress.fy_label(fy)}"
     if kind == "quarter" and part in QUARTERS:
         first, last = QUARTERS[part]
-        return date(year, first, 1), month_end(year, last), f"Q{part} {year}"
+        year = in_fy(fy, first)
+        return date(year, first, 1), month_end(year, last), f"Q{part} {label}"
     if kind == "month" and part and 1 <= part <= 12:
+        year = in_fy(fy, part)
         first = date(year, part, 1)
         return first, month_end(year, part), first.strftime("%B %Y")
-    return date(year, 1, 1), date(year, 12, 31), str(year)
+    return date(fy, 4, 1), date(fy + 1, 3, 31), label
+
+
+def quarter_of(day):
+    return ((day.month - 4) % 12) // 3 + 1
 
 
 # ------------------------------------------------------------------- the report

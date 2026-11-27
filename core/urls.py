@@ -23,6 +23,7 @@ urlpatterns = [
     path("feedback/program/<int:pk>/remind/", views.feedback_remind, name="feedback_remind"),
     path("plan/suggest/", views.plan_suggest, name="plan_suggest"),
     path("plan/jobs/", views.plan_jobs, name="plan_jobs"),
+    path("plan/year/", views.plan_year, name="plan_year"),
     path("programs/schedule/", views.monthly_schedule, name="monthly_schedule"),
     path("reports/", views.reports_page, name="reports"),
     path("programs/<int:pk>/jobs/", views.add_jobs, name="add_jobs"),

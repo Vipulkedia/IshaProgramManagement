@@ -71,6 +71,20 @@ class CountingTests(ProgressFixture):
         models.Program.objects.filter(pk=cancelled.teacher_slot.program_id).update(status="cancelled")
         self.assertEqual(self.year(self.priya).done, 0)
 
+    def test_the_target_year_runs_april_to_march(self):
+        self.on(self.priya, date(2026, 3, 20))
+        self.on(self.priya, date(2026, 4, 2))
+        year = self.year(self.priya)
+        self.assertEqual(year.period, (date(2026, 4, 1), date(2027, 3, 31)))
+        self.assertEqual(year.done, 1, "20 March is last financial year")
+
+    def test_a_region_may_count_by_calendar_year_or_half_a_financial_year(self):
+        models.Setting.put("in-person-period", "year", region=self.region)
+        self.assertEqual(self.year(self.priya).period, (date(2026, 1, 1), date(2026, 12, 31)))
+        self.assertEqual(self.year(self.priya).months[0].first, date(2026, 1, 1))
+        models.Setting.put("in-person-period", "fy-half", region=self.region)
+        self.assertEqual(self.year(self.priya).period, (date(2026, 4, 1), date(2026, 9, 30)))
+
     def test_last_year_does_not_count_this_year(self):
         self.on(self.priya, date(2025, 12, 20))
         year = self.year(self.priya)
@@ -101,11 +115,16 @@ class CountingTests(ProgressFixture):
 
 class OnlineTests(ProgressFixture):
     def test_a_program_at_the_online_centre_fills_that_months_box(self):
-        self.on(self.priya, date(2026, 3, 10), centre=self.online)
+        self.on(self.priya, date(2026, 5, 10), centre=self.online)
         year = self.year(self.priya)
-        self.assertTrue(year.months[2].met)
-        self.assertFalse(year.months[3].met)
+        self.assertEqual(year.months[0].first, date(2026, 4, 1), "the boxes run April to March")
+        self.assertTrue(year.months[1].met)
+        self.assertFalse(year.months[2].met)
         self.assertEqual(year.done, 0, "online never counts in person")
+
+    def test_march_belongs_to_the_previous_financial_year(self):
+        self.on(self.priya, date(2026, 3, 10), centre=self.online)
+        self.assertFalse(any(month.met for month in self.year(self.priya).months))
 
     def test_a_request_still_waiting_does_not_meet_a_month(self):
         program = self.satsang_on(self.online, date(2026, 7, 10))

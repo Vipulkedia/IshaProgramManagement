@@ -42,6 +42,7 @@ from . import (
     progress,
     scheduling,
     support,
+    yearview,
     telegram_bot,
     wording,
 )
@@ -1595,6 +1596,57 @@ def plan(request):
     )
 
 
+YEAR_WHO = {"ishangas": "Part-time Ishangas", "full_time": "Full-time teachers", "all": "Everyone"}
+YEAR_SORTS = {"name": "Name", "behind": "Most behind target", "least": "Least used", "most": "Most used"}
+YEAR_TRAININGS = {"": "Any training", "SATSANG": "Satsang Ishangas", "SPS": "SPS Ishangas"}
+
+
+@access.requires(STAFF)
+def plan_year(request):
+    """A financial year, April to March, one row per teacher, one column per month.
+
+    For the staffing coordinator's wider view: who is leaned on, who is not asked, who
+    is away when, and which months still have empty seats. Tap a cell to see the
+    programs in it.
+    """
+    today = timezone.localdate()
+    this_fy = progress.fy_start(today)
+    fy = int(request.GET["fy"]) if request.GET.get("fy", "").isdigit() else this_fy
+    who = request.GET.get("who", "ishangas")
+    who = who if who in YEAR_WHO else "ishangas"
+    sort = request.GET.get("sort", "name")
+    sort = sort if sort in YEAR_SORTS else "name"
+    training = request.GET.get("training", "")
+    training = training if training in YEAR_TRAININGS else ""
+    centre = request.GET.get("centre", "")
+
+    teachers = yearview.filter_teachers(access.teachers_for(request.user), who, centre, training)
+    rows, months = yearview.build(teachers, access.programs_for(request.user), fy, today, sort)
+    return render(
+        request,
+        "plan_year.html",
+        {
+            "nav": "plan",
+            "fy": fy,
+            "fy_label": progress.fy_label(fy),
+            "fys": [(y, progress.fy_label(y)) for y in range(this_fy - 2, this_fy + 2)],
+            "rows": rows,
+            "months": months,
+            "current_month": today.replace(day=1),
+            "who": who,
+            "who_label": YEAR_WHO[who],
+            "sort": sort,
+            "training": training,
+            "selected_centre": centre,
+            "whos": YEAR_WHO,
+            "sorts": YEAR_SORTS,
+            "trainings": YEAR_TRAININGS,
+            "centres": visible_centres(request.user).filter(region__isnull=False),
+            "busy": yearview.BUSY,
+        },
+    )
+
+
 @access.requires(STAFF)
 @require_POST
 def plan_suggest(request):
@@ -2070,10 +2122,11 @@ def reports_page(request):
     """A year, a quarter or a month: the summary, by centre, by Ishanga. Downloadable."""
     today = timezone.localdate()
     kind = request.GET.get("by", "year")
-    year = int(request.GET["year"]) if request.GET.get("year", "").isdigit() else today.year
+    this_fy = progress.fy_start(today)
+    year = int(request.GET["year"]) if request.GET.get("year", "").isdigit() else this_fy
     part = int(request.GET["part"]) if request.GET.get("part", "").isdigit() else None
     if kind == "quarter" and part is None:
-        part = (today.month - 1) // 3 + 1
+        part = reports.quarter_of(today)
     if kind == "month" and part is None:
         part = today.month
     first, last, label = reports.period(kind, year, part)
@@ -2101,9 +2154,9 @@ def reports_page(request):
             "by": kind,
             "year": year,
             "part": part,
-            "years": list(range(today.year - 3, today.year + 2)),
-            "quarters": [1, 2, 3, 4],
-            "months": [(m, today.replace(day=1, month=m).strftime("%B")) for m in range(1, 13)],
+            "years": [(y, progress.fy_label(y)) for y in range(this_fy - 3, this_fy + 2)],
+            "quarters": [(1, "Q1 · Apr–Jun"), (2, "Q2 · Jul–Sep"), (3, "Q3 · Oct–Dec"), (4, "Q4 · Jan–Mar")],
+            "months": [(m, today.replace(day=1, month=m).strftime("%B")) for m in reports.FY_MONTHS],
             "centre_columns": reports.CENTRE_COLUMNS,
             "ishanga_columns": reports.ISHANGA_COLUMNS,
         },

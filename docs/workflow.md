@@ -408,7 +408,8 @@ flowchart LR
    once. The Ishanga accepts, or says why they can't. Pulling out inside a week is an
    **emergency** on the staffing coordinator's **Today** list. Centre reps only ever see
    confirmed people.
-3. **Targets:** each region expects so many programs in person a year (6) and online a
+3. **Targets:** each region expects so many programs in person a financial year,
+   April to March (6), and online a
    month (1). Whoever is furthest behind is suggested first. The **Ishanga nurturing
    coordinator** has lists of who is behind, quiet, newly trained or pulled out lately.
 4. **Feedback** after each program: a short form on the phone, reminders on days 1, 3

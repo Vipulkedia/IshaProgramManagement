@@ -1,0 +1,4 @@
+<nav class="view-switch" aria-label="View">
+  <a href="{% url 'plan' %}" class="{% if view_mode != 'year' %}active{% endif %}">Month</a>
+  <a href="{% url 'plan_year' %}" class="{% if view_mode == 'year' %}active{% endif %}">Year</a>
+</nav>

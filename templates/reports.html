@@ -12,18 +12,18 @@
     <div class="field">
       <label for="by">By</label>
       <select id="by" name="by" onchange="this.form.part.value=''; this.form.submit()">
-        <option value="year" {% if by == 'year' %}selected{% endif %}>Year</option>
+        <option value="year" {% if by == 'year' %}selected{% endif %}>Financial year</option>
         <option value="quarter" {% if by == 'quarter' %}selected{% endif %}>Quarter</option>
         <option value="month" {% if by == 'month' %}selected{% endif %}>Month</option>
       </select>
     </div>
     <div class="field">
-      <label for="year">Year</label>
-      <select id="year" name="year">{% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+      <label for="year">Financial year</label>
+      <select id="year" name="year">{% for y, label in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
     </div>
     {% if by == 'quarter' %}
       <div class="field"><label for="part">Quarter</label>
-        <select id="part" name="part">{% for q in quarters %}<option value="{{ q }}" {% if q == part %}selected{% endif %}>Q{{ q }}</option>{% endfor %}</select></div>
+        <select id="part" name="part">{% for q, label in quarters %}<option value="{{ q }}" {% if q == part %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
     {% elif by == 'month' %}
       <div class="field"><label for="part">Month</label>
         <select id="part" name="part">{% for m, name in months %}<option value="{{ m }}" {% if m == part %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>

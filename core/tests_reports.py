@@ -48,8 +48,9 @@ class ScheduleTests(ProgressFixture):
 class ReportTests(ProgressFixture):
     def setUp(self):
         self.today = date(2026, 6, 15)
-        self.on(self.priya, date(2026, 2, 1))
-        self.on(self.priya, date(2026, 3, 1), centre=self.online)
+        self.on(self.priya, date(2026, 5, 1))
+        self.on(self.priya, date(2026, 6, 1), centre=self.online)
+        self.on(self.vikram, date(2026, 2, 1))  # last financial year
         cancelled = self.satsang_on(self.gurugram, date(2026, 4, 5))
         cancelled.status = models.Program.Status.CANCELLED
         cancelled.save()
@@ -74,9 +75,13 @@ class ReportTests(ProgressFixture):
         self.assertEqual(rahul["pull_outs"], 1)
 
     def test_a_quarter_and_a_month(self):
-        self.assertEqual(self.report("quarter", 1).summary["Programs held"], 2)
+        self.assertEqual(self.report("quarter", 1).summary["Programs held"], 3, "Q1 is April to June")
         self.assertEqual(self.report("month", 4).summary["Programs cancelled"], 1)
-        self.assertEqual(reports.period("month", 2026, 2)[:2], (date(2026, 2, 1), date(2026, 2, 28)))
+        self.assertEqual(reports.period("month", 2026, 2)[:2], (date(2027, 2, 1), date(2027, 2, 28)))
+        self.assertEqual(reports.period("quarter", 2026, 4)[:2], (date(2027, 1, 1), date(2027, 3, 31)))
+
+    def test_a_year_is_a_financial_year(self):
+        self.assertEqual(reports.period("year", 2026), (date(2026, 4, 1), date(2027, 3, 31), "FY 2026–27"))
 
     def test_by_centre(self):
         names = [row["centre"] for row in self.report().centres]

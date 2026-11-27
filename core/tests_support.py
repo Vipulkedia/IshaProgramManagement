@@ -127,11 +127,12 @@ class PlacingOnJobsTests(SupportFixture):
 
 class CountingTests(SupportFixture):
     def test_a_job_counts_online_in_the_month_it_starts(self):
-        program = self.ieo_on(date(2026, 3, 28))
-        group = self.seat(program, KIND.WHATSAPP_GROUP)  # 30 Mar to 8 May
+        program = self.ieo_on(date(2026, 4, 25))
+        group = self.seat(program, KIND.WHATSAPP_GROUP)  # 27 Apr to 5 Jun
         models.Assignment.objects.create(teacher_slot=group, teacher=self.rahul)
         year = progress.for_teacher(self.rahul, date(2026, 6, 15))
-        self.assertTrue(year.months[2].met)
+        self.assertTrue(year.months[0].met, "April, the month it starts")
+        self.assertFalse(year.months[1].met)
         self.assertEqual(year.done, 0)
 
     def test_the_group_holder_gets_no_program_reminders_or_feedback_form(self):

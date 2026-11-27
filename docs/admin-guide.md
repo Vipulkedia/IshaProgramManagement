@@ -267,8 +267,9 @@ person off instead.
 ### 6.4a Look after Ishangas as people
 
 Every part-time Ishanga has the region's **yearly target**: by default 6 programs in
-person a year and 1 online a month. Change them per region on **Settings → Yearly
-targets**. Each program type says which target it counts towards (back office → Program
+person a year and 1 online a month. The year is the **financial year, April to March**;
+a region can count by half of it, or by calendar year, instead. Change them per region on
+**Settings → Yearly targets**. Each program type says which target it counts towards (back office → Program
 types → *Counts towards*); a run at the Online centre always counts online.
 
 - **Ishangas** (nurturing and staffing coordinators, admins) — three numbers, then
@@ -286,6 +287,21 @@ types → *Counts towards*); a run at the Online centre always counts online.
 
 Ishangas see their own year on their page, and can change their phone and the other
 centres they will go to under **My details**.
+
+### 6.4a-2 The year at a glance (Plan → Year)
+
+**Plan** has two views: **Month** (one month, one kind of program, where you place
+people) and **Year**. The Year view is the whole financial year, April to March, one row
+per teacher:
+
+- Each box is how many programs they have that month — **green** confirmed or done,
+  **amber** asked with no answer yet, **dashed** a draft. **Red** means three or more in
+  one month. **Striped** means they marked days away. Tap a box to see the programs.
+- The last column is their year against the target, and their online months.
+- The bottom rows count each month's programs and **seats still empty** — tap a number to
+  open that month in the Month view.
+- Filter by part-time Ishangas, full-time teachers or everyone; by training; by home
+  centre. Sort by name, most behind target, least used or most used.
 
 ### 6.4b Feedback after a program
 

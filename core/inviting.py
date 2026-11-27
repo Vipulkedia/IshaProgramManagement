@@ -150,17 +150,23 @@ def locality(teacher, program):
     return ELSEWHERE
 
 
-def this_year(teacher, year):
-    """How many programs they are on, or being asked about, in one calendar year."""
+def this_year(teacher, day):
+    """How many programs they are on, or being asked about, in the year ``day`` falls in.
+
+    The target year — April to March unless their region counts by calendar year.
+    """
+    first, last = progress.year_around(day, teacher.serving_region_id)
     on = Assignment.objects.filter(
         teacher=teacher,
         withdrawn_at__isnull=True,
-        teacher_slot__program__start_date__year=year,
+        teacher_slot__program__start_date__gte=first,
+        teacher_slot__program__start_date__lte=last,
     ).exclude(teacher_slot__program__status="cancelled").count()
     asked = Invitation.objects.filter(
         teacher=teacher,
         status__in=[Invitation.Status.DRAFT, Invitation.Status.PENDING],
-        teacher_slot__program__start_date__year=year,
+        teacher_slot__program__start_date__gte=first,
+        teacher_slot__program__start_date__lte=last,
     ).count()
     return on + asked
 
@@ -182,7 +188,7 @@ def assess(teacher, program, slot=None):
             "locality": ELSEWHERE,
             "is_local": False,
             "is_extra_centre": False,
-            "this_year": this_year(teacher, slot.starts.year),
+            "this_year": this_year(teacher, slot.starts),
             "shortfall": progress.shortfall_for(teacher, program, slot),
             "invited_before": Invitation.objects.filter(
                 teacher=teacher, teacher_slot__support_job=slot.support_job_id
@@ -198,7 +204,7 @@ def assess(teacher, program, slot=None):
         "locality": where,
         "is_local": where == HOME,
         "is_extra_centre": where == EXTRA_CENTRE,
-        "this_year": this_year(teacher, program.start_date.year),
+        "this_year": this_year(teacher, program.start_date),
         "shortfall": progress.shortfall_for(teacher, program),
         "invited_before": Invitation.objects.filter(
             teacher=teacher, teacher_slot__program=program, teacher_slot__support_job__isnull=True
@@ -213,7 +219,7 @@ def rank_candidates(slot):
     drafted or asked for another program those days; not already placed on or asked
     about this program; free by their own dates (part-time teachers who gave none come
     next, then those whose free days miss this program); furthest behind their yearly
-    target; fewest programs this calendar year, so work spreads across the roster instead of landing on the same three willing
+    target; fewest programs this target year (April to March), so work spreads across the roster instead of landing on the same three willing
     people; home centre, then their extra centres, then everyone else; and name.
     """
     program = slot.program

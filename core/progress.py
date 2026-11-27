@@ -5,8 +5,8 @@ stored — so it cannot drift from what actually happened.
 
 The rules, from the part-time Ishanga design as the region settled them:
 
-- **In person:** each region expects so many programs a period (6 a year by default; a
-  region can count by half-year instead). **Progress counts what is done and what is
+- **In person:** each region expects so many programs a period (6 a financial year,
+  April to March, by default; a region can count by half of it, or by calendar year). **Progress counts what is done and what is
   coming** — accepted, and asked but not yet answered — in any role. Observing and
   Monitoring count unless the region switches that off.
 - **Online:** so many a month (1 by default). A month is **met** by programs done or
@@ -76,17 +76,62 @@ def counts_watching(region):
     return Setting.get_bool("count-observing", True, region=region)
 
 
-def period_around(day, region):
-    """The (first, last) day of the target period ``day`` falls in.
+# How a region counts its in-person target. The financial year, April to March, is the
+# default (decided 28 Nov 2026); a region may count by half of it, or by calendar year.
+FY, FY_HALF, CALENDAR, CALENDAR_HALF = "fy", "fy-half", "year", "half"
+PERIOD_CHOICES = [
+    (FY, "a financial year (April to March)"),
+    (FY_HALF, "half a financial year (April to September, October to March)"),
+    (CALENDAR, "a calendar year (January to December)"),
+    (CALENDAR_HALF, "half a calendar year (January to June, July to December)"),
+]
 
-    A calendar year, January to December; or a half-year, January to June and July to
-    December, for a region that counts that way.
-    """
-    if (Setting.get("in-person-period", "year", region=region) or "year").startswith("half"):
+
+def fy_start(day):
+    """The calendar year a day's financial year starts in: 15 Feb 2027 is in FY 2026–27."""
+    return day.year if day.month >= 4 else day.year - 1
+
+
+def financial_year(day):
+    start = fy_start(day)
+    return date(start, 4, 1), date(start + 1, 3, 31)
+
+
+def fy_label(start_year):
+    return f"{start_year}–{str(start_year + 1)[-2:]}"
+
+
+def period_setting(region):
+    value = (Setting.get("in-person-period", FY, region=region) or FY).strip()
+    return value if value in dict(PERIOD_CHOICES) else FY
+
+
+def year_around(day, region):
+    """The twelve months the targets are counted over: the financial year, or the
+    calendar year for a region that counts that way. The online boxes follow it."""
+    if period_setting(region) in {CALENDAR, CALENDAR_HALF}:
+        return date(day.year, 1, 1), date(day.year, 12, 31)
+    return financial_year(day)
+
+
+def period_around(day, region):
+    """The (first, last) day of the in-person target period ``day`` falls in."""
+    kind = period_setting(region)
+    if kind == CALENDAR_HALF:
         if day.month <= 6:
             return date(day.year, 1, 1), date(day.year, 6, 30)
         return date(day.year, 7, 1), date(day.year, 12, 31)
-    return date(day.year, 1, 1), date(day.year, 12, 31)
+    if kind == FY_HALF:
+        first, last = financial_year(day)
+        if 4 <= day.month <= 9:
+            return first, date(first.year, 9, 30)
+        return date(first.year, 10, 1), last
+    return year_around(day, region)
+
+
+def months_of(first):
+    """The first day of each of the twelve months from ``first``."""
+    return [date(first.year + (first.month + i - 1) // 12, (first.month + i - 1) % 12 + 1, 1) for i in range(12)]
 
 
 def tracked(queryset=None):
@@ -206,6 +251,7 @@ def for_teacher(teacher, today=None):
     today = today or timezone.localdate()
     region = teacher.serving_region_id
     first, last = period_around(today, region)
+    year_first, year_last = year_around(today, region)
     live = _live(teacher, region)
     asked = _asked(teacher, region)
 
@@ -221,8 +267,9 @@ def for_teacher(teacher, today=None):
                 done += 1
             else:
                 coming += 1
-        elif kind == ONLINE and start.year == today.year:
-            by_month[start.month] = by_month.get(start.month, 0) + 1
+        elif kind == ONLINE and year_first <= start <= year_last:
+            key = (start.year, start.month)
+            by_month[key] = by_month.get(key, 0) + 1
     for invitation in asked:
         kind, start, _ = seat_counts(invitation.teacher_slot)
         if kind == IN_PERSON and first <= start <= last:
@@ -231,12 +278,12 @@ def for_teacher(teacher, today=None):
     monthly = online_target(region)
     months = [
         Month(
-            first=date(today.year, m, 1),
-            count=by_month.get(m, 0),
-            met=by_month.get(m, 0) >= monthly > 0,
-            ahead=m > today.month,
+            first=month,
+            count=by_month.get((month.year, month.month), 0),
+            met=by_month.get((month.year, month.month), 0) >= monthly > 0,
+            ahead=month > today,
         )
-        for m in range(1, 13)
+        for month in months_of(year_first)
     ]
 
     since = timezone.now() - timedelta(days=RECENT_PULL_OUT_DAYS)

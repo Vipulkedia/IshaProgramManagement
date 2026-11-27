@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Plan FY {{ fy_label }} — Program Management{% endblock %}
+
+{% block content %}
+{% include "_plan_switch.html" with view_mode="year" %}
+<div class="page-head">
+  <h1>Plan &middot; FY {{ fy_label }}</h1>
+  <p>April to March, one row per teacher. Each box is how many programs they have that month. Tap a box to see them.</p>
+</div>
+
+<div class="card">
+  <form class="filters" method="get">
+    <div class="field">
+      <label for="fy">Financial year</label>
+      <select id="fy" name="fy">{% for y, label in fys %}<option value="{{ y }}" {% if y == fy %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    </div>
+    <div class="field">
+      <label for="who">Who</label>
+      <select id="who" name="who">{% for key, label in whos.items %}<option value="{{ key }}" {% if key == who %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    </div>
+    <div class="field">
+      <label for="training">Training</label>
+      <select id="training" name="training">{% for key, label in trainings.items %}<option value="{{ key }}" {% if key == training %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    </div>
+    <div class="field">
+      <label for="centre">Home centre</label>
+      <select id="centre" name="centre">
+        <option value="">Any</option>
+        {% for c in centres %}<option value="{{ c.pk }}" {% if selected_centre == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="sort">Sort by</label>
+      <select id="sort" name="sort">{% for key, label in sorts.items %}<option value="{{ key }}" {% if key == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    </div>
+    <div class="field"><button class="btn btn-primary" type="submit">Show</button></div>
+  </form>
+</div>
+
+<p class="legend year-legend">
+  <span class="yc yc-on">2</span> confirmed or done
+  <span class="yc yc-asked">1</span> asked, no answer yet
+  <span class="yc yc-draft">1</span> draft, not sent
+  <span class="yc yc-away"></span> marked days away
+  <span class="yc yc-on yc-busy">{{ busy }}</span> {{ busy }} or more in a month
+</p>
+
+{% if rows %}
+  <div class="card">
+    <div class="table-wrap year-wrap">
+      <table class="year-grid">
+        <thead>
+          <tr>
+            <th class="yg-name">{{ rows|length }} &middot; {{ who_label }}</th>
+            {% for m in months %}<th class="yg-month{% if m.first == current_month %} is-now{% endif %}">{{ m.first|date:"M" }}</th>{% endfor %}
+            <th class="yg-sum">Year</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <th class="yg-name" scope="row">
+                <a class="row-link" href="{% url 'teacher_detail' row.teacher.pk %}">{{ row.teacher.person.full_name }}</a>
+                <span class="sub">{{ row.teacher.home_centre.name|default:"" }}</span>
+              </th>
+              {% for cell in row.cells %}
+                <td class="yg-cell{% if cell.month == current_month %} is-now{% endif %}">
+                  {% if cell.items %}
+                    <details class="yc-pop">
+                      <summary class="yc{% if cell.confirmed %} yc-on{% elif cell.asked %} yc-asked{% else %} yc-draft{% endif %}{% if cell.busy %} yc-busy{% endif %}{% if cell.away %} yc-has-away{% endif %}"
+                               title="{{ cell.month|date:'F' }}: {{ cell.confirmed }} confirmed, {{ cell.asked }} asked, {{ cell.drafts }} draft{% if cell.away %}, days away marked{% endif %}">
+                        {% if cell.confirmed %}{{ cell.confirmed }}{% endif %}{% if cell.asked %}<span class="yc-plus">{% if cell.confirmed %}+{% endif %}{{ cell.asked }}?</span>{% endif %}{% if not cell.confirmed and not cell.asked %}{{ cell.drafts }}{% endif %}
+                      </summary>
+                      <div class="yc-list">
+                        <strong>{{ row.teacher.person.full_name }} &middot; {{ cell.month|date:"F Y" }}</strong>
+                        {% for item in cell.items %}
+                          <a href="{% url 'program_detail' item.program.pk %}">
+                            {{ item.date|date:"D j M" }} — {{ item.what }}, {{ item.where }} <span class="sub">{{ item.role }} &middot; {% if item.state == 'asked' %}asked, no answer yet{% elif item.state == 'draft' %}draft{% elif item.state == 'missed' %}did not attend{% else %}{{ item.state }}{% endif %}</span>
+                          </a>
+                        {% endfor %}
+                        {% if cell.away %}<span class="sub">Marked some days away this month.</span>{% endif %}
+                      </div>
+                    </details>
+                  {% elif cell.away %}
+                    <span class="yc yc-away" title="Marked some days away in {{ cell.month|date:'F' }}"></span>
+                  {% else %}
+                    <span class="yc-none">·</span>
+                  {% endif %}
+                </td>
+              {% endfor %}
+              <td class="yg-sum">
+                {% if row.year %}
+                  <span class="{% if row.year.behind %}is-behind{% else %}is-ok{% endif %}" title="In person: {{ row.year.done }} done, {{ row.year.coming }} coming up, target {{ row.year.target }}">{{ row.year.counted }}/{{ row.year.target }}{% if not row.year.behind %} ✓{% endif %}</span>
+                  <span class="sub">{{ row.year.months_met }} online month{{ row.year.months_met|pluralize }}</span>
+                {% else %}
+                  {{ row.total }}
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th class="yg-name" scope="row">Programs</th>
+            {% for m in months %}<td class="yg-cell{% if m.first == current_month %} is-now{% endif %}">{{ m.programs|default:"·" }}</td>{% endfor %}
+            <td></td>
+          </tr>
+          <tr>
+            <th class="yg-name" scope="row">Seats still empty</th>
+            {% for m in months %}<td class="yg-cell{% if m.empty_seats %} has-gap{% endif %}{% if m.first == current_month %} is-now{% endif %}">{% if m.empty_seats %}<a href="{% url 'plan' %}?month={{ m.first|date:'Y-m' }}">{{ m.empty_seats }}</a>{% else %}·{% endif %}</td>{% endfor %}
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+  <p class="muted">"Seats still empty" counts required seats on programs not yet over. Tap a number to open that month.</p>
+{% else %}
+  <div class="empty">Nobody matches these filters.</div>
+{% endif %}
+<script>
+(function () {
+  // Each box's list floats above the page, beside the box, so the grid never cuts it off.
+  var pops = document.querySelectorAll(".yc-pop");
+  pops.forEach(function (pop) {
+    pop.addEventListener("toggle", function () {
+      if (!pop.open) return;
+      pops.forEach(function (other) { if (other !== pop) other.open = false; });
+      var box = pop.querySelector("summary").getBoundingClientRect();
+      var list = pop.querySelector(".yc-list");
+      var left = Math.min(Math.max(8, box.left + box.width / 2 - 150), window.innerWidth - 308);
+      var below = box.bottom + 6;
+      list.style.left = left + "px";
+      list.style.top = (below + list.offsetHeight > window.innerHeight ? Math.max(8, box.top - list.offsetHeight - 6) : below) + "px";
+    });
+  });
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest(".yc-pop")) pops.forEach(function (pop) { pop.open = false; });
+  });
+  window.addEventListener("scroll", function () { pops.forEach(function (pop) { pop.open = false; }); }, true);
+})();
+</script>
+{% endblock %}

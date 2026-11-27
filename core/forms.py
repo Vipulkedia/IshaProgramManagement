@@ -6,6 +6,7 @@ from datetime import datetime
 from django import forms
 
 from . import scheduling, wording
+from .progress import PERIOD_CHOICES
 from .models import Centre, Language, ProgramType, Region, RegionSetting, Setting, Venue
 
 WEEKDAYS = [(0, "Monday"), (1, "Tuesday"), (2, "Wednesday"), (3, "Thursday"),
@@ -295,7 +296,7 @@ class SettingsForm(forms.Form):
         label="In-person programs each part-time Ishanga is expected to do",
     )
     in_person_period = forms.ChoiceField(
-        choices=[("year", "a year (January to December)"), ("half", "every six months")],
+        choices=PERIOD_CHOICES,
         label="…per",
     )
     online_target_per_month = forms.IntegerField(

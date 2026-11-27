@@ -4,12 +4,27 @@
 {% block content %}
 <div class="page-head">
   <h1>Ishangas</h1>
-  <p>{{ rows|length }} part-time Ishanga{{ rows|length|pluralize }} &middot; the bar is in person this year (dark: done, light: coming up), the boxes are online, one a month.</p>
+  <p>Part-time Ishangas in {{ region_name|default:"your regions" }}, against the region's yearly target. The bar is in person this year (dark: done, light: coming up); the boxes are online, one a month.{% if can_nurture %} Call, then add a note.{% endif %}</p>
 </div>
 
-<nav class="plan-tabs" aria-label="Views">
-  {% for key, label in views.items %}
-    <a href="?view={{ key }}{% if selected.centre %}&amp;centre={{ selected.centre }}{% endif %}" class="{% if key == which %}active{% endif %}">{{ label }}</a>
+<div class="stats">
+  <div class="stat is-ok">
+    <div class="n">{{ numbers.confirmed }}<span class="of">/{{ numbers.programs }}</span></div>
+    <div class="k">Programs in the next 30 days fully confirmed</div>
+  </div>
+  <div class="stat is-teal">
+    <div class="n">{{ numbers.active }}</div>
+    <div class="k">Active part-time Ishangas</div>
+  </div>
+  <div class="stat {% if numbers.marked < numbers.active %}is-warn{% endif %}">
+    <div class="n">{{ numbers.marked }}</div>
+    <div class="k">Marked their days for the next six weeks</div>
+  </div>
+</div>
+
+<nav class="plan-tabs" aria-label="Lists">
+  {% for key, label, count in tabs %}
+    <a href="?view={{ key }}{% if selected.centre %}&amp;centre={{ selected.centre }}{% endif %}{% if selected.q %}&amp;q={{ selected.q|urlencode }}{% endif %}" class="{% if key == which %}active{% endif %}">{{ label }} &middot; {{ count }}</a>
   {% endfor %}
 </nav>
 
@@ -29,41 +44,66 @@
   <button class="btn btn-primary" type="submit">Filter</button>
 </form>
 
-<form method="post" action="{% url 'hand_message' %}">
-  {% csrf_token %}
-  <div class="card">
-    <div class="card-head">
-      <h2>{{ heading }}</h2>
-      {% if messages_ready and rows %}
-        <span class="note"><button class="btn btn-small" type="submit">Send a message to the ticked</button></span>
-      {% endif %}
-    </div>
-    {% if rows %}
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th><input type="checkbox" aria-label="Tick all" onclick="this.form.querySelectorAll('input[name=teacher]').forEach(function(b){b.checked=this.checked}, this)"></th><th>Ishanga</th><th>This year</th><th>Last volunteered</th><th>Home centre</th></tr></thead>
-          <tbody>
-            {% for row in rows %}
-              {% with t=row.teacher %}
-                <tr>
-                  <td><input type="checkbox" name="teacher" value="{{ t.pk }}" aria-label="Tick {{ t.person.full_name }}"></td>
-                  <td>
-                    <a class="row-link" href="{% url 'teacher_detail' t.pk %}">{{ t.person.full_name }}</a>
-                    {% if row.newly_trained %}<span class="pill pill-teal">newly trained</span>{% endif %}
-                    {% if row.quiet %}<span class="pill pill-warn">quiet</span>{% endif %}
-                  </td>
-                  <td>{% include "_year.html" with year=row compact=True %}</td>
-                  <td class="nowrap">{{ row.last_volunteered|date:"j M Y"|default:"never" }}</td>
-                  <td>{{ t.home_centre.name|default:"—" }}</td>
-                </tr>
-              {% endwith %}
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% else %}
-      <div class="empty">Nobody here.</div>
+<div class="card">
+  <div class="card-head">
+    <h2>{{ heading }}</h2>
+    {% if messages_ready and rows %}
+      <span class="note"><button class="btn btn-small" type="submit" form="ticked">Send a message to the ticked</button></span>
     {% endif %}
   </div>
-</form>
+  {% if rows %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th><input type="checkbox" aria-label="Tick all" onclick="document.querySelectorAll('input[form=ticked][name=teacher]').forEach(function(b){b.checked=this.checked}, this)"></th>
+          <th>Ishanga</th><th>This year</th><th>Last volunteered</th>
+          <th>{% if which == 'pulled' %}Lately{% else %}Home centre{% endif %}</th>
+          {% if can_nurture %}<th></th>{% endif %}
+        </tr></thead>
+        <tbody>
+          {% for row in rows %}
+            {% with t=row.teacher %}
+              <tr>
+                <td><input type="checkbox" name="teacher" value="{{ t.pk }}" form="ticked" aria-label="Tick {{ t.person.full_name }}"></td>
+                <td>
+                  <a class="row-link" href="{% url 'teacher_detail' t.pk %}">{{ t.person.full_name }}</a>
+                  {% if row.newly_trained %}<span class="pill pill-teal">newly trained</span>{% endif %}
+                  {% if row.quiet and which != 'quiet' %}<span class="pill pill-warn">quiet</span>{% endif %}
+                  {% if t.person.whatsapp_number %}<span class="sub"><a href="tel:{{ t.person.whatsapp_number }}">{{ t.person.whatsapp_number }}</a></span>{% endif %}
+                </td>
+                <td>{% include "_year.html" with year=row compact=True %}</td>
+                <td class="nowrap">{{ row.last_volunteered|date:"j M Y"|default:"never" }}</td>
+                <td>
+                  {% if which == 'pulled' %}
+                    {% for p in row.pulled_out|slice:":2" %}
+                      <span class="sub">{{ p.kind }} {{ p.program.program_type.name }}, {{ p.when|date:"j M" }}{% if p.reason %}: “{{ p.reason }}”{% endif %}</span>
+                    {% endfor %}
+                  {% else %}{{ t.home_centre.name|default:"—" }}{% endif %}
+                </td>
+                {% if can_nurture %}
+                  <td class="num">
+                    <details class="inline-form">
+                      <summary class="btn btn-small">Add a note</summary>
+                      <form method="post" action="{% url 'add_note' t.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{% url 'ishangas' %}?view={{ which }}">
+                        <input type="text" name="text" required maxlength="2000" placeholder="Called — busy with exams till March">
+                        <button class="btn btn-small" type="submit">Save</button>
+                      </form>
+                    </details>
+                  </td>
+                {% endif %}
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">Nobody on this list just now.</div>
+  {% endif %}
+</div>
+
+{# The tick boxes belong to this form, so the note forms in the rows can sit inside the table. #}
+<form id="ticked" method="post" action="{% url 'hand_message' %}">{% csrf_token %}</form>
 {% endblock %}

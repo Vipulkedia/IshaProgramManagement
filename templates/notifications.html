@@ -3,7 +3,7 @@
 
 {% block content %}
 <div class="page-head">
-  <h1>Messages</h1>
+  <h1>Message log</h1>
   <p>
     {{ counts.scheduled|default:0 }} queued &middot;
     {{ counts.sent|default:0 }} sent &middot;
@@ -11,6 +11,8 @@
     {{ counts.failed|default:0 }} failed
   </p>
 </div>
+
+{% include "_settings_tabs.html" %}
 
 <div class="card">
   <form class="filters" method="get">

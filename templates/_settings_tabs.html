@@ -1,0 +1,5 @@
+<nav class="plan-tabs" aria-label="Settings">
+  <a href="{% url 'settings_page' %}" class="{% if settings_tab == 'timings' %}active{% endif %}">Timings and targets</a>
+  <a href="{% url 'message_templates' %}" class="{% if settings_tab == 'wording' %}active{% endif %}">Message wording</a>
+  <a href="{% url 'notification_log' %}" class="{% if settings_tab == 'log' %}active{% endif %}">Message log</a>
+</nav>

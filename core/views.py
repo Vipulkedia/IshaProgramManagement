@@ -1630,67 +1630,42 @@ def tracked_for(user):
     return progress.tracked(access.teachers_for(user))
 
 
-@access.requires(NURTURE)
 def nurture_home(request):
-    """The Ishanga nurturing coordinator's home: a few numbers, and who to reach out to.
-
-    Four lists — behind their target, quiet for 90 days, newly trained, pulled out or
-    declined lately — each row with a phone number to call and a way to add a note.
-    """
-    today = timezone.localdate()
-    teachers = tracked_for(request.user)
-    rows = progress.for_teachers(teachers, today)
-    lists = progress.lists(rows)
-    which = request.GET.get("list", "behind")
-    if which not in lists:
-        which = "behind"
-
-    soon = live_programs(request.user).filter(start_date__lte=today + timedelta(days=30))
-    soon_list = list(soon.prefetch_related("teacher_slots"))
-    return render(
-        request,
-        "nurture.html",
-        {
-            "nav": "nurture",
-            "numbers": {
-                "confirmed": sum(1 for p in soon_list if p.is_fully_staffed),
-                "programs": len(soon_list),
-                "active": len(rows),
-                "marked": len(progress.marked_dates_ahead(teachers, today=today)),
-            },
-            "lists": lists,
-            "which": which,
-            "rows": lists[which],
-            "tabs": [
-                (key, label, len(lists[key]))
-                for key, label in (
-                    ("behind", "Behind"),
-                    ("quiet", "Quiet 90+ days"),
-                    ("new", "Newly trained"),
-                    ("pulled", "Pulled out lately"),
-                )
-            ],
-        },
-    )
+    """The old Nurture page, now part of Ishangas. Kept so old links still land."""
+    return redirect(f"{reverse('ishangas')}?view={request.GET.get('list', 'behind')}")
 
 
 ISHANGA_VIEWS = {
-    "all": "Everyone",
     "behind": "Behind",
     "quiet": "Quiet 90+ days",
     "new": "Newly trained",
-    "no_dates": "No dates marked for six weeks",
+    "pulled": "Pulled out lately",
+    "no_dates": "No dates for six weeks",
+    "all": "Everyone",
+}
+
+ISHANGA_HEADINGS = {
+    "behind": "Below this year's target — furthest behind first",
+    "quiet": "Nothing in 90 days and nothing coming up",
+    "new": "Trained within the last year",
+    "pulled": "Pulled out or declined in the last four months",
+    "no_dates": "Have not marked any free or away days for the next six weeks",
+    "all": "Every part-time Ishanga",
 }
 
 
 @access.requires_any(STAFF, NURTURE)
 def ishangas(request):
-    """Every part-time Ishanga with their year: a bar for in person, twelve boxes for online.
+    """Every part-time Ishanga with their year, and the lists of who to reach out to.
 
-    Tick some and send them a message by hand — "Thank you for the year".
+    One page for both coordinators. The nurturing coordinator lands on "Behind" and can
+    add a note on any row; the staffing coordinator lands on "Everyone" and reads. Both
+    can tick people and send them a message by hand — "Thank you for the year".
     """
     today = timezone.localdate()
-    teachers = tracked_for(request.user)
+    can_nurture = access.can(request.user, NURTURE)
+    everyone = tracked_for(request.user)
+    teachers = everyone
     centre = request.GET.get("centre", "")
     search = request.GET.get("q", "").strip()
     if centre:
@@ -1698,28 +1673,39 @@ def ishangas(request):
     if search:
         teachers = teachers.filter(person__full_name__icontains=search)
     rows = progress.for_teachers(teachers, today)
+    lists = progress.lists(rows)
+    marked = progress.marked_dates_ahead(teachers, today=today)
+    lists["no_dates"] = [r for r in rows if r.teacher.pk not in marked]
+    lists["all"] = rows
 
-    which = request.GET.get("view", "all")
-    if which == "no_dates":
-        marked = progress.marked_dates_ahead(teachers, today=today)
-        rows = [r for r in rows if r.teacher.pk not in marked]
-    elif which in {"behind", "quiet", "new"}:
-        rows = progress.lists(rows)[which]
-    else:
+    which = request.GET.get("view") or ("behind" if can_nurture else "all")
+    if which not in ISHANGA_VIEWS:
         which = "all"
 
+    soon = list(
+        live_programs(request.user)
+        .filter(start_date__lte=today + timedelta(days=30))
+        .prefetch_related("teacher_slots")
+    )
     return render(
         request,
         "ishangas.html",
         {
             "nav": "ishangas",
-            "rows": rows,
+            "numbers": {
+                "confirmed": sum(1 for p in soon if p.is_fully_staffed),
+                "programs": len(soon),
+                "active": everyone.count(),
+                "marked": len(progress.marked_dates_ahead(everyone, today=today)),
+            },
+            "tabs": [(key, label, len(lists[key])) for key, label in ISHANGA_VIEWS.items()],
+            "rows": lists[which],
             "which": which,
-            "heading": ISHANGA_VIEWS[which],
-            "views": ISHANGA_VIEWS,
+            "heading": ISHANGA_HEADINGS[which],
             "centres": visible_centres(request.user).filter(region__isnull=False),
             "selected": {"centre": centre, "q": search},
             "messages_ready": models.HandMessage.objects.filter(is_active=True).exists(),
+            "can_nurture": can_nurture,
         },
     )
 
@@ -2404,7 +2390,8 @@ def notification_log(request):
         request,
         "notifications.html",
         {
-            "nav": "notifications",
+            "nav": "settings",
+            "settings_tab": "log",
             "page": page,
             "total": page.paginator.count,
             "counts": counts,
@@ -2445,7 +2432,7 @@ def settings_page(request):
     return render(
         request,
         "settings.html",
-        {"nav": "settings", "form": form, "region": region, "regions": regions, "own_count": len(own)},
+        {"nav": "settings", "settings_tab": "timings", "form": form, "region": region, "regions": regions, "own_count": len(own)},
     )
 
 
@@ -2466,7 +2453,7 @@ def message_templates(request):
         }
         for kind, spec in wording.MESSAGES.items()
     ]
-    return render(request, "message_templates.html", {"nav": "settings", "rows": rows})
+    return render(request, "message_templates.html", {"nav": "settings", "settings_tab": "wording", "rows": rows})
 
 
 @access.requires(ADMIN)
@@ -2510,6 +2497,7 @@ def message_template_edit(request, kind, channel):
         "message_template_edit.html",
         {
             "nav": "settings",
+            "settings_tab": "wording",
             "kind": kind,
             "channel": channel,
             "channel_label": dict(wording.CHANNELS)[channel],

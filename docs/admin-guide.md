@@ -271,13 +271,15 @@ person a year and 1 online a month. Change them per region on **Settings → Yea
 targets**. Each program type says which target it counts towards (back office → Program
 types → *Counts towards*); a run at the Online centre always counts online.
 
-- **Nurture** (nurturing coordinators and admins) — three numbers, then four lists: who
-  is **behind**, who has been **quiet** 90 days, who is **newly trained**, and who
-  **pulled out or declined** lately. Each row has their phone and *Add a note*.
-- **Ishangas** (also staffing coordinators) — everyone with their year: a bar for in
-  person (dark done, light coming up) and twelve boxes for online. Tick some and **send a
-  message by hand**. Write those messages in the back office under **Hand messages**;
-  "Thank you for the year" is there already.
+- **Ishangas** (nurturing and staffing coordinators, admins) — three numbers, then
+  lists a tab apart: who is **behind**, who has been **quiet** 90 days, who is **newly
+  trained**, who **pulled out or declined** lately, who has **marked no dates**, and
+  **everyone**. Each row shows their year — a bar for in person (dark done, light coming
+  up) and twelve boxes for online — and their phone. Nurturing coordinators open it on
+  *Behind* and can **Add a note** on any row; staffing coordinators open it on
+  *Everyone* and read. Anyone can tick some and **send a message by hand**. Write those
+  messages in the back office under **Hand messages**; "Thank you for the year" is there
+  already. (This page took in the old *Nurture* tab in November 2026.)
 - On an Ishanga's page: **notes**, **Make inactive** (a reason is required, and kept),
   and **Mark experienced** to let somebody trained this year conduct.
 - After a program, **Did not attend** beside a name stops it counting towards their year.
@@ -520,7 +522,7 @@ with no region ticked sees nothing, and the form will not save one.
 |---|---|
 | Admin | Nothing. Admins see every region |
 | Staffing coordinator | **Regions** (at least one). Then the **Program types** and **Centres** they look after within them — leave both empty for all |
-| Ishanga nurturing coordinator | **Regions** (at least one). They get **Nurture** and **Ishangas** in the menu; they can add notes, make an Ishanga inactive, and mark one experienced. They place nobody |
+| Ishanga nurturing coordinator | **Regions** (at least one). They get **Ishangas** and **Feedback** in the menu; they can add notes, make an Ishanga inactive, and mark one experienced. They place nobody |
 | Centre representative | Nothing here — but they must already be recorded as a **centre coordinator** for their centre. That record is what decides which centre they see |
 | Custom | **Regions**, what they may do — **add**, **edit** (which includes staffing), **delete** — and the program types and centres |
 | Teacher | Nothing. You rarely need this: a teacher who asks for a sign-in link gets a login by themselves |

@@ -6,9 +6,11 @@
   <h1>Message templates</h1>
   <p>
     Every message the system sends, with a version for email and one for Telegram. You write the greeting, the tone and the closing;
-    the system fills in the details. &middot; <a href="{% url 'settings_page' %}">Back to settings</a>
+    the system fills in the details.
   </p>
 </div>
+
+{% include "_settings_tabs.html" %}
 
 <div class="card">
   <div class="table-wrap">

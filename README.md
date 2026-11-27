@@ -37,7 +37,7 @@ Then open http://127.0.0.1:8000/ and sign in. The admin back office is at `/admi
 | `/slots/<id>/` | One slot: everyone qualified, ranked, with the button that invites them |
 | `/teachers/` | The roster, filterable by training and home centre; flags teachers with no email |
 | `/teachers/<id>/` | One teacher: what they have coming up, what they have already taught, their trainings, languages and contact details, dates they have declared unavailable, and their Telegram connection |
-| `/notifications/` | **Messages** — everything the system has queued, sent, or could not deliver, with the reason |
+| `/notifications/` | **Settings → Message log** — everything the system has queued, sent, or could not deliver, with the reason |
 | `/settings/` | **Settings** (admins) — every reminder and timing in plain words, and **Message templates**: each message's wording for email and for Telegram |
 | `/my/` | **My programs** — a teacher's own page: invitations waiting on them, what is coming up and who else is on it, what they have taught |
 | `/my/open-call/` | **Open call** — SPS and Satsang Ishangas pick Sadhana Support dates for themselves. First to pick gets it; taken dates show as taken |

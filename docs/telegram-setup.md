@@ -142,7 +142,7 @@ is then rewritten with the outcome so it cannot be pressed twice.
 | The bot ignores everyone on the server | The webhook got cleared. `set_telegram_webhook --show` |
 | "Connection link is not valid" | Links are single use. Send a fresh one |
 
-The **Messages** screen in the app shows every message: queued, sent, failed, and with
+**Settings → Message log** in the app shows every message: queued, sent, failed, and with
 what error. That is the first place to look, not the terminal.
 
 ## Moving to WhatsApp later

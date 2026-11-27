@@ -156,19 +156,31 @@ class ScreenTests(ProgressFixture):
         regional_login(user=user, person=person, role=models.Login.Role.NURTURING)
         return user
 
-    def test_the_nurturing_coordinator_has_a_home_with_four_lists(self):
+    def test_the_nurturing_coordinator_lands_on_behind_with_every_list_a_tab_away(self):
         self.client.force_login(self.nurturer())
-        response = self.client.get(reverse("nurture_home"))
+        response = self.client.get(reverse("ishangas"))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual([tab[0] for tab in response.context["tabs"]], ["behind", "quiet", "new", "pulled"])
-        quiet = self.client.get(reverse("nurture_home"), {"list": "quiet"})
+        self.assertEqual(response.context["which"], "behind")
+        self.assertEqual(
+            [tab[0] for tab in response.context["tabs"]],
+            ["behind", "quiet", "new", "pulled", "no_dates", "all"],
+        )
+        self.assertTrue(response.context["can_nurture"])
+        quiet = self.client.get(reverse("ishangas"), {"view": "quiet"})
         self.assertIn(self.vikram, [row.teacher for row in quiet.context["rows"]])
 
-    def test_a_staffing_coordinator_has_no_nurture_home_but_sees_the_ishangas(self):
+    def test_the_old_nurture_address_still_lands_on_the_right_list(self):
+        self.client.force_login(self.nurturer())
+        response = self.client.get(reverse("nurture_home"), {"list": "quiet"})
+        self.assertRedirects(response, f"{reverse('ishangas')}?view=quiet")
+
+    def test_a_staffing_coordinator_lands_on_everyone_and_cannot_add_notes(self):
         self.client.force_login(self.staff_user)
-        self.assertEqual(self.client.get(reverse("nurture_home")).status_code, 403)
         response = self.client.get(reverse("ishangas"))
+        self.assertEqual(response.context["which"], "all")
         self.assertEqual(len(response.context["rows"]), 4)
+        self.assertFalse(response.context["can_nurture"])
+        self.assertNotContains(response, "Add a note")
 
     def test_another_regions_ishangas_are_not_listed(self):
         karnataka = models.Region.objects.get(name="Karnataka")

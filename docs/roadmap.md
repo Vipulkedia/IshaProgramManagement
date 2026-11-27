@@ -51,7 +51,7 @@ so a cron that missed two days catches up on the next tick without double-sendin
 Stage-due alerts go to the owner of that category and stage (weekly once late, not
 daily); program reminders at 28/14/7/3/1 days to assigned teachers, program coordinators
 and centre representatives; weblisting notices. Every send is logged with its channel and
-its error, and the Messages screen shows queued, sent, skipped and failed. All offsets
+its error, and Settings → Message log shows queued, sent, skipped and failed. All offsets
 live in the `Setting` table.
 Still outstanding: nothing, though `stage_owners` are still unset for most categories, so
 stage alerts reach nobody until those names are entered.

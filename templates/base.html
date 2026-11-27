@@ -36,9 +36,6 @@
               <a href="{% url 'staffing' %}" class="{% if nav == 'staffing' %}active{% endif %}">Today</a>
               <a href="{% url 'plan' %}" class="{% if nav == 'plan' %}active{% endif %}">Plan</a>
             {% endif %}
-            {% if me.can_nurture %}
-              <a href="{% url 'nurture_home' %}" class="{% if nav == 'nurture' %}active{% endif %}">Nurture</a>
-            {% endif %}
             {% if me.can_staff or me.can_nurture %}
               <a href="{% url 'feedback_room' %}" class="{% if nav == 'feedback' %}active{% endif %}">Feedback</a>
               <a href="{% url 'reports' %}" class="{% if nav == 'reports' %}active{% endif %}">Reports</a>
@@ -48,7 +45,6 @@
               <a href="{% url 'teacher_list' %}" class="{% if nav == 'teachers' %}active{% endif %}">Teachers</a>
             {% endif %}
             {% if me.is_admin %}
-              <a href="{% url 'notification_log' %}" class="{% if nav == 'notifications' %}active{% endif %}">Messages</a>
               <a href="{% url 'settings_page' %}" class="{% if nav == 'settings' %}active{% endif %}">Settings</a>
               <a href="/admin/">Admin</a>
             {% endif %}

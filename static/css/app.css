@@ -901,3 +901,19 @@ td .sub {
 .fb-answers p { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--stone); }
 .fb-answers p .sub { display: block; }
 .fb-answers p.fb-flagged { background: var(--danger-tint); border-left-color: var(--danger); }
+
+/* The seat pop-up on the planner */
+.picker { border: 1px solid var(--stone); border-radius: var(--radius-lg); padding: 0; width: min(640px, calc(100vw - 32px)); max-height: 85vh; }
+.picker::backdrop { background: rgba(0, 0, 0, 0.35); }
+.picker-body { padding: 18px 20px; }
+.picker-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+.picker-head h2 { margin: 0; font-size: 17px; }
+.picker-head p { margin: 2px 0 0; }
+.picker-draft { margin: 8px 0 12px; }
+.picker-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.picker-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--stone); }
+.picker-who .sub { display: block; margin-top: 3px; }
+.picker-place { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+.picker-place input[type=text] { width: 170px; }
+.picker-foot { margin: 12px 0 0; font-size: 13px; }
+@media (max-width: 560px) { .picker-list li { flex-direction: column; align-items: stretch; } }

@@ -36,7 +36,7 @@
                 <td>
                   <div class="seats">
                     {% for seat in row.seats %}
-                      <a class="seat seat-{{ seat.state }}" href="{% url 'slot_detail' seat.slot.pk %}"
+                      <a class="seat seat-{{ seat.state }}" href="{% url 'slot_detail' seat.slot.pk %}" data-pick="{% url 'slot_pick' seat.slot.pk %}"
                          title="{{ seat.slot.get_role_display }}: {% if seat.who %}{{ seat.who.person.full_name }} — {% endif %}{{ seat.label }}">
                         <span class="seat-dot">{% if seat.who %}{{ seat.who.person.full_name|slice:":1" }}{% endif %}</span>
                         <span class="seat-text">
@@ -62,4 +62,5 @@
 {% else %}
   <div class="empty">No {% if which == 'step7' %}Step 7 jobs{% else %}WhatsApp groups{% endif %} running in {{ month|date:"F Y" }}. They are made when an IE program is added, or with "Add the support jobs" on an older program's page.</div>
 {% endif %}
+{% include "_seat_picker.html" %}
 {% endblock %}

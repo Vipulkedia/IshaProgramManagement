@@ -773,6 +773,31 @@ def unanswered(programs, now=None):
     return late
 
 
+def last_programs(teacher_ids, today=None):
+    """{teacher id: their most recent program already done} — an assignment, or missing.
+
+    Done means over, attended and not cancelled. Seats on online support jobs are left
+    out: the coordinator wants to know where somebody last turned up in person.
+    """
+    today = today or timezone.localdate()
+    rows = (
+        Assignment.objects.filter(
+            teacher_id__in=list(teacher_ids),
+            withdrawn_at__isnull=True,
+            did_not_attend=False,
+            teacher_slot__support_job__isnull=True,
+            teacher_slot__program__end_date__lt=today,
+        )
+        .exclude(teacher_slot__program__status="cancelled")
+        .select_related("teacher_slot", "teacher_slot__program__centre", "teacher_slot__program__program_type")
+        .order_by("teacher_id", "-teacher_slot__program__end_date")
+    )
+    last = {}
+    for assignment in rows:
+        last.setdefault(assignment.teacher_id, assignment)
+    return last
+
+
 def best_free(slot, limit=3):
     """The top few people who could take this seat now: free, not away, not asked."""
     picks = []

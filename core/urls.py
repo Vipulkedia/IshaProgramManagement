@@ -48,6 +48,7 @@ urlpatterns = [
     path("staffing/", views.staffing, name="staffing"),
     path("slots/<int:pk>/", views.slot_detail, name="slot_detail"),
     path("slots/<int:pk>/invite/", views.invite, name="invite"),
+    path("slots/<int:pk>/pick/", views.slot_pick, name="slot_pick"),
     path("slots/<int:pk>/shortlist/", views.build_shortlist, name="build_shortlist"),
     path("invitations/<int:pk>/withdraw/", views.withdraw_invitation, name="withdraw_invitation"),
     path("invitations/<int:pk>/reply/", views.record_reply, name="record_reply"),

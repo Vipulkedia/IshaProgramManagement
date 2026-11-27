@@ -1,0 +1,27 @@
+{# Tap a seat on the planner: a pop-up with who could take it, instead of a new page.
+   Without JavaScript the seat is an ordinary link to the seat's own page. #}
+<dialog id="seat-picker" class="picker" aria-label="Fill this seat">
+  <div class="picker-body"></div>
+</dialog>
+<script>
+(function () {
+  var dialog = document.getElementById("seat-picker");
+  if (!dialog || typeof dialog.showModal !== "function") return;
+  var body = dialog.querySelector(".picker-body");
+  document.addEventListener("click", function (e) {
+    var seat = e.target.closest("a.seat[data-pick]");
+    if (!seat || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    body.innerHTML = '<p class="muted">Finding who could take this seat…</p>';
+    dialog.showModal();
+    var back = window.location.pathname + window.location.search;
+    fetch(seat.dataset.pick + "?next=" + encodeURIComponent(back), { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (html) { body.innerHTML = html; })
+      .catch(function () { window.location = seat.href; });
+  });
+  dialog.addEventListener("click", function (e) {
+    if (e.target === dialog || e.target.closest("[data-close]")) dialog.close();
+  });
+})();
+</script>

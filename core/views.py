@@ -972,6 +972,9 @@ def slot_detail(request, pk):
             "danger" if not row["can_invite"] else "ok" if row["note"] == "free" else "warn"
         )
         row["reachable"] = channels.reachable_on(row["teacher"].person)
+    last = inviting.last_programs([row["teacher"].pk for row in candidates[:40]])
+    for row in candidates[:40]:
+        row["last"] = last.get(row["teacher"].pk)
 
     return render(
         request,
@@ -993,6 +996,60 @@ def slot_detail(request, pk):
             "history": slot.invitations.exclude(status=models.Invitation.Status.DRAFT)
             .select_related("teacher__person")
             .order_by("-sent_at")[:10],
+        },
+    )
+
+
+PICK_SHOWN = 10
+
+
+@access.requires(STAFF)
+def slot_pick(request, pk):
+    """The seat pop-up on the planner: who is in the seat, or the best few to put there.
+
+    A fragment, not a page — the planner opens it in a pop-up and its buttons post
+    straight back to the planner. The full list stays on the seat's own page.
+    """
+    slot = get_object_or_404(
+        models.TeacherSlot.objects.select_related(
+            "program", "program__program_type", "program__centre", "program__language",
+            "required_training", "support_job",
+        ),
+        pk=pk,
+    )
+    access.check_program(request.user, STAFF, slot.program)
+    back = safe_next(request) or reverse("plan")
+    assignment = slot.assignments.filter(withdrawn_at__isnull=True).select_related("teacher__person").first()
+    open_invitation = (
+        slot.invitations.filter(status__in=[models.Invitation.Status.DRAFT, models.Invitation.Status.PENDING])
+        .select_related("teacher__person")
+        .first()
+    )
+    candidates, total = [], 0
+    if assignment is None and (open_invitation is None or open_invitation.is_draft):
+        ranked = [row for row in inviting.rank_candidates(slot) if not row["clashes"]]
+        total = len(ranked)
+        candidates = ranked[:PICK_SHOWN]
+        last = inviting.last_programs([row["teacher"].pk for row in candidates])
+        for row in candidates:
+            row["note"] = inviting.availability_note(row)
+            row["tone"] = "ok" if row["note"] == "free" else "warn"
+            row["last"] = last.get(row["teacher"].pk)
+            row["reachable"] = channels.reachable_on(row["teacher"].person)
+            row["is_draft_here"] = open_invitation is not None and open_invitation.teacher_id == row["teacher"].pk
+    return render(
+        request,
+        "_slot_pick.html",
+        {
+            "slot": slot,
+            "program": slot.program,
+            "assignment": assignment,
+            "open_invitation": open_invitation,
+            "candidates": candidates,
+            "more": max(0, total - len(candidates)),
+            "total": total,
+            "asks_now": inviting.asks_now(slot.program, slot=slot),
+            "back": back,
         },
     )
 

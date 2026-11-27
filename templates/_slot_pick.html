@@ -1,0 +1,70 @@
+{# The seat pop-up on the planner. A fragment: loaded into the dialog in _seat_picker.html. #}
+<div class="picker-head">
+  <div>
+    <h2>{{ slot.get_role_display }}{% if slot.required_training %} <span class="sub">needs {{ slot.required_training.name }}</span>{% endif %}</h2>
+    <p class="sub">
+      {% if slot.support_job %}{{ slot.support_job.label }} &middot; {{ slot.support_job.start_date|date:"j M" }}{% if slot.support_job.end_date != slot.support_job.start_date %} – {{ slot.support_job.end_date|date:"j M" }}{% endif %} &middot; online
+      {% else %}{{ program.program_type.name }} &middot; {{ program.start_date|date:"D j M Y" }} &middot; {{ program.centre.name|default:"Online" }}{% endif %}
+    </p>
+  </div>
+  <button type="button" class="btn btn-small" data-close aria-label="Close">&times;</button>
+</div>
+
+{% if assignment %}
+  <p>Confirmed: <a class="row-link" href="{% url 'teacher_detail' assignment.teacher.pk %}">{{ assignment.teacher.person.full_name }}</a>.</p>
+  <p class="sub">To change it, take them off on the <a href="{% url 'program_detail' program.pk %}">program page</a> (a reason is kept).</p>
+{% elif open_invitation and not open_invitation.is_draft %}
+  <p>Asked <strong>{{ open_invitation.teacher.person.full_name }}</strong> — waiting for an answer until {{ open_invitation.deadline_at|date:"j M, g:i a" }}.</p>
+  <form method="post" action="{% url 'withdraw_invitation' open_invitation.pk %}">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ back }}">
+    <button class="btn btn-small" type="submit">Take the request back</button>
+  </form>
+{% else %}
+  {% if open_invitation %}
+    <div class="picker-draft">
+      Draft: <strong>{{ open_invitation.teacher.person.full_name }}</strong> — not sent yet. Pick someone below to swap, or
+      <form method="post" action="{% url 'withdraw_invitation' open_invitation.pk %}" style="display:inline">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ back }}">
+        <button class="btn btn-small" type="submit">take the draft off</button>
+      </form>
+    </div>
+  {% endif %}
+
+  {% if candidates %}
+    <p class="sub">Best first. {% if asks_now %}Placing someone <strong>asks them now</strong>, on Telegram and by email.{% else %}Placing someone makes a <strong>draft</strong> — they hear nothing until you press Send.{% endif %}</p>
+    <ul class="picker-list">
+      {% for row in candidates %}
+        <li>
+          <div class="picker-who">
+            <a class="row-link" href="{% url 'teacher_detail' row.teacher.pk %}">{{ row.teacher.person.full_name }}</a>
+            <span class="pill pill-{{ row.tone }}">{{ row.note }}</span>
+            {% if row.is_local %}<span class="pill pill-ok">home centre</span>{% elif row.is_extra_centre %}<span class="pill pill-teal">will travel here</span>{% endif %}
+            <span class="sub">
+              Last program:
+              {% if row.last %}{{ row.last.teacher_slot.program.end_date|date:"j M Y" }}, {{ row.last.teacher_slot.program.centre.name|default:"Online" }} ({{ row.last.teacher_slot.get_role_display|lower }})
+              {% else %}none yet{% endif %}
+              &middot; {{ row.this_year }} this year, done or coming up{% if row.shortfall %} &middot; {{ row.shortfall }} short of target{% endif %}
+            </span>
+          </div>
+          {% if row.is_draft_here %}
+            <span class="sub">drafted here</span>
+          {% elif not row.reachable %}
+            <span class="pill pill-danger">no contact details</span>
+          {% else %}
+            <form method="post" action="{% url 'invite' slot.pk %}" class="picker-place">
+              {% csrf_token %}
+              <input type="hidden" name="teacher" value="{{ row.teacher.pk }}">
+              <input type="hidden" name="next" value="{{ back }}">
+              {% if row.blacked_out %}<input type="text" name="reason" required maxlength="300" placeholder="Away — why place them?">{% endif %}
+              <button class="btn btn-small btn-primary" type="submit">{% if asks_now %}Ask{% else %}Place{% endif %}</button>
+            </form>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">Nobody free passes the rules for this seat — the right training, language and region.</p>
+  {% endif %}
+{% endif %}
+
+<p class="picker-foot"><a href="{% url 'slot_detail' slot.pk %}">{% if more %}See all {{ total }} on the full page{% else %}Open the full page{% endif %} &rarr;</a></p>

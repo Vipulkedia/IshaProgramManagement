@@ -93,6 +93,7 @@
             <th>Home centre</th>
             <th>Availability</th>
             <th class="num">This year</th>
+            <th>Last program</th>
             <th>Reachable by</th>
             <th></th>
           </tr>
@@ -110,6 +111,7 @@
                 <span class="pill pill-{{ row.tone }}">{{ row.note }}</span>
               </td>
               <td class="num">{{ row.this_year }}</td>
+              <td class="nowrap">{% if row.last %}{{ row.last.teacher_slot.program.end_date|date:"j M Y" }}<span class="sub">{{ row.last.teacher_slot.program.centre.name|default:"Online" }} &middot; {{ row.last.teacher_slot.get_role_display|lower }}</span>{% else %}<span class="muted">none yet</span>{% endif %}</td>
               <td>
                 {% if row.reachable %}{{ row.reachable|join:", " }}
                 {% else %}<span class="pill pill-danger">no contact details</span>{% endif %}

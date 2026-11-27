@@ -37,6 +37,13 @@ _Avoid_: Day, class
 **Weblisting**:
 Publishing a Program for public registration on the Foundation's site, producing an Event Link. Due 8 weeks ahead for IE/HY programs, 3 weeks ahead for Satsang and practice-correction programs. The Foundation does the publishing itself (*Final mappings*, "Foundation backend"); the region tracks it as a milestone and holds the resulting link.
 
+**IEO (Inner Engineering Online)**:
+Inner Engineering run online in **7 steps**: six recorded sessions, then one live transmission session, which is **Step 7**. "Pre-Step 7" means the support participants get before that live session.
+
+**Support WhatsApp Group**:
+A WhatsApp group formed after every IE Program finishes, to support its participants through the first **40 days** of their practice. It is **not a Program** — it is a feature of one IE Program, and belongs to it. It still needs a few SPS or Satsang Ishangas assigned to it, and the IE Program's Conducting teacher is often in the group too.
+_Avoid_: WhatsApp program, Mandala program
+
 ### Teachers
 
 **Ishanga**:

@@ -35,6 +35,7 @@ class Notification(models.Model):
         PULLED_OUT = "pulled_out", "A teacher pulled out"
         FEEDBACK = "feedback", "Feedback request"
         FEEDBACK_MISSING = "feedback_missing", "Feedback not shared"
+        MONTHLY_SCHEDULE = "monthly_schedule", "Monthly schedule for a centre"
 
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"

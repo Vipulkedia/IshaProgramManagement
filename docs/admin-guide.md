@@ -325,6 +325,19 @@ month's jobs and their seats. Change which jobs a type gets, and their timings, 
 Program types → *Support jobs* in the back office. *The IEO timings are a first guess;
 please confirm them.*
 
+### 6.4d The monthly schedule, and reports
+
+**Programs → Monthly schedule for centres** shows, for a month, each centre's programs
+with the people confirmed on them. **Send** (one centre) or **Send to every centre
+below** writes to each centre's representatives, on Telegram and by email. Drafts and
+unanswered requests are never in it.
+
+**Reports** (staffing and nurturing coordinators, admins) look back over a year, a
+quarter or a month: a summary — programs held and cancelled, seats filled, pull-outs and
+emergencies, declines, feedback shared — then one row per centre and one per part-time
+Ishanga. **Download** gives either table as a spreadsheet file (CSV). Each person sees
+only their own regions.
+
 ### 6.5 Milestones and status — mostly automatic now
 
 The system ticks most milestones and moves the status by itself:

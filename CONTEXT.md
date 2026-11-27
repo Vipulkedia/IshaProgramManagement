@@ -134,6 +134,9 @@ A message an admin writes once ("Thank you for the year") for coordinators to se
 **Feedback**:
 What a Conducting or Supporting part-time Ishanga shares after a program. Each Program Type says which form: the **Satsang form** (the region's Google Form, without the sadhana question), a **short note** ("Share your experience"), or **none**. Asked the day after, reminded on days 3 and 7, then the nurturing coordinators are told. Some answers raise a **flag** by themselves (setup late, AV issue, a question needing follow-up, corrections not given); a nurturing coordinator can also flag one for leadership. **Mark reviewed**, with what was done, clears the flags; **Reopen** brings them back. Read in the **reading room** (the Feedback page). Observing and Monitoring never fill one.
 
+**Monthly Schedule**:
+One message per centre to its representatives: every program at the centre that month, with the people **confirmed** on it — never a draft or a request still waiting. Sent by staffing from Programs → Monthly schedule for centres.
+
 **Ishanga Nurturing Coordinator**:
 The Role that looks after part-time Ishangas as people, in their Regions: who is behind their yearly target, who has gone quiet, who is newly trained, what their feedback says. They place nobody — that is the Staffing Coordinator's job. (The part-time design calls this the "Regional Coordination Team".)
 _Avoid_: Regional coordinator, coordination team

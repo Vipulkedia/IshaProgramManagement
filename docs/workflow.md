@@ -380,6 +380,46 @@ list on the 1st of each month.
 
 ---
 
+## 5a. Part-time Ishangas — how it works now ✅ (November 2026)
+
+Built from the part-time Ishanga design, in six stages (A–F) —
+see [part-time-ishanga/12-integration-plan.md](part-time-ishanga/12-integration-plan.md).
+
+```mermaid
+flowchart LR
+    A["Team places Ishangas<br/>(Plan or Today)"] --> B{"More than<br/>2 weeks out?"}
+    B -->|Yes| C["Draft —<br/>nobody told"]
+    C --> D["Send"]
+    B -->|No| D
+    D --> E{"Ishanga answers"}
+    E -->|Accept| F["Confirmed ✓"]
+    E -->|"Can't make it<br/>(reason)"| G["Staffing told,<br/>asks someone else"]
+    E -->|"No reply<br/>5 days"| H["Staffing told"]
+    F -->|"Pulls out<br/>(reason)"| G
+    F --> I["Program runs"]
+    I --> J["Feedback<br/>days 1, 3, 7"]
+    J --> K["Nurturing coordinator<br/>reads + reviews"]
+```
+
+1. **Every region** runs on the system, each with its own staff, settings and time
+   zone. Admin is the only all-region role.
+2. **The team places Ishangas** by the numbers, the rules and their own judgement. A
+   placement far ahead is a **draft** nobody sees until **Send**. Closer in, it asks at
+   once. The Ishanga accepts, or says why they can't. Pulling out inside a week is an
+   **emergency** on the staffing coordinator's **Today** list. Centre reps only ever see
+   confirmed people.
+3. **Targets:** each region expects so many programs in person a year (6) and online a
+   month (1). Whoever is furthest behind is suggested first. The **Ishanga nurturing
+   coordinator** has lists of who is behind, quiet, newly trained or pulled out lately.
+4. **Feedback** after each program: a short form on the phone, reminders on days 1, 3
+   and 7, and a reading room with automatic red flags.
+5. **Support jobs** on IE programs — the 40-day WhatsApp group, and for IEO the
+   Pre-Step 7 group, webinar and Step 7 proctoring — are placed like any seat and count
+   online.
+6. **Monthly schedule** to each centre's reps, and **Reports** by year, quarter or month.
+
+---
+
 ## 6. Things that can happen at any time
 
 | Event | What happens | Status |
@@ -388,7 +428,7 @@ list on the 1st of each month.
 | **Dates change** | Milestones move to match. New days are added. Extra days must be deleted by hand | ✅ |
 | **Dates change after teachers said yes** | Teachers are asked to confirm the new dates. Their calendars update | 🆕 |
 | **Program cancelled** | Teachers on it are freed at once, so they show as free for other programs | 🆕 |
-| **Teacher drops out** | Mark them withdrawn (don't delete). Slot opens. Back to step 3 | ✅ |
+| **Teacher drops out** | They pull out with a reason (or a coordinator takes them off, with a reason). Slot opens. Staffing is told; inside a week it is an emergency on Today | ✅ |
 | **Venue or teacher changes after the brief** | Press Circulate again. Everyone's card updates. No second message | ✅ |
 
 ✔️ **Decided:** programs are always **cancelled**, never deleted. Cancel frees the

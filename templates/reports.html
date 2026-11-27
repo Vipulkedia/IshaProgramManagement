@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Reports — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Reports &middot; {{ report.label }}</h1>
+  <p>{{ report.first|date:"j M Y" }} to {{ report.last|date:"j M Y" }}, for {{ region_name|default:"your regions" }}. Programs are counted by the day they start.</p>
+</div>
+
+<div class="card">
+  <form class="filters" method="get">
+    <div class="field">
+      <label for="by">By</label>
+      <select id="by" name="by" onchange="this.form.part.value=''; this.form.submit()">
+        <option value="year" {% if by == 'year' %}selected{% endif %}>Year</option>
+        <option value="quarter" {% if by == 'quarter' %}selected{% endif %}>Quarter</option>
+        <option value="month" {% if by == 'month' %}selected{% endif %}>Month</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="year">Year</label>
+      <select id="year" name="year">{% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+    </div>
+    {% if by == 'quarter' %}
+      <div class="field"><label for="part">Quarter</label>
+        <select id="part" name="part">{% for q in quarters %}<option value="{{ q }}" {% if q == part %}selected{% endif %}>Q{{ q }}</option>{% endfor %}</select></div>
+    {% elif by == 'month' %}
+      <div class="field"><label for="part">Month</label>
+        <select id="part" name="part">{% for m, name in months %}<option value="{{ m }}" {% if m == part %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
+    {% else %}
+      <input type="hidden" name="part" value="">
+    {% endif %}
+    <div class="field"><button class="btn" type="submit">Show</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>Summary</h2></div>
+  <div class="table-wrap"><table><tbody>
+    {% for label, value in report.summary.items %}<tr><td>{{ label }}</td><td class="num"><strong>{{ value }}</strong></td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>By centre</h2>
+    <a class="btn btn-small" href="?by={{ by }}&year={{ year }}&part={{ part|default_if_none:'' }}&download=centres">Download</a>
+  </div>
+  {% if report.centres %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>Centre</th><th class="num">Programs</th><th class="num">Held</th><th class="num">Cancelled</th><th class="num">Seats filled</th><th class="num">Pull-outs</th></tr></thead>
+      <tbody>
+        {% for row in report.centres %}
+          <tr><td>{{ row.centre }}</td><td class="num">{{ row.programs }}</td><td class="num">{{ row.held }}</td><td class="num">{{ row.cancelled }}</td><td class="num">{{ row.seats }}</td><td class="num">{{ row.pull_outs }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+  {% else %}<div class="empty">No programs at a centre in this period.</div>{% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>By Ishanga</h2>
+    <span class="note">part-time Ishangas with targets; programs finished in the period</span>
+    <a class="btn btn-small" href="?by={{ by }}&year={{ year }}&part={{ part|default_if_none:'' }}&download=ishangas">Download</a>
+  </div>
+  {% if report.ishangas %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>Ishanga</th><th>Home centre</th><th class="num">In person</th><th class="num">Online</th><th class="num">Pull-outs</th><th class="num">Declined</th><th class="num">Feedback shared</th></tr></thead>
+      <tbody>
+        {% for row in report.ishangas %}
+          <tr>
+            <td><a class="row-link" href="{% url 'teacher_detail' row.teacher.pk %}">{{ row.name }}</a></td>
+            <td>{{ row.centre|default:"—" }}</td>
+            <td class="num">{{ row.in_person }}</td><td class="num">{{ row.online }}</td>
+            <td class="num">{{ row.pull_outs }}</td><td class="num">{{ row.declined }}</td><td class="num">{{ row.feedback }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+  {% else %}<div class="empty">No part-time Ishangas to show.</div>{% endif %}
+</div>
+{% endblock %}

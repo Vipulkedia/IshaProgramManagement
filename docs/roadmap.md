@@ -128,7 +128,7 @@ stages, on the `part-time-integration` branch.
 | C | **Yearly targets and progress** — the region's targets on Settings, each Ishanga's year (a bar in person, twelve boxes online), the furthest behind suggested first, the nurturing coordinator's home with Behind / Quiet / Newly trained / Pulled out lately, the Ishangas page, notes, active or inactive with a reason, marked experienced, did not attend, hand messages, and the Ishanga's own "Your year" and details | **built** |
 | D | **Feedback** — the Satsang form or a short note per program type, a no-sign-in phone form in steps, asked the day after and reminded on days 3 and 7, the nurturing coordinators told on day 8, automatic flags, and the reading room with flag / mark reviewed / reopen and "Remind those missing" | **built** |
 | E | **Support jobs on IE / IEO programs** — the 40-day WhatsApp group on every IE, and the Pre-Step 7 group, webinar and Step 7 proctoring on every IEO, made when the program is added (or by a button on older ones); seats placed like any other, on the job's dates, counting online, never clashing; one Ishanga per 30 participants; the planner's WhatsApp groups and Step 7 tabs | **built** |
-| F | Centre reps and wrap-up | next |
+| F | **Centre reps and wrap-up** — the monthly schedule to each centre's representatives (confirmed people only), Reports by year / quarter / month with summary, by centre and by Ishanga, downloadable, and the docs | **built** |
 
 ## What is actually blocking progress now
 

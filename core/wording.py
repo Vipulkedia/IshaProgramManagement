@@ -406,7 +406,38 @@ MESSAGES["feedback_missing"] = {
     ),
 }
 
-for _spec in (MESSAGES["no_reply"], MESSAGES["pulled_out"], MESSAGES["feedback"], MESSAGES["feedback_missing"]):
+MESSAGES["monthly_schedule"] = {
+    "label": "Monthly schedule for a centre",
+    "audience": "A centre's representatives, when staffing presses Send on the Monthly schedule page",
+    "words": {
+        "name": "The representative's name",
+        "centre": "Their centre",
+        "region": "The centre's region",
+        "month": "The month, e.g. December 2026",
+        "count": "How many programs",
+        "schedule": "Each program, its date and hall, with the people confirmed on it",
+    },
+    EMAIL: (
+        "{centre}: programs in {month}",
+        "Namaskaram {name},\n\n"
+        "Here are the {count} program(s) at {centre} in {month}, with the Ishangas and "
+        "teachers confirmed so far.\n\n"
+        "{schedule}\n\n"
+        "If anything changes, the program brief will tell you.\n\n" + SIGNATURE,
+    ),
+    CHAT: (
+        "",
+        "📅 {centre} — {month}\n\n{schedule}",
+    ),
+}
+
+for _spec in (
+    MESSAGES["no_reply"],
+    MESSAGES["pulled_out"],
+    MESSAGES["feedback"],
+    MESSAGES["feedback_missing"],
+    MESSAGES["monthly_schedule"],
+):
     for _word, _meaning in COMMON_WORDS.items():
         _spec["words"].setdefault(_word, _meaning)
 
@@ -564,6 +595,8 @@ def sample_context(kind):
         "due_date": "07 Nov 2026",
         "reminder": "A gentle reminder — we have not had yours yet.",
         "missing": "Bhavesh Rao, Kavita Jain",
+        "month": "December 2026",
+        "schedule": "• Sun 13 Dec 2026 — Monthly Satsang · Sector 62 Community Hall\n    Conducting: Anita Sharma\n    Supporting: Bhavesh Rao",
         "job": "This is the 40-day WhatsApp group, from Mon 16 Nov 2026 to Fri 25 Dec 2026. It is online.",
     }
     return {name: sample.get(name, "") for name in MESSAGES[kind]["words"]}

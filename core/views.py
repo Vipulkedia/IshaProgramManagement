@@ -37,6 +37,7 @@ from . import (
     inviting,
     lifecycle,
     models,
+    reports,
     notify,
     progress,
     scheduling,
@@ -1976,6 +1977,92 @@ def plan_jobs(request):
             "which": which,
             "rows": rows,
             "seat_states": SEAT_STATES,
+        },
+    )
+
+
+# ------------------------------------------------------------- monthly schedule, reports
+
+
+@access.requires(STAFF)
+def monthly_schedule(request):
+    """Each centre's programs this month with who is confirmed, and a Send to its reps."""
+    today = timezone.localdate()
+    source = request.POST if request.method == "POST" else request.GET
+    first = month_from(source.get("month"), today)
+    last = reports.month_end(first.year, first.month)
+    programs = access.programs_for(request.user)
+    centres = visible_centres(request.user).filter(region__isnull=False)
+
+    if request.method == "POST":
+        wanted = request.POST.get("centre", "")
+        chosen = centres if wanted == "all" else centres.filter(pk=wanted if wanted.isdigit() else 0)
+        sent = sum(reports.send_schedule(centre, first, last, programs) for centre in chosen)
+        if sent:
+            messages.success(request, f"The {first:%B} schedule is on its way to {sent} centre representative(s).")
+        else:
+            messages.error(request, "Nothing sent — no programs that month, or no centre representative on file.")
+        return redirect(f"{reverse('monthly_schedule')}?month={first:%Y-%m}")
+
+    rows = []
+    for centre in centres:
+        schedule = reports.schedule_for(centre, first, last, programs)
+        if schedule:
+            rows.append({"centre": centre, "schedule": schedule, "reps": reports.representatives(centre)})
+    return render(
+        request,
+        "monthly_schedule.html",
+        {
+            "nav": "programs",
+            "month": first,
+            "previous": (first - timedelta(days=1)).replace(day=1),
+            "following": last + timedelta(days=1),
+            "rows": rows,
+        },
+    )
+
+
+@access.requires_any(STAFF, NURTURE)
+def reports_page(request):
+    """A year, a quarter or a month: the summary, by centre, by Ishanga. Downloadable."""
+    today = timezone.localdate()
+    kind = request.GET.get("by", "year")
+    year = int(request.GET["year"]) if request.GET.get("year", "").isdigit() else today.year
+    part = int(request.GET["part"]) if request.GET.get("part", "").isdigit() else None
+    if kind == "quarter" and part is None:
+        part = (today.month - 1) // 3 + 1
+    if kind == "month" and part is None:
+        part = today.month
+    first, last, label = reports.period(kind, year, part)
+    report = reports.build(
+        access.programs_for(request.user), access.teachers_for(request.user), first, last, label, today
+    )
+
+    download = request.GET.get("download")
+    if download in {"centres", "ishangas"}:
+        rows, columns = (
+            (report.centres, reports.CENTRE_COLUMNS)
+            if download == "centres"
+            else (report.ishangas, reports.ISHANGA_COLUMNS)
+        )
+        response = HttpResponse(reports.as_csv(rows, columns), content_type="text/csv")
+        response["Content-Disposition"] = f'attachment; filename="{download}-{label.replace(" ", "-")}.csv"'
+        return response
+
+    return render(
+        request,
+        "reports.html",
+        {
+            "nav": "reports",
+            "report": report,
+            "by": kind,
+            "year": year,
+            "part": part,
+            "years": list(range(today.year - 3, today.year + 2)),
+            "quarters": [1, 2, 3, 4],
+            "months": [(m, today.replace(day=1, month=m).strftime("%B")) for m in range(1, 13)],
+            "centre_columns": reports.CENTRE_COLUMNS,
+            "ishanga_columns": reports.ISHANGA_COLUMNS,
         },
     )
 

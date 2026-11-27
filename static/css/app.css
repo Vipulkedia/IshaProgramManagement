@@ -879,3 +879,25 @@ td .sub {
 .stat .of { font-size: 0.5em; color: var(--ink-quiet); }
 .preview-box { border: 1px solid var(--stone); border-radius: var(--radius); padding: 12px 14px; background: var(--paper); }
 .preview-box pre { white-space: pre-wrap; font-family: var(--sans); margin: 8px 0 0; }
+
+/* Feedback: the phone form and the reading room */
+.feedback-form .fb-q { margin-bottom: 18px; }
+.feedback-form .fb-q > label { display: block; font-weight: 600; margin-bottom: 6px; }
+.feedback-form textarea { width: 100%; }
+.feedback-form .has-error textarea, .feedback-form .has-error input[type=number] { border-color: var(--danger); }
+.fb-counter { display: flex; gap: 8px; align-items: center; }
+.fb-counter input { width: 80px; text-align: center; }
+.fb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.fb-chip { border: 1px solid var(--stone); border-radius: 999px; padding: 6px 14px; cursor: pointer; font-weight: normal; }
+.fb-chip:has(input:checked) { background: var(--teal-tint); border-color: var(--teal-line); color: var(--teal); }
+.fb-nav { display: flex; gap: 8px; justify-content: flex-end; }
+.fb-room { display: grid; grid-template-columns: minmax(220px, 1fr) 2.4fr; gap: 16px; align-items: start; }
+@media (max-width: 800px) { .fb-room { grid-template-columns: 1fr; } }
+.plain-list { list-style: none; margin: 0; padding: 0; }
+.plain-list li { padding: 10px 14px; border-bottom: 1px solid var(--stone); }
+.plain-list li.active { background: var(--sand); }
+.plain-list li a { display: block; color: inherit; text-decoration: none; }
+.fb-answers h3 { font-size: 14px; margin: 14px 0 6px; }
+.fb-answers p { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--stone); }
+.fb-answers p .sub { display: block; }
+.fb-answers p.fb-flagged { background: var(--danger-tint); border-left-color: var(--danger); }

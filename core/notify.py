@@ -854,7 +854,7 @@ def queue_all(today=None):
     Statuses go first: a program that became Completed overnight should not then be
     sent a reminder about itself.
     """
-    from . import lifecycle
+    from . import feedback, lifecycle
 
     return {
         "statuses brought up to date": lifecycle.sync_all(today),
@@ -865,6 +865,7 @@ def queue_all(today=None):
         "invitation nudges": queue_invitation_nudges(),
         "invitations expired": expire_invitations(),
         "no-reply alerts": queue_no_reply_alerts(),
+        "feedback requests and reminders": feedback.queue_reminders(today),
     }
 
 
@@ -899,6 +900,23 @@ def render(notification):
     }:
         if notification.invitation.is_open:
             actions = invitation_actions(notification.invitation)
+    elif notification.kind == Notification.Kind.FEEDBACK and notification.program_id:
+        from .models import Feedback
+
+        feedback = Feedback.objects.filter(
+            assignment__teacher__person=notification.person,
+            assignment__teacher_slot__program_id=notification.program_id,
+        ).first()
+        if feedback is not None:
+            label = "Change my feedback" if feedback.is_shared else "Share feedback"
+            actions = [Action(label, url=channels.site_url(f"/feedback/{feedback.token}/"))]
+    elif notification.kind == Notification.Kind.FEEDBACK_MISSING and notification.program_id:
+        actions = [
+            Action(
+                "Open the feedback",
+                url=channels.site_url(f"/feedback/?program={notification.program_id}"),
+            )
+        ]
     elif notification.program_id:
         actions = [
             Action(

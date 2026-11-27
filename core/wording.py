@@ -356,7 +356,54 @@ MESSAGES["pulled_out"] = {
     ),
 }
 
-for _spec in (MESSAGES["no_reply"], MESSAGES["pulled_out"]):
+MESSAGES["feedback"] = {
+    "label": "Feedback after a program",
+    "audience": "Conducting and Supporting Ishangas — the day after the program, then reminders on days 3 and 7",
+    "words": {
+        **PERSON_WORDS,
+        **PROGRAM_WORDS,
+        "role": "Their seat — conducting, supporting",
+        "reminder": "'A gentle reminder — we have not had yours yet.' Empty the first time",
+    },
+    EMAIL: (
+        "How did {program} go?",
+        "Namaskaram {name},\n\n"
+        "Thank you for being {role} at {program}, {centre}, on {dates}.\n\n"
+        "{reminder}\n\n"
+        "Please take two minutes to share how it went — use the link below. You can "
+        "change your answers later from the same link.\n\n" + SIGNATURE,
+    ),
+    CHAT: (
+        "",
+        "🙏 How did {program} at {centre} go?\n"
+        "{reminder}\n"
+        "Two minutes — tap below to share.",
+    ),
+}
+
+MESSAGES["feedback_missing"] = {
+    "label": "Feedback not shared",
+    "audience": "Ishanga nurturing coordinators, by email, eight days after a program",
+    "words": {
+        **PERSON_WORDS,
+        **PROGRAM_WORDS,
+        "missing": "The Ishangas who have not shared, by name",
+        "count": "How many",
+    },
+    EMAIL: (
+        "Feedback missing: {program}, {centre}, {dates}",
+        "Namaskaram {name},\n\n"
+        "{count} Ishanga(s) have not shared feedback on {program} at {centre} ({dates}), "
+        "after three reminders: {missing}.\n\n"
+        "A call may help. You can also remind them again from the Feedback page.\n\n" + SIGNATURE,
+    ),
+    CHAT: (
+        "",
+        "📝 Feedback missing — {program} · {centre} · {dates}\n{missing}",
+    ),
+}
+
+for _spec in (MESSAGES["no_reply"], MESSAGES["pulled_out"], MESSAGES["feedback"], MESSAGES["feedback_missing"]):
     for _word, _meaning in COMMON_WORDS.items():
         _spec["words"].setdefault(_word, _meaning)
 
@@ -512,5 +559,7 @@ def sample_context(kind):
         "months": "3",
         "urgency": "is due in 7 days",
         "due_date": "07 Nov 2026",
+        "reminder": "A gentle reminder — we have not had yours yet.",
+        "missing": "Bhavesh Rao, Kavita Jain",
     }
     return {name: sample.get(name, "") for name in MESSAGES[kind]["words"]}

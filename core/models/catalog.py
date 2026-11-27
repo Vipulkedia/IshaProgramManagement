@@ -77,6 +77,20 @@ class ProgramType(models.Model):
             "towards. A run at the Online centre always counts as online."
         ),
     )
+    class FeedbackForm(models.TextChoices):
+        SATSANG = "satsang", "The Satsang form"
+        NOTE = "note", "One box: share your experience"
+        NONE = "none", "No feedback"
+
+    feedback_form = models.CharField(
+        max_length=20,
+        choices=FeedbackForm.choices,
+        default=FeedbackForm.NONE,
+        help_text=(
+            "What the Conducting and Supporting Ishangas are asked to fill in after a "
+            "program of this type."
+        ),
+    )
     setup_day_before = models.BooleanField(
         default=False,
         help_text=(

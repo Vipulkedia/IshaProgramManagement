@@ -412,10 +412,11 @@ class ProgramTypeAdmin(admin.ModelAdmin):
         "typical_duration_days",
         "slot_summary",
         "cr_can_edit_timings",
+        "feedback_form",
         "review_pending",
         "is_active",
     ]
-    list_filter = ["review_pending", "cr_can_edit_timings", "category", "is_active"]
+    list_filter = ["review_pending", "cr_can_edit_timings", "feedback_form", "category", "is_active"]
     search_fields = ["name", "mapping_note"]
     filter_horizontal = ["required_facilities"]
     inlines = [SlotTemplateInline, SessionTemplateInline]
@@ -632,6 +633,18 @@ class HandMessageAdmin(admin.ModelAdmin):
     """Messages coordinators send by hand to Ishangas they pick on the Ishangas page."""
 
     list_display = ["name", "subject", "is_active"]
+
+
+@admin.register(models.Feedback)
+class FeedbackAdmin(admin.ModelAdmin):
+    """Read here; reviewed on the Feedback page. Kept read-only so the reading room stays the one place."""
+
+    list_display = ["assignment", "submitted_at", "reviewed_at"]
+    list_filter = ["reviewed_at"]
+    readonly_fields = [f.name for f in models.Feedback._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
 
 
 @admin.register(models.TeacherNote)

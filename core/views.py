@@ -33,6 +33,7 @@ from . import (
     channels,
     dates,
     editing,
+    feedback,
     inviting,
     lifecycle,
     models,
@@ -1124,6 +1125,9 @@ def my_programs(request):
             "past": past[:PAST_PROGRAMS_SHOWN],
             "past_total": len(past),
             "invitations": inviting.open_invitations_for(teacher),
+            "feedback_owed": feedback.missing()
+            .filter(assignment__teacher=teacher)
+            .select_related("assignment__teacher_slot__program__program_type", "assignment__teacher_slot__program__centre"),
             "year": (
                 progress.for_teacher(teacher, today)
                 if progress.tracked(models.Teacher.objects.filter(pk=teacher.pk)).exists()
@@ -1867,6 +1871,161 @@ def my_profile(request):
             "extra": set(teacher.additional_centres.values_list("pk", flat=True)),
         },
     )
+
+
+# ---------------------------------------------------------------------------- feedback
+
+
+def feedback_form(request, token):
+    """The feedback form after a program. No sign-in, by design — like the invitation links.
+
+    The unguessable token is the authorisation, and all it can do is read and change one
+    person's answers about one program. They can come back and edit.
+    """
+    item = get_object_or_404(
+        models.Feedback.objects.select_related(
+            "assignment__teacher__person",
+            "assignment__teacher_slot__program__program_type",
+            "assignment__teacher_slot__program__centre",
+        ),
+        token=token,
+    )
+    assignment = item.assignment
+    program = assignment.teacher_slot.program
+    if assignment.withdrawn_at is not None or program.status == models.Program.Status.CANCELLED:
+        return render(request, "feedback_form.html", {"item": item, "program": program, "closed": True})
+
+    values = {**feedback.prefill(assignment), **item.answers}
+    errors, saved = {}, False
+    if request.method == "POST":
+        answers, errors = feedback.clean(assignment, request.POST)
+        values = {key: request.POST.get(key, "") for key in request.POST}
+        if not errors:
+            feedback.record(item, answers)
+            saved = True
+    return render(
+        request,
+        "feedback_form.html",
+        {
+            "item": item,
+            "program": program,
+            "sections": [
+                (key, title, [(q, values.get(q.key, ""), errors.get(q.key)) for q in questions])
+                for key, title, questions in feedback.sections_for(assignment)
+            ],
+            "values": values,
+            "errors": errors,
+            "saved": saved,
+        },
+    )
+
+
+FEEDBACK_TABS = [("review", "To review"), ("all", "All"), ("missing", "Missing")]
+
+
+@access.requires_any(STAFF, NURTURE)
+def feedback_room(request):
+    """The reading room: past programs on the left, one program's answers on the right.
+
+    Each question appears once with every Ishanga's answer beneath it; answers that raise
+    a flag are shown in red. Nurturing coordinators flag, mark reviewed and reopen;
+    staffing coordinators read.
+    """
+    programs = access.programs_for(request.user)
+    chosen_type = request.GET.get("type", "")
+    if chosen_type.isdigit():
+        programs = programs.filter(program_type_id=chosen_type)
+    groups = feedback.by_program(programs)
+    tabs = [
+        ("review", "To review", [g for g in groups if g.to_review]),
+        ("all", "All", groups),
+        ("missing", "Missing", [g for g in groups if g.missing]),
+    ]
+    which = request.GET.get("tab", "review")
+    if which not in {key for key, _, _ in tabs}:
+        which = "review"
+    shown = next(rows for key, _, rows in tabs if key == which)
+
+    selected = None
+    program_id = request.GET.get("program", "")
+    if program_id.isdigit():
+        selected = next((g for g in groups if g.program.pk == int(program_id)), None)
+        if selected is None:
+            # Not in this filter, or not theirs: look it up among what they may see.
+            program = get_object_or_404(programs, pk=program_id)
+            selected = next(iter(feedback.by_program(programs.filter(pk=program.pk))), None)
+    can_review = access.can(request.user, NURTURE)
+    board = answers = None
+    if selected is not None:
+        board, answers = feedback.board(selected.program)
+        if can_review:
+            models.Feedback.objects.filter(
+                pk__in=[f.pk for f in answers], first_seen_at__isnull=True
+            ).update(first_seen_at=timezone.now())
+        for row in selected.rows:
+            row.flag_labels = feedback.open_flags(row)
+
+    types = models.ProgramType.objects.exclude(
+        feedback_form=models.ProgramType.FeedbackForm.NONE
+    ).order_by("name")
+    return render(
+        request,
+        "feedback_room.html",
+        {
+            "nav": "feedback",
+            "tabs": [(key, label, len(rows)) for key, label, rows in tabs],
+            "which": which,
+            "groups": shown,
+            "selected": selected,
+            "board": board,
+            "can_review": can_review,
+            "types": types,
+            "chosen_type": chosen_type,
+        },
+    )
+
+
+@access.requires(NURTURE)
+@require_POST
+def feedback_review(request, pk):
+    """Flag for leadership, mark reviewed (clearing every flag), or reopen."""
+    item = get_object_or_404(
+        models.Feedback.objects.select_related("assignment__teacher_slot__program"), pk=pk
+    )
+    program = item.assignment.teacher_slot.program
+    access.check_program(request.user, VIEW, program)
+    by = access.person_for(request.user)
+    action = request.POST.get("action")
+    note = request.POST.get("note", "").strip()[:500]
+    now = timezone.now()
+    if action == "flag":
+        item.flag_note, item.flagged_by, item.flagged_at = note, by, now
+        item.reviewed_at = None
+        messages.success(request, "Flagged for leadership.")
+    elif action == "reviewed":
+        if not note:
+            messages.error(request, "Say what was done — it is kept with the feedback.")
+            return redirect(f"{reverse('feedback_room')}?program={program.pk}")
+        item.review_note, item.reviewed_by, item.reviewed_at = note, by, now
+        messages.success(request, "Marked reviewed.")
+    elif action == "reopen":
+        item.reviewed_at = None
+        messages.success(request, "Reopened.")
+    else:
+        raise Http404
+    item.save(update_fields=[
+        "flag_note", "flagged_by", "flagged_at", "review_note", "reviewed_by", "reviewed_at",
+    ])
+    return redirect(f"{reverse('feedback_room')}?program={program.pk}")
+
+
+@access.requires(NURTURE)
+@require_POST
+def feedback_remind(request, pk):
+    program = get_object_or_404(access.programs_for(request.user), pk=pk)
+    count = feedback.remind_now(program)
+    messages.success(request, f"Reminded {count} Ishanga(s)." if count else "Nobody is missing.")
+    return redirect(f"{reverse('feedback_room')}?program={program.pk}")
 
 
 # ------------------------------------------------------------------- signing in by link

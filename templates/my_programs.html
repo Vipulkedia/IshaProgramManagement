@@ -48,6 +48,23 @@
   </div>
 </div>
 
+{% if feedback_owed %}
+  <div class="card">
+    <div class="card-head">
+      <h2>How did it go?</h2>
+      <span class="note">two minutes each — it helps the next one go better</span>
+    </div>
+    <div class="card-body">
+      {% for f in feedback_owed %}
+        {% with p=f.assignment.teacher_slot.program %}
+          <p><a class="btn btn-primary btn-small" href="{% url 'feedback_form' f.token %}">Share feedback</a>
+          {{ p.program_type.name }}{% if p.centre %}, {{ p.centre.name }}{% endif %} &middot; {{ p.end_date|date:"j M" }}</p>
+        {% endwith %}
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+
 {% if invitations %}
   <div class="card">
     <div class="card-head">

@@ -33,6 +33,8 @@ class Notification(models.Model):
         NO_REPLY = "no_reply", "No reply yet"
         BY_HAND = "by_hand", "Message sent by hand"
         PULLED_OUT = "pulled_out", "A teacher pulled out"
+        FEEDBACK = "feedback", "Feedback request"
+        FEEDBACK_MISSING = "feedback_missing", "Feedback not shared"
 
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"

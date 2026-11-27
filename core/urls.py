@@ -18,6 +18,9 @@ urlpatterns = [
     path("teachers/<int:pk>/experienced/", views.toggle_experienced, name="toggle_experienced"),
     path("assignments/<int:pk>/attendance/", views.toggle_attendance, name="toggle_attendance"),
     path("my/profile/", views.my_profile, name="my_profile"),
+    path("feedback/", views.feedback_room, name="feedback_room"),
+    path("feedback/<int:pk>/review/", views.feedback_review, name="feedback_review"),
+    path("feedback/program/<int:pk>/remind/", views.feedback_remind, name="feedback_remind"),
     path("plan/suggest/", views.plan_suggest, name="plan_suggest"),
     path("plan/send/", views.plan_send, name="plan_send"),
     path("sign-in/", views.request_sign_in, name="request_sign_in"),
@@ -58,6 +61,7 @@ urlpatterns = [
         views.invitation_response,
         name="invitation_response",
     ),
+    path("feedback/<str:token>/", views.feedback_form, name="feedback_form"),
     path(
         "reconfirm/<str:token>/<str:decision>/",
         views.reconfirm_response,

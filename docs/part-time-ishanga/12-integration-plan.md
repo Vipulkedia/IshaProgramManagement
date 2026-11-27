@@ -1,6 +1,6 @@
 # Integration plan — part-time Ishanga scheduling into our system
 
-**Status:** being built on the `part-time-integration` branch. **Stage A built** (27 Nov 2026). **Stage B built** (28 Nov 2026). **Stage C built** (28 Nov 2026).
+**Status:** being built on the `part-time-integration` branch. **Stage A built** (27 Nov 2026). **Stage B built** (28 Nov 2026). **Stage C built** (28 Nov 2026). **Stage D built** (28 Nov 2026).
 **For:** Praful, and the technical volunteer who will build it.
 **Built on:** files 01–11 in this folder (their design) and our own system as it stands
 after the October review (`docs/workflow.md`).
@@ -318,7 +318,7 @@ puts the furthest-behind Ishanga first when all else is equal.
 | Where | What |
 |---|---|
 | `core/models/catalog.py` → `ProgramType` | Add `feedback_form`: Satsang / short note / none. |
-| New `core/models/feedback.py` | `FeedbackQuestion` (seeded with their questions, file 07), `Feedback` (one per assignment, answers stored together, submitted / edited time), `FeedbackReview` (flag note, reviewed note, who, when, first seen). |
+| New `core/models/feedback.py` | `Feedback` (one per assignment, answers stored together, submitted / edited time, flag note, reviewed note, who, when, first seen). *As built:* the questions live in `core/feedback.py`, not a table — they are their Google Form and change rarely. |
 | New `core/feedback.py` | Who owes feedback; the automatic flags; "no issue" answers (no, none, nil, n/a…). |
 | New pages | The form, reached by a no-login link (same idea as invitation links) or from the Ishanga's page. The reading room at `/feedback/`. |
 | `core/notify.py` + `Notification.Kind` + `core/wording.py` | New sweep for reminders on days 1, 3, 7 (`feedback-reminder-days`) and the escalation. A Telegram button opens the form. |

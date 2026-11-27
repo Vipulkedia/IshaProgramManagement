@@ -285,6 +285,26 @@ types → *Counts towards*); a run at the Online centre always counts online.
 Ishangas see their own year on their page, and can change their phone and the other
 centres they will go to under **My details**.
 
+### 6.4b Feedback after a program
+
+The day after a program ends, every Conducting and Supporting part-time Ishanga on it
+gets a link — on Telegram and by email — to a short form. It needs no sign-in, works on
+a phone in two or three steps, and they can change their answers later from the same
+link. They are reminded on days 3 and 7; on day 8 the region's nurturing coordinators
+get an email naming whoever has not shared. (Days are settings: `feedback-reminder-days`,
+`feedback-escalate-days`.)
+
+**Which form** is set on each program type in the back office (*Feedback form*): the
+Satsang form for Monthly Satsang; one box, "Share your experience", for practice
+correction and in-person IE; none for everything else. Change it there.
+
+**Feedback** in the menu is the reading room. Pick a program on the left; on the right,
+each question appears once with every Ishanga's answer under it. Answers in red raised
+a flag by themselves — setup late, an AV issue, a question they could not handle,
+corrections not given. Nurturing coordinators can **Flag for leadership**, **Mark
+reviewed** (say what was done; it clears the flags) and **Reopen**, and press **Remind
+those missing**. Staffing coordinators can read but not mark.
+
 ### 6.5 Milestones and status — mostly automatic now
 
 The system ticks most milestones and moves the status by itself:

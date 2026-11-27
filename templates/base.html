@@ -40,6 +40,7 @@
               <a href="{% url 'nurture_home' %}" class="{% if nav == 'nurture' %}active{% endif %}">Nurture</a>
             {% endif %}
             {% if me.can_staff or me.can_nurture %}
+              <a href="{% url 'feedback_room' %}" class="{% if nav == 'feedback' %}active{% endif %}">Feedback</a>
               <a href="{% url 'ishangas' %}" class="{% if nav == 'ishangas' %}active{% endif %}">Ishangas</a>
             {% endif %}
             {% if me.can_staff %}

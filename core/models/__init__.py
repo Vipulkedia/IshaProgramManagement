@@ -2,6 +2,7 @@
 
 from .access import Login
 from .briefing import BriefRecipient
+from .feedback import Feedback
 from .catalog import ProgramCategory, ProgramType, SessionTemplate, SlotTemplate
 from .notifications import (
     ChatAccount,
@@ -51,6 +52,7 @@ __all__ = [
     "CentreCoordinator",
     "ChatAccount",
     "Facility",
+    "Feedback",
     "HandMessage",
     "Invitation",
     "Language",

@@ -127,6 +127,9 @@ An Ishanga's year against the Yearly Target, worked out and never stored. In per
 **Hand Message**:
 A message an admin writes once ("Thank you for the year") for coordinators to send to Ishangas they tick on the Ishangas page. Nothing sends it by itself.
 
+**Feedback**:
+What a Conducting or Supporting part-time Ishanga shares after a program. Each Program Type says which form: the **Satsang form** (the region's Google Form, without the sadhana question), a **short note** ("Share your experience"), or **none**. Asked the day after, reminded on days 3 and 7, then the nurturing coordinators are told. Some answers raise a **flag** by themselves (setup late, AV issue, a question needing follow-up, corrections not given); a nurturing coordinator can also flag one for leadership. **Mark reviewed**, with what was done, clears the flags; **Reopen** brings them back. Read in the **reading room** (the Feedback page). Observing and Monitoring never fill one.
+
 **Ishanga Nurturing Coordinator**:
 The Role that looks after part-time Ishangas as people, in their Regions: who is behind their yearly target, who has gone quiet, who is newly trained, what their feedback says. They place nobody — that is the Staffing Coordinator's job. (The part-time design calls this the "Regional Coordination Team".)
 _Avoid_: Regional coordinator, coordination team

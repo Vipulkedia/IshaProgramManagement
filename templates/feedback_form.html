@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Feedback — Isha{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>How did it go?</h1>
+  <p>
+    {{ program.program_type.name }}{% if program.centre %} &middot; {{ program.centre.name }}{% endif %}
+    &middot; {{ program.start_date|date:"j F Y" }}
+  </p>
+</div>
+
+{% if closed %}
+  <div class="card"><div class="card-body">
+    <p>This feedback is no longer needed — the program was cancelled, or you were taken off it.</p>
+  </div></div>
+{% elif saved %}
+  <div class="card"><div class="card-body">
+    <p><strong>Thank you, {{ item.assignment.teacher.person.full_name }}.</strong> Your feedback is with the team.</p>
+    <p class="muted">You can change it any time from the same link.</p>
+    <p><a class="btn btn-small" href="{% url 'feedback_form' item.token %}">Change my answers</a></p>
+  </div></div>
+{% else %}
+  <p class="muted">Namaskaram {{ item.assignment.teacher.person.full_name }}. Questions marked * need an answer.{% if item.submitted_at %} You shared this on {{ item.submitted_at|date:"j M" }}; change anything and save again.{% endif %}</p>
+  {% if errors %}<p class="field-error">A few answers need another look — they are marked below.</p>{% endif %}
+
+  <form method="post" class="feedback-form{% if not errors %} stepped{% endif %}">
+    {% csrf_token %}
+    {% for key, title, fields in sections %}
+      <section class="card fb-step" data-step="{{ forloop.counter }}" {% if key == 'practice' %}data-only-if="ps"{% endif %}>
+        <div class="card-head"><h2>{{ title }}</h2>{% if sections|length > 1 %}<span class="note fb-count">step {{ forloop.counter }} of {{ sections|length }}</span>{% endif %}</div>
+        <div class="card-body">
+          {% for q, value, error in fields %}
+            <div class="fb-q{% if error %} has-error{% endif %}">
+              <label for="q-{{ q.key }}">{{ q.text }}{% if q.required %} *{% endif %}</label>
+              {% if q.kind == 'text' %}
+                <textarea id="q-{{ q.key }}" name="{{ q.key }}" rows="3" maxlength="3000">{{ value }}</textarea>
+              {% elif q.kind == 'number' %}
+                <div class="fb-counter">
+                  <button type="button" class="btn btn-small" data-step-by="-1" aria-label="One less">−</button>
+                  <input id="q-{{ q.key }}" name="{{ q.key }}" type="number" inputmode="numeric" min="0" max="10000" value="{{ value }}">
+                  <button type="button" class="btn btn-small" data-step-by="1" aria-label="One more">+</button>
+                </div>
+              {% else %}
+                <div class="fb-chips" role="radiogroup">
+                  {% for code, label in q.options %}
+                    <label class="fb-chip"><input type="radio" name="{{ q.key }}" value="{{ code }}" {% if value == code %}checked{% endif %}> {{ label }}</label>
+                  {% endfor %}
+                </div>
+              {% endif %}
+              {% if error %}<p class="field-error">{{ error }}</p>{% endif %}
+            </div>
+          {% endfor %}
+        </div>
+        <div class="card-foot fb-nav">
+          <button type="button" class="btn fb-back">Back</button>
+          <button type="button" class="btn btn-primary fb-next">Next</button>
+          <button type="submit" class="btn btn-primary fb-save">Share my feedback</button>
+        </div>
+      </section>
+    {% endfor %}
+  </form>
+
+  <script>
+  (function () {
+    var form = document.querySelector(".feedback-form");
+    if (!form) return;
+    form.querySelectorAll("[data-step-by]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var input = b.parentNode.querySelector("input");
+        var n = (parseInt(input.value, 10) || 0) + parseInt(b.dataset.stepBy, 10);
+        input.value = Math.max(0, n);
+      });
+    });
+    var steps = Array.prototype.slice.call(form.querySelectorAll(".fb-step"));
+    function wanted(step) {
+      if (step.dataset.onlyIf !== "ps") return true;
+      var yes = form.querySelector('input[name="ps"][value="yes"]');
+      return yes && yes.checked;
+    }
+    function live() { return steps.filter(wanted); }
+    var at = 0;
+    function show() {
+      var list = live();
+      if (at >= list.length) at = list.length - 1;
+      steps.forEach(function (s) {
+        var i = list.indexOf(s);
+        var stepped = form.classList.contains("stepped");
+        s.hidden = stepped ? i !== at : i === -1;
+        var last = i === list.length - 1;
+        s.querySelector(".fb-back").hidden = !stepped || i === 0;
+        s.querySelector(".fb-next").hidden = !stepped || last;
+        s.querySelector(".fb-save").hidden = stepped ? !last : !last;
+        var count = s.querySelector(".fb-count");
+        if (count) count.textContent = "step " + (i + 1) + " of " + list.length;
+      });
+    }
+    form.addEventListener("click", function (e) {
+      if (e.target.classList.contains("fb-next")) { at += 1; show(); window.scrollTo(0, 0); }
+      if (e.target.classList.contains("fb-back")) { at -= 1; show(); window.scrollTo(0, 0); }
+    });
+    form.addEventListener("change", function (e) { if (e.target.name === "ps") show(); });
+    show();
+  })();
+  </script>
+{% endif %}
+{% endblock %}

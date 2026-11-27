@@ -172,6 +172,8 @@ Deadline = min(sent + 7 days, program start − 2 days). Each invitation is queu
 
 **teacher_note** — `teacher_id, text, by (person), at` — a nurturing coordinator's notes; making somebody inactive or experienced writes one too. `teacher` also gains `additional_centres` (many-to-many, same region) and `experienced_override`.
 
+**feedback** — `assignment_id (one-to-one), token, answers (JSON), created_at, submitted_at, edited_at, first_seen_at, flag_note, flagged_by, flagged_at, review_note, reviewed_by, reviewed_at` — made the day after a program for each Conducting and Supporting part-time Ishanga; empty `submitted_at` means still missing. The questions are in `core/feedback.py`. `program_type.feedback_form` — `'satsang'|'note'|'none'`.
+
 **hand_message** — `name, subject, body, is_active` — messages coordinators send by hand; `{name}` and `{team}` filled in.
 
 `program_type.counts_towards` — `'in_person'|'online'|'none'`: which yearly target its programs count towards. The targets themselves are settings (`in-person-target`, `in-person-period`, `online-target-per-month`, `count-observing`), per region. Progress is computed in `core/progress.py`, never stored.

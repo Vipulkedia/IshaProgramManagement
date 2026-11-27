@@ -388,13 +388,17 @@ def queue_weblisted(today=None):
 
 
 def invitation_context(invitation):
+    from .inviting import setup_day
+
     slot = invitation.teacher_slot
+    setup = setup_day(invitation.teacher, invitation.program)
     return wording.context_for(
         invitation.program,
         invitation.teacher.person,
         role_word=role_word_for(invitation.teacher, slot.required_training),
         role=slot.get_role_display().lower(),
         deadline=wording.deadline_words(invitation.deadline_at),
+        setup=f"Setup is on {wording.day(setup)}, in the afternoon." if setup else "",
     )
 
 
@@ -410,11 +414,12 @@ def invitation_message(invitation, channel=wording.CHAT):
 
 
 def invitation_actions(invitation):
+    """Accept answers inside Telegram. Decline opens a page, because it needs a reason."""
     accept = channels.site_url(f"/reply/{invitation.token}/accept/")
     decline = channels.site_url(f"/reply/{invitation.token}/decline/")
     return [
         Action("Accept", url=accept, callback=f"inv:accept:{invitation.pk}"),
-        Action("Decline", url=decline, callback=f"inv:decline:{invitation.pk}"),
+        Action("Can't make it", url=decline),
     ]
 
 
@@ -543,6 +548,103 @@ def queue_slot_open(slot, teacher, reason, next_step, *, dedupe, invitation=None
             send_by=Notification.Channel.EMAIL,
         )
         queued += bool(row)
+    return queued
+
+
+def queue_pulled_out(assignment):
+    """Tell staffing that a teacher has pulled out, and why.
+
+    An emergency — a week out or closer — goes on every channel they can be reached on,
+    because somebody has to act today. An earlier pull-out goes by email.
+    """
+    program = assignment.teacher_slot.program
+    slot = assignment.teacher_slot
+    queued = 0
+    for person in access.staffing_audience(program):
+        context = wording.context_for(
+            program,
+            person,
+            teacher=assignment.teacher.person.full_name,
+            reason=assignment.withdrawal_reason,
+            role=slot.get_role_display().lower(),
+            urgency=(
+                f"This is an emergency: the program starts {starts_in(program)}."
+                if assignment.is_emergency
+                else ""
+            ),
+        )
+        fields = dict(
+            **worded("pulled_out", context),
+            scheduled_for=timezone.now(),
+            program=program,
+        )
+        key = f"pulled:{assignment.pk}:{person.pk}"
+        if assignment.is_emergency:
+            queued += bool(
+                queue_everywhere(Notification.Kind.PULLED_OUT, person, dedupe_key=key, **fields)
+            )
+        else:
+            queued += bool(
+                queue(
+                    Notification.Kind.PULLED_OUT,
+                    person,
+                    dedupe_key=key,
+                    send_by=Notification.Channel.EMAIL,
+                    **fields,
+                )
+            )
+    return queued
+
+
+def starts_in(program, today=None):
+    days = (program.start_date - (today or timezone.localdate())).days
+    return "today" if days <= 0 else "tomorrow" if days == 1 else f"in {days} days"
+
+
+def queue_no_reply_alerts(now=None):
+    """Tell staffing, once, about each request with no answer for five days.
+
+    The teacher has already been nudged; this is for a person to pick up the phone, or
+    ask somebody else.
+    """
+    now = now or timezone.now()
+    queued = 0
+    pending = Invitation.objects.filter(
+        status=Invitation.Status.PENDING, sent_at__isnull=False
+    ).select_related(
+        "teacher__person",
+        "teacher_slot",
+        "teacher_slot__program",
+        "teacher_slot__program__program_type",
+        "teacher_slot__program__centre",
+        "teacher_slot__program__region",
+    )
+    for invitation in pending:
+        program = invitation.teacher_slot.program
+        wait = Setting.get_int("no-reply-alert-days", 5, region=program.region_id)
+        days = (now - invitation.sent_at).days
+        if days < wait:
+            continue
+        for person in access.staffing_audience(program):
+            context = wording.context_for(
+                program,
+                person,
+                teacher=invitation.teacher.person.full_name,
+                role=invitation.teacher_slot.get_role_display().lower(),
+                days_waiting=str(days),
+                deadline=wording.deadline_words(invitation.deadline_at),
+            )
+            row = queue(
+                Notification.Kind.NO_REPLY,
+                person,
+                **worded("no_reply", context),
+                scheduled_for=now,
+                program=program,
+                invitation=invitation,
+                dedupe_key=f"noreply:{invitation.pk}:{person.pk}",
+                send_by=Notification.Channel.EMAIL,
+            )
+            queued += bool(row)
     return queued
 
 
@@ -703,30 +805,6 @@ def queue_reconfirm(assignment, before):
     )
 
 
-def open_call_actions(person, limit=8):
-    """A sign-in button to the open-call page, and a Take button per open date.
-
-    Worked out as the message goes, not when it was queued, so a date taken in the
-    meantime is not offered. The page link signs them in on the way; the Take buttons
-    work inside Telegram with no sign-in at all.
-    """
-    from . import open_call, signin
-
-    teacher = getattr(person, "teacher", None)
-    if teacher is None:
-        return []
-    actions = []
-    login = signin.login_for_person(person)
-    if login is not None:
-        actions.append(Action("See and pick dates", url=signin.link_for(login.user, "/my/open-call/")))
-    for program in open_call.programs_for(teacher)[:limit]:
-        where = program.centre.name if program.centre else "online"
-        actions.append(
-            Action(f"Take {program.start_date:%d %b} · {where}", callback=f"oc:take:{program.pk}")
-        )
-    return actions
-
-
 def reconfirm_actions(assignment):
     yes = channels.site_url(f"/reconfirm/{assignment.reconfirm_token}/yes/")
     no = channels.site_url(f"/reconfirm/{assignment.reconfirm_token}/no/")
@@ -770,12 +848,6 @@ def queue_sign_in(person, chat_allowed=False):
     )
 
 
-def open_call_monthly(today=None):
-    from . import open_call
-
-    return open_call.announce_monthly(today)
-
-
 def queue_all(today=None):
     """Every sweep, in one call. What the cron actually runs.
 
@@ -787,12 +859,12 @@ def queue_all(today=None):
     return {
         "statuses brought up to date": lifecycle.sync_all(today),
         "venue reminders": queue_venue_reminders(today),
-        "open call lists": open_call_monthly(today),
         "stage alerts": queue_stage_alerts(today),
         "program reminders": queue_program_reminders(today),
         "weblisted": queue_weblisted(today),
         "invitation nudges": queue_invitation_nudges(),
         "invitations expired": expire_invitations(),
+        "no-reply alerts": queue_no_reply_alerts(),
     }
 
 
@@ -812,8 +884,6 @@ def render(notification):
         login = getattr(notification.person, "login", None)
         if login is not None:
             actions = [Action("Sign in", url=signin.link_for(login.user))]
-    elif notification.kind == Notification.Kind.OPEN_CALL:
-        actions = open_call_actions(notification.person)
     elif notification.kind == Notification.Kind.RECONFIRM and notification.program_id:
         assignment = Assignment.objects.filter(
             teacher__person=notification.person,
@@ -848,15 +918,6 @@ def render_for(notification):
     """
     base = render(notification)
     email_actions = base.actions
-    if notification.kind == Notification.Kind.OPEN_CALL:
-        # The email copy points at the page rather than signing in: emails get forwarded,
-        # and a forwarded sign-in link is somebody else's login. The chat copy is in the
-        # person's own Telegram, so it may carry one.
-        email_actions = [
-            Action(a.label, url=channels.site_url("/my/open-call/")) if "/sign-in/" in a.url else a
-            for a in base.actions
-            if a.url
-        ]
 
     def message_for(channel_name):
         if channel_name == Notification.Channel.EMAIL:

@@ -3,7 +3,84 @@
 
 {% block content %}
 <div class="page-head">
-  <h1>Slots without a teacher</h1>
+  <h1>Today</h1>
+  <p>What needs you now — each with its fix beside it — then every seat still empty.</p>
+</div>
+
+{% if emergencies %}
+  <div class="card">
+    <div class="card-head"><h2>Emergencies</h2><span class="note">pulled out within a week — the seat is empty</span></div>
+    <div class="card-body">
+      {% for row in emergencies %}
+        {% with program=row.teacher_slot.program %}
+          <div class="today-item is-danger">
+            <p>
+              <strong>{{ row.teacher.person.full_name }}</strong> pulled out of
+              <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a>
+              &middot; {{ program.centre.name|default:"online" }} &middot; {{ program.start_date|date:"D j M" }}
+              &middot; {{ row.teacher_slot.get_role_display|lower }}
+            </p>
+            <p class="sub">“{{ row.withdrawal_reason }}”</p>
+            {% include "_best_free.html" with slot=row.teacher_slot best=row.best %}
+            <form method="post" action="{% url 'keep_assignment' row.pk %}" style="display:inline">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url 'staffing' %}">
+              <button class="btn btn-small" type="submit" title="They can come after all">Keep {{ row.teacher.person.full_name }}</button>
+            </form>
+          </div>
+        {% endwith %}
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+
+{% if short %}
+  <div class="card">
+    <div class="card-head"><h2>Short</h2><span class="note">sent, coming up in 30 days, a required seat nobody is asked for</span></div>
+    <div class="card-body">
+      {% for slot in short %}
+        <div class="today-item is-warn">
+          <p>
+            <a class="row-link" href="{% url 'program_detail' slot.program.pk %}">{{ slot.program.program_type.name }}</a>
+            &middot; {{ slot.program.centre.name|default:"online" }} &middot; {{ slot.program.start_date|date:"D j M" }}
+            &middot; needs a {{ slot.get_role_display|lower }}
+          </p>
+          {% include "_best_free.html" with slot=slot best=slot.best %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+
+{% if unanswered %}
+  <div class="card">
+    <div class="card-head"><h2>No reply</h2><span class="note">oldest first — a phone call may help</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Who</th><th>Program</th><th class="num">Waiting</th><th>Runs out</th><th></th></tr></thead>
+        <tbody>
+          {% for invitation in unanswered %}
+            {% with program=invitation.teacher_slot.program %}
+              <tr>
+                <td>
+                  {{ invitation.teacher.person.full_name }}
+                  {% if invitation.teacher.person.whatsapp_number %}<span class="sub"><a href="tel:{{ invitation.teacher.person.whatsapp_number }}">{{ invitation.teacher.person.whatsapp_number }}</a></span>{% endif %}
+                </td>
+                <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a> <span class="sub">{{ program.centre.name|default:"online" }} &middot; {{ program.start_date|date:"j M" }}</span></td>
+                <td class="num">{{ invitation.days_waiting }} days</td>
+                <td class="nowrap">{{ invitation.deadline_at|date:"j M" }}</td>
+                <td class="num"><a class="btn btn-small" href="{% url 'slot_detail' invitation.teacher_slot.pk %}">Record a reply or ask someone else</a></td>
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}
+
+<div class="page-head">
+  <h2>Seats without a teacher</h2>
   <p>
     {{ slots|length }} open slot{{ slots|length|pluralize }} on programs in the next three months
     {% if awaiting_reply %} &middot; {{ awaiting_reply }} invitation{{ awaiting_reply|pluralize }} awaiting a reply{% endif %}
@@ -41,7 +118,9 @@
               <td>{{ slot.get_role_display }}</td>
               <td>{{ slot.required_training.name|default:"—" }}</td>
               <td>
-                {% if slot.pending %}
+                {% if slot.pending and slot.pending.is_draft %}
+                  <span class="pill pill-quiet">draft: {{ slot.pending.teacher.person.full_name }}</span>
+                {% elif slot.pending %}
                   <span class="pill pill-warn">asked {{ slot.pending.teacher.person.full_name }}</span>
                 {% elif slot.unresolved_teacher_name %}
                   <span class="pill pill-warn">{{ slot.unresolved_teacher_name }}</span>

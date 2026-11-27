@@ -217,7 +217,15 @@
 
 <div class="two-col">
   <div class="card">
-    <div class="card-head"><h2>Teachers</h2></div>
+    <div class="card-head">
+      <h2>Teachers</h2>
+      {% if can_staff and drafts %}
+        <form method="post" action="{% url 'send_program' program.pk %}" style="display:inline">
+          {% csrf_token %}
+          <button class="btn btn-small btn-primary" type="submit" title="Each drafted Ishanga is asked, on Telegram and by email">Send {{ drafts }} draft{{ drafts|pluralize }}</button>
+        </form>
+      {% endif %}
+    </div>
     {% if slots %}
       <div class="table-wrap">
         <table>
@@ -227,25 +235,35 @@
           <tbody>
             {% for slot in slots %}
               <tr>
-                <td>{{ slot.get_role_display }}</td>
+                <td>
+                  {{ slot.get_role_display }}
+                  {% if not slot.is_required %}<span class="sub">extra seat</span>{% endif %}
+                </td>
                 <td>{{ slot.required_training.name|default:"—" }}</td>
                 <td>
                   {% for assignment in slot.live_assignments %}
                     <a class="row-link" href="{% url 'teacher_detail' assignment.teacher.pk %}">{{ assignment.teacher.person.full_name }}</a>
                     {% if assignment.awaiting_reconfirm %}<span class="pill pill-warn">asked to confirm the new dates</span>{% endif %}
-                    {% if assignment.picked_by_teacher %}<span class="pill pill-teal">picked from the open call</span>{% endif %}
                     {% if can_staff %}
-                      <form method="post" action="{% url 'take_off' assignment.pk %}" style="display:inline"
-                            onsubmit="return confirm('Take {{ assignment.teacher.person.full_name|escapejs }} off this slot? The place opens again.');">
-                        {% csrf_token %}
-                        <button class="btn btn-small" type="submit">Take off</button>
-                      </form>
+                      <details class="inline-form">
+                        <summary class="btn btn-small">Take off</summary>
+                        <form method="post" action="{% url 'remove_assignment' assignment.pk %}">
+                          {% csrf_token %}
+                          <input type="text" name="reason" required maxlength="300" placeholder="Why? (kept in the history)">
+                          <button class="btn btn-small" type="submit">Take {{ assignment.teacher.person.full_name }} off</button>
+                        </form>
+                      </details>
                     {% endif %}
                   {% empty %}
                     {% if slot.open_invitations %}
                       {% for invitation in slot.open_invitations %}
-                        <span class="pill pill-warn">asked {{ invitation.teacher.person.full_name }}</span>
-                        <span class="sub">waiting for a reply</span>
+                        {% if invitation.is_draft %}
+                          <span class="pill pill-quiet">draft: {{ invitation.teacher.person.full_name }}</span>
+                          <span class="sub">not sent yet</span>
+                        {% else %}
+                          <span class="pill pill-warn">asked {{ invitation.teacher.person.full_name }}</span>
+                          <span class="sub">waiting for a reply</span>
+                        {% endif %}
                       {% endfor %}
                     {% elif slot.unresolved_teacher_name %}
                       <span class="pill pill-warn">{{ slot.unresolved_teacher_name }}</span>
@@ -258,6 +276,12 @@
                 <td class="num">
                   {% if not slot.live_assignments and can_staff %}
                     <a class="btn btn-small" href="{% url 'slot_detail' slot.pk %}">Find a teacher</a>
+                    {% if not slot.is_required and not slot.open_invitations %}
+                      <form method="post" action="{% url 'remove_seat' slot.pk %}" style="display:inline">
+                        {% csrf_token %}
+                        <button class="btn btn-small" type="submit" title="Remove this extra seat">&times;</button>
+                      </form>
+                    {% endif %}
                   {% endif %}
                 </td>
               </tr>
@@ -267,6 +291,17 @@
       </div>
     {% else %}
       <div class="empty">No teacher slots set up for this program.</div>
+    {% endif %}
+    {% if can_staff %}
+      <form method="post" action="{% url 'add_seat' program.pk %}" class="card-body seat-add">
+        {% csrf_token %}
+        <label for="role">Add a seat</label>
+        <select id="role" name="role">
+          {% for value, label in extra_roles %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-small" type="submit">Add</button>
+        <span class="sub">Extra seats are welcome but never leave the program short.</span>
+      </form>
     {% endif %}
   </div>
 
@@ -290,4 +325,25 @@
     </div>
   </div>
 </div>
+{% if events %}
+  <div class="card">
+    <div class="card-head"><h2>Staffing history</h2><span class="note">who was placed, asked, and why anybody came off</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>When</th><th>What</th><th>Who</th><th>Why</th><th>By</th></tr></thead>
+        <tbody>
+          {% for event in events %}
+            <tr>
+              <td class="nowrap">{{ event.at|date:"j M, g:i a" }}</td>
+              <td>{% if event.kind == 'emergency' %}<span class="pill pill-danger">{{ event.get_kind_display }}</span>{% else %}{{ event.get_kind_display }}{% endif %}</td>
+              <td>{{ event.teacher.person.full_name|default:"—" }}</td>
+              <td>{{ event.note|default:"" }}</td>
+              <td>{{ event.by.full_name|default:"" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}
 {% endblock %}

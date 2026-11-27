@@ -788,3 +788,67 @@ td .sub {
 .field-tick label { flex-direction: row; display: flex; gap: 8px; align-items: center; text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--ink); font-weight: 600; }
 .field textarea { width: 100%; box-sizing: border-box; }
 .message-preview { white-space: pre-wrap; font: inherit; font-size: 14px; margin: 0; background: var(--paper); border: 1px solid var(--stone); border-radius: var(--radius); padding: 14px; }
+
+/* ============================================================ placing Ishangas
+ * One colour, one meaning, everywhere a seat is drawn: grey dashed is empty, teal
+ * dashed a draft nobody has seen, amber waiting for an answer, green confirmed, red a
+ * required seat still empty after the program was sent. */
+
+.plan-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
+.plan-tabs a {
+  padding: 6px 14px; border: 1px solid var(--stone); border-radius: 100px;
+  background: var(--surface); color: var(--ink-soft); text-decoration: none; font-size: 13px;
+}
+.plan-tabs a.active { background: var(--saffron); border-color: var(--saffron); color: #fff; }
+
+.seats { display: flex; flex-wrap: wrap; gap: 8px; }
+.seat {
+  display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 3px;
+  border-radius: 100px; text-decoration: none; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--stone); max-width: 100%;
+}
+.seat-dot {
+  flex: none; width: 26px; height: 26px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; border: 2px dashed var(--stone-strong); background: var(--sand);
+}
+.seat-text { display: inline-flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.seat-role { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-faint); }
+.seat-who { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat-empty .seat-dot, .seat-extra .seat-dot { border-style: dashed; }
+.seat-extra { opacity: 0.75; }
+.seat-draft .seat-dot { border: 2px dashed var(--teal); background: var(--teal-tint); color: var(--teal); }
+.seat-waiting .seat-dot { border: 2px solid var(--warn); background: var(--warn-tint); color: var(--warn); }
+.seat-confirmed .seat-dot { border: 2px solid var(--ok); background: var(--ok-tint); color: var(--ok); }
+.seat-short { border-color: var(--danger-line); }
+.seat-short .seat-dot { border: 2px dashed var(--danger); background: var(--danger-tint); }
+.seat-short .seat-who { color: var(--danger); }
+.seat-legend { padding-right: 12px; margin: 0 6px 6px 0; font-size: 12px; }
+.seat-legend .seat-dot { width: 16px; height: 16px; }
+.legend { display: flex; flex-wrap: wrap; color: var(--ink-quiet); }
+
+.plan-state {
+  display: inline-block; padding: 2px 9px; border-radius: 100px; font-size: 11.5px; font-weight: 600;
+  background: var(--sand); color: var(--ink-quiet); border: 1px solid var(--stone);
+}
+.plan-state-short { background: var(--danger-tint); color: var(--danger); border-color: var(--danger-line); }
+.plan-state-draft { background: var(--teal-tint); color: var(--teal); border-color: var(--teal-line); }
+.plan-state-waiting { background: var(--warn-tint); color: var(--warn); border-color: var(--warn-line); }
+.plan-state-confirmed { background: var(--ok-tint); color: var(--ok); border-color: var(--ok-line); }
+
+.today-item { padding: 12px 14px; border-left: 3px solid var(--stone); margin-bottom: 12px; background: var(--paper); }
+.today-item.is-danger { border-left-color: var(--danger); }
+.today-item.is-warn { border-left-color: var(--warn); }
+.today-item p { margin: 0 0 6px; }
+.best-free { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+
+.inline-form { display: inline-block; }
+.inline-form summary { list-style: none; cursor: pointer; display: inline-block; }
+.inline-form summary::-webkit-details-marker { display: none; }
+.inline-form[open] form { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.seat-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--stone); }
+
+@media (max-width: 620px) {
+  .seat-text .seat-who { max-width: 9em; }
+  .plan-table th:nth-child(3), .plan-table td:nth-child(3) { display: none; }
+}

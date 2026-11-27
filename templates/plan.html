@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Plan {{ month|date:"F Y" }} — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Plan &middot; {{ month|date:"F Y" }}</h1>
+  <p>
+    <a class="btn btn-small" href="?month={{ previous|date:'Y-m' }}{% if chosen %}&amp;type={{ chosen.pk }}{% endif %}">&larr; {{ previous|date:"M" }}</a>
+    <a class="btn btn-small" href="?month={{ following|date:'Y-m' }}{% if chosen %}&amp;type={{ chosen.pk }}{% endif %}">{{ following|date:"M" }} &rarr;</a>
+    One month, one kind of program. Tap a seat to see who could take it.
+  </p>
+</div>
+
+{% if types %}
+  <nav class="plan-tabs" aria-label="Program types this month">
+    {% for t in types %}
+      <a href="?month={{ month|date:'Y-m' }}&amp;type={{ t.pk }}" class="{% if chosen and t.pk == chosen.pk %}active{% endif %}">{{ t.name }}</a>
+    {% endfor %}
+  </nav>
+{% endif %}
+
+{% if rows %}
+  <div class="card">
+    <div class="card-head">
+      <h2>{{ chosen.name }}</h2>
+      <span class="note">
+        <form method="post" action="{% url 'plan_suggest' %}" style="display:inline">
+          {% csrf_token %}
+          <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+          <input type="hidden" name="type" value="{{ chosen.pk }}">
+          <button class="btn btn-small" type="submit" title="Fills every empty required seat more than two weeks out with the best free name, as a draft. Nobody is told.">Suggest a draft</button>
+        </form>
+        {% if draft_total %}
+          <a class="btn btn-small btn-primary" href="{% url 'plan_send' %}?month={{ month|date:'Y-m' }}&amp;type={{ chosen.pk }}">Check and send {{ draft_total }} draft{{ draft_total|pluralize }}</a>
+        {% endif %}
+      </span>
+    </div>
+    <div class="table-wrap">
+      <table class="plan-table">
+        <thead><tr><th>Date</th><th>Where</th><th>State</th><th>Seats</th><th></th></tr></thead>
+        <tbody>
+          {% for row in rows %}
+            {% with program=row.program %}
+              <tr>
+                <td class="nowrap">{{ program.start_date|date:"D j M" }}</td>
+                <td>
+                  <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.centre.name|default:"Online" }}</a>
+                  {% if program.language %}<span class="sub">{{ program.language.name }}</span>{% endif %}
+                </td>
+                <td><span class="plan-state plan-state-{{ row.state }}">{{ row.label }}</span></td>
+                <td>
+                  <div class="seats">
+                    {% for seat in row.seats %}
+                      <a class="seat seat-{{ seat.state }}" href="{% url 'slot_detail' seat.slot.pk %}"
+                         title="{{ seat.slot.get_role_display }}: {% if seat.who %}{{ seat.who.person.full_name }} — {% endif %}{{ seat.label }}">
+                        <span class="seat-dot">{% if seat.who %}{{ seat.who.person.full_name|slice:":1" }}{% endif %}</span>
+                        <span class="seat-text">
+                          <span class="seat-role">{{ seat.slot.get_role_display }}</span>
+                          <span class="seat-who">{% if seat.who %}{{ seat.who.person.full_name }}{% else %}{{ seat.label }}{% endif %}</span>
+                        </span>
+                      </a>
+                    {% endfor %}
+                  </div>
+                </td>
+                <td class="num">
+                  {% if row.drafts %}
+                    <form method="post" action="{% url 'send_program' program.pk %}" style="display:inline">
+                      {% csrf_token %}
+                      <input type="hidden" name="next" value="{% url 'plan' %}?month={{ month|date:'Y-m' }}&type={{ chosen.pk }}">
+                      <button class="btn btn-small" type="submit">Send</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <p class="legend">
+    {% for key, label in seat_states.items %}
+      <span class="seat seat-{{ key }} seat-legend"><span class="seat-dot"></span><span class="seat-text">{{ label }}</span></span>
+    {% endfor %}
+  </p>
+{% else %}
+  <div class="empty">No programs you look after start in {{ month|date:"F Y" }}.</div>
+{% endif %}
+{% endblock %}

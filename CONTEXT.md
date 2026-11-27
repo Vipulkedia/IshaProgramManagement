@@ -92,10 +92,13 @@ The third rung, and the entry point to Inner Engineering. Only from here upwards
 The fourth and fifth rungs, for the four-day and seven-day Inner Engineering formats. IE 7D is the top of the progression and carries every rung below it.
 
 **Eligibility**:
-Whether a teacher may fill a given Teacher Slot. Computed, never stored. Hard gates: qualification (HY Programs require an HYT; other slots require the slot's required Training) and language. Geography is a soft preference — nearby teachers sort first, but distant ones are never hidden, since teachers travel.
+Whether a teacher may fill a given Teacher Slot. Computed, never stored. Hard gates: active; serving the Program's Region; qualification (HY Programs require an HYT; other slots require the slot's required Training); language; not **Newly Trained** for a Conducting or Monitoring seat; and not already on another Program those days. Everything else is soft: Blackout Dates and geography sort people lower but never hide them, since teachers travel.
+
+**Newly Trained**:
+An Ishanga who got their highest progression rung within the last year and has never yet conducted or supported. They may support, practise-correct and observe, but not conduct or monitor. Somebody whose training date is not recorded is *not* newly trained — missing data must not hold anybody back. An Ishanga Nurturing Coordinator can mark somebody **experienced** to clear it early.
 
 **Teacher Slot**:
-One teacher position on a Program: a role (Conducting or Supporting) plus its own required Training. Today's schedule records one Conducting and one Supporting teacher per program; the model allows up to 5 slots. The Program Type carries a default slot template; each Program copies it at creation and coordinators may adjust for that run.
+One teacher position on a Program — a **seat**: a role (Conducting, Supporting, Practice correction, **Observing** or **Monitoring**) plus its own required Training, and whether it is **required**. Required seats come from the Program Type's slot template and are what "Staffed" counts. A coordinator may add **extra** seats to any Program — another supporter, a newly trained Ishanga observing to learn, an experienced one monitoring them — which are welcome but never leave a Program short. A Monthly Satsang needs one Conducting (Satsang) and at least one Supporting (SPS) Ishanga, and its Satsang Ishangas also give the **setup day** before.
 _Avoid_: Vacancy, opening, C/S Ishanga
 
 ### People & roles
@@ -186,16 +189,23 @@ Computed, never stored: a Venue suits a Program Type when it offers every requir
 ### Assignment workflow
 
 **Invitation**:
-A request to one specific teacher to fill one Teacher Slot. Sent the moment a coordinator chooses the teacher — choosing *is* inviting — on Telegram and by email both. Exactly one Invitation is outstanding per slot at a time. Nudged on day 3 and day 6, expires on day 7, and never runs later than two days before the program. A decline or expiry emails the Admins and the Staffing Coordinators who cover the program. States: Pending → Accepted, Declined, or Expired.
+A request to one specific teacher to fill one Teacher Slot. Placing a teacher on a Program more than two weeks away that has not been sent yet makes a **Draft** the teacher cannot see; the coordinator presses **Send** — one Program, or a month's worth from the Plan — and each Draft becomes a request. Closer in, or once the Program has been sent, placing somebody asks them at once. Requests go on Telegram and by email both. Exactly one Invitation is open per slot at a time. Nudged on day 3 and day 6, expires on day 7, and never runs later than two days before the program; after five days with no answer the Staffing Coordinators are told. Declining needs a reason, which staffing is sent. States: Draft → Pending → Accepted, Declined, or Expired.
 _Avoid_: Request, offer, schedule email
 
 **Shortlist**:
 A ranked list of candidate teachers a coordinator prepares for a Teacher Slot. When an Invitation is declined or expires, the system proposes the next candidate and waits for one-click coordinator approval — teacher selection is sensitive, so the system never sends an Invitation without a human go-ahead.
 _Avoid_: Queue, backup list
 
-**Open Call**:
-How Sadhana Support programs are staffed. The next three months of them go to every SPS and Satsang Ishanga — when programs are added, and on the 1st of each month — and each picks the dates they can do. First to pick gets it; the date is then taken for everyone else, and the Staffing Coordinators are emailed. The one way a teacher is assigned without a coordinator choosing them. A coordinator can still take somebody off, which opens the date again.
-_Avoid_: Broadcast, sign-up sheet
+**Plan**:
+The staffing coordinator's month view: one month, one Program Type, every Program a row of seats — grey dashed empty, teal dashed a Draft, amber waiting for an answer, green confirmed, red a required seat still empty after sending. **Suggest a draft** fills every empty required seat more than two weeks out with the best free name, nobody placed twice on one day; the coordinator adjusts, then sends.
+
+**Today**:
+The staffing coordinator's first screen: **emergencies** (a teacher pulled out within a week), Programs in the next 30 days that are **short** after sending, and requests with **no reply** for five days — each with the three best free people and a one-tap Ask.
+
+**Emergency**:
+A teacher pulling out of a Program they accepted, within a week of it. Staffing is told at once on every channel; it stays on Today until the seat is filled, or the teacher is **kept** after all. Pulling out further ahead is not an emergency, and is emailed. Either way the teacher gives a reason, and the seat opens.
+
+(The **Open Call** — first to pick a date gets it — was switched off in November 2026: the team now places Ishangas.)
 
 **Assignment**:
 The confirmed pairing of a Teacher and a Teacher Slot, created when an Invitation is accepted. Triggers automatic reminders and appears in the teacher's schedule.
@@ -210,7 +220,7 @@ One person's answer on a Program Brief — Confirmed, Yet to confirm, or a Probl
 _Avoid_: Acknowledgement, RSVP, accept
 
 **Blackout Dates**:
-Days a teacher has said they *cannot* teach. How full-time teachers tell us about their time, since they are free unless they say otherwise. A blackout is the one date fact that stops a coordinator choosing somebody.
+Days a teacher has said they *cannot* teach — "days away". A soft rule: the teacher sorts lower and is marked "marked those days away", and a coordinator may still place them, with a reason that is kept in the staffing history.
 _Avoid_: Leave, time off
 
 **Available Dates**:

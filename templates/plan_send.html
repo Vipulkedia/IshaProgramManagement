@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Send drafts — {{ month|date:"F Y" }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Send {{ drafts|length }} draft{{ drafts|length|pluralize }}</h1>
+  <p>{{ chosen.name }} &middot; {{ month|date:"F Y" }}. Each person below is asked on Telegram and by email, and has a week to answer.</p>
+</div>
+
+{% if drafts %}
+  <div class="two-col">
+    <div class="card">
+      <div class="card-head"><h2>By program</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Where</th><th>Seat</th><th>Who</th></tr></thead>
+          <tbody>
+            {% for invitation in drafts %}
+              {% with program=invitation.teacher_slot.program %}
+                <tr>
+                  <td class="nowrap">{{ program.start_date|date:"D j M" }}</td>
+                  <td>{{ program.centre.name|default:"Online" }}</td>
+                  <td>{{ invitation.teacher_slot.get_role_display }}</td>
+                  <td>{{ invitation.teacher.person.full_name }}</td>
+                </tr>
+              {% endwith %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>By Ishanga</h2><span class="note">how many each is being asked for</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Who</th><th class="num">Requests</th><th>Dates</th></tr></thead>
+          <tbody>
+            {% for teacher, invitations in by_person %}
+              <tr>
+                <td>{{ teacher.person.full_name }}</td>
+                <td class="num">{{ invitations|length }}</td>
+                <td>{% for invitation in invitations %}{{ invitation.teacher_slot.program.start_date|date:"j M" }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+    <input type="hidden" name="type" value="{{ chosen.pk }}">
+    <button class="btn btn-primary" type="submit">Send all {{ drafts|length }}</button>
+    <a class="btn" href="{% url 'plan' %}?month={{ month|date:'Y-m' }}&amp;type={{ chosen.pk }}">Back to the plan</a>
+  </form>
+{% else %}
+  <div class="empty">No drafts to send this month. <a href="{% url 'plan' %}?month={{ month|date:'Y-m' }}">Back to the plan</a></div>
+{% endif %}
+{% endblock %}

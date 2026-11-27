@@ -41,9 +41,15 @@ class ShortlistEntry(models.Model):
 
 
 class Invitation(models.Model):
-    """A request to one teacher to fill one slot. At most one is pending per slot."""
+    """A request to one teacher to fill one slot. At most one is open per slot.
+
+    It starts as a **draft** when a coordinator places somebody on a program that has
+    not been sent yet and is more than two weeks away: the teacher sees nothing until
+    the coordinator presses Send. Otherwise it is sent the moment they are placed.
+    """
 
     class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
         PENDING = "pending", "Pending"
         ACCEPTED = "accepted", "Accepted"
         DECLINED = "declined", "Declined"
@@ -70,14 +76,30 @@ class Invitation(models.Model):
     token = models.CharField(
         max_length=64, blank=True, help_text="Signs the accept/decline link so teachers need no login."
     )
+    reason = models.CharField(
+        max_length=300, blank=True, help_text="Why they declined, in their words."
+    )
+    override_reason = models.CharField(
+        max_length=300,
+        blank=True,
+        help_text="Why the coordinator placed them although they had marked the day away.",
+    )
+    placed_by = models.ForeignKey(
+        "core.Person",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="placements",
+    )
+    created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         ordering = ["-sent_at"]
         constraints = [
             models.UniqueConstraint(
                 fields=["teacher_slot"],
-                condition=models.Q(status="pending"),
-                name="one_pending_invitation_per_slot",
+                condition=models.Q(status__in=["draft", "pending"]),
+                name="one_open_invitation_per_slot",
             )
         ]
 
@@ -122,11 +144,16 @@ class Invitation(models.Model):
             teacher_slot=self.teacher_slot, teacher=self.teacher, invitation=self
         )
 
-    def decline(self, channel=Channel.EMAIL):
+    @property
+    def is_draft(self):
+        return self.status == self.Status.DRAFT
+
+    def decline(self, channel=Channel.EMAIL, reason=""):
         self.status = self.Status.DECLINED
         self.responded_at = timezone.now()
         self.response_channel = channel
-        self.save(update_fields=["status", "responded_at", "response_channel"])
+        self.reason = (reason or "").strip()[:300]
+        self.save(update_fields=["status", "responded_at", "response_channel", "reason"])
 
     def expire(self):
         self.status = self.Status.EXPIRED
@@ -149,6 +176,11 @@ class Invitation(models.Model):
 
 class Assignment(models.Model):
     """A confirmed teacher on a slot. Withdrawal reopens the slot for the shortlist cycle."""
+
+    class WithdrawnBy(models.TextChoices):
+        TEACHER = "teacher", "The teacher pulled out"
+        COORDINATOR = "coordinator", "A coordinator removed them"
+        SYSTEM = "system", "The system (cancelled or dates changed)"
 
     teacher_slot = models.ForeignKey(
         "core.TeacherSlot", on_delete=models.CASCADE, related_name="assignments"
@@ -176,6 +208,16 @@ class Assignment(models.Model):
         help_text="Set when the program's dates changed and this teacher was asked to re-confirm.",
     )
     reconfirm_token = models.CharField(max_length=64, blank=True, db_index=True)
+
+    withdrawal_reason = models.CharField(max_length=300, blank=True)
+    withdrawn_by = models.CharField(max_length=20, choices=WithdrawnBy.choices, blank=True)
+    is_emergency = models.BooleanField(
+        default=False,
+        help_text=(
+            "They pulled out within a week of the program. Stays on the staffing "
+            "coordinator's Today list until the place is filled or they are kept."
+        ),
+    )
 
     class Meta:
         ordering = ["-created_at"]
@@ -205,9 +247,66 @@ class Assignment(models.Model):
         self.reconfirm_token = ""
         self.save(update_fields=["reconfirm_requested_at", "reconfirm_token"])
 
-    def withdraw(self):
+    def withdraw(self, reason="", by="", emergency=False):
         """They step away. The slot opens again for the shortlist cycle."""
         self.withdrawn_at = timezone.now()
         self.reconfirm_requested_at = None
         self.reconfirm_token = ""
-        self.save(update_fields=["withdrawn_at", "reconfirm_requested_at", "reconfirm_token"])
+        self.withdrawal_reason = (reason or "").strip()[:300]
+        self.withdrawn_by = by
+        self.is_emergency = emergency
+        self.save(
+            update_fields=[
+                "withdrawn_at",
+                "reconfirm_requested_at",
+                "reconfirm_token",
+                "withdrawal_reason",
+                "withdrawn_by",
+                "is_emergency",
+            ]
+        )
+
+
+class StaffingEvent(models.Model):
+    """One thing that happened to a seat: placed, sent, accepted, declined, pulled out…
+
+    The program page's History. Who did it and why matter as much as what: a removal or
+    an override always carries the coordinator's reason, a decline the teacher's.
+    """
+
+    class Kind(models.TextChoices):
+        DRAFTED = "drafted", "Placed as a draft"
+        ASKED = "asked", "Asked"
+        SENT = "sent", "Draft sent"
+        DRAFT_REMOVED = "draft_removed", "Draft taken off"
+        ACCEPTED = "accepted", "Accepted"
+        DECLINED = "declined", "Declined"
+        EXPIRED = "expired", "No reply in time"
+        WITHDRAWN = "withdrawn", "Request taken back"
+        PULLED_OUT = "pulled_out", "Pulled out"
+        EMERGENCY = "emergency", "Pulled out — emergency"
+        REMOVED = "removed", "Removed by a coordinator"
+        KEPT = "kept", "Kept after all"
+        OVERRIDDEN = "overridden", "Placed although away"
+
+    program = models.ForeignKey(
+        "core.Program", on_delete=models.CASCADE, related_name="staffing_events"
+    )
+    teacher_slot = models.ForeignKey(
+        "core.TeacherSlot", null=True, blank=True, on_delete=models.SET_NULL, related_name="events"
+    )
+    teacher = models.ForeignKey(
+        "core.Teacher", null=True, blank=True, on_delete=models.SET_NULL, related_name="staffing_events"
+    )
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    note = models.CharField(max_length=300, blank=True)
+    by = models.ForeignKey(
+        "core.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="staffing_actions"
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-at", "-pk"]
+
+    def __str__(self):
+        return f"{self.get_kind_display()}: {self.teacher} on {self.program}"

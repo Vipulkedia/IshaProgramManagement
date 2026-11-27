@@ -340,7 +340,8 @@ class InvitationWorkflowTests(ChannelFixture):
         self.assertEqual(row.invitation, invitation)
 
         message = notify.render(row)
-        self.assertEqual([action.label for action in message.actions], ["Accept", "Decline"])
+        self.assertEqual([action.label for action in message.actions], ["Accept", "Can't make it"])
+        self.assertFalse(message.actions[1].callback, "declining needs a reason, so it opens a page")
         self.assertIn(invitation.token, message.actions[0].url)
 
     def test_an_answered_invitation_stops_offering_its_buttons(self):
@@ -1066,10 +1067,18 @@ class PublicReplyTests(ChannelFixture):
 
     def test_declining_frees_the_slot(self):
         invitation = inviting.send_invitation(self.slot, self.teacher)
-        self.client.post(f"/reply/{invitation.token}/decline/")
+        self.client.post(f"/reply/{invitation.token}/decline/", {"reason": "Travelling that week"})
         invitation.refresh_from_db()
         self.assertEqual(invitation.status, models.Invitation.Status.DECLINED)
+        self.assertEqual(invitation.reason, "Travelling that week")
         self.assertIsNone(self.slot.assigned_teacher)
+
+    def test_declining_without_a_reason_asks_for_one(self):
+        invitation = inviting.send_invitation(self.slot, self.teacher)
+        response = self.client.post(f"/reply/{invitation.token}/decline/")
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, models.Invitation.Status.PENDING)
+        self.assertContains(response, "Please say why")
 
 
 class BackfillTests(ChannelFixture):
@@ -1186,13 +1195,19 @@ class StaffingScreenTests(ChannelFixture):
         names = [row["teacher"].person.full_name for row in response.context["candidates"]]
         self.assertIn("Anita Sharma", names)
 
-    def test_inviting_from_the_slot_page_queues_the_message(self):
+    def test_placing_from_the_slot_page_drafts_then_send_asks(self):
+        # Forty days out and not yet sent: placing somebody is a draft nobody hears about.
         self.client.post(
             reverse("invite", args=[self.slot.pk]), {"teacher": self.teacher.pk}
         )
-        self.assertEqual(
-            models.Invitation.objects.filter(teacher_slot=self.slot).count(), 1
+        invitation = models.Invitation.objects.get(teacher_slot=self.slot)
+        self.assertTrue(invitation.is_draft)
+        self.assertFalse(
+            models.Notification.objects.filter(kind=models.Notification.Kind.INVITATION).exists()
         )
+        self.client.post(reverse("send_program", args=[self.program.pk]))
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, models.Invitation.Status.PENDING)
         self.assertTrue(
             models.Notification.objects.filter(
                 kind=models.Notification.Kind.INVITATION

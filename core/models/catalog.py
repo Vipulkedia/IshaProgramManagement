@@ -63,6 +63,14 @@ class ProgramType(models.Model):
             "Otherwise the timings below are used as they are, and only an admin changes them."
         ),
     )
+    setup_day_before = models.BooleanField(
+        default=False,
+        help_text=(
+            "Satsang Ishangas on this program also do the setup the day before (Monthly "
+            "Satsang). That day counts when checking clashes and days away, and their "
+            "invitation says so."
+        ),
+    )
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -122,9 +130,14 @@ class SlotTemplate(models.Model):
         CONDUCTING = "conducting", "Conducting"
         SUPPORTING = "supporting", "Supporting"
         PRACTICE_CORRECTION = "practice_correction", "Practice correction"
+        OBSERVING = "observing", "Observing"
+        MONITORING = "monitoring", "Monitoring"
 
     program_type = models.ForeignKey(
         ProgramType, on_delete=models.CASCADE, related_name="slot_templates"
+    )
+    is_required = models.BooleanField(
+        default=True, help_text="Untick for a seat that is welcome but never leaves a program short."
     )
     role = models.CharField(max_length=20, choices=Role.choices)
     required_training = models.ForeignKey(

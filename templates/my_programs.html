@@ -95,6 +95,7 @@
                 <span class="muted">&middot; hall not confirmed yet</span>
               {% endif %}
             </p>
+            <p><a class="btn btn-small" href="{% url 'pull_out' assignment.pk %}">I can't make it any more</a></p>
             {% if assignment.others %}
               <dl class="definition">
                 {% for row in assignment.others %}

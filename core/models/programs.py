@@ -113,7 +113,9 @@ class Program(models.Model):
         """
         return (
             self.teacher_slots.filter(
-                assignments__isnull=False, assignments__withdrawn_at__isnull=True
+                is_required=True,
+                assignments__isnull=False,
+                assignments__withdrawn_at__isnull=True,
             )
             .distinct()
             .count()
@@ -121,13 +123,14 @@ class Program(models.Model):
 
     @property
     def is_fully_staffed(self):
-        total = self.teacher_slots.count()
+        """Every required seat holds a teacher. Extra seats never count against it."""
+        total = self.teacher_slots.filter(is_required=True).count()
         return total > 0 and self.filled_slot_count == total
 
     @property
     def staffing_summary(self):
         """The familiar program-level roll-up, alongside the per-slot detail."""
-        return f"{self.filled_slot_count}/{self.teacher_slots.count()}"
+        return f"{self.filled_slot_count}/{self.teacher_slots.filter(is_required=True).count()}"
 
     def create_slots_from_template(self):
         """Copy the program type's default slots. Coordinators may then adjust them."""
@@ -141,6 +144,7 @@ class Program(models.Model):
                     role=template.role,
                     required_training=template.required_training,
                     sort_order=template.sort_order,
+                    is_required=template.is_required,
                 )
             )
         return created
@@ -214,8 +218,20 @@ class TeacherSlot(models.Model):
         CONDUCTING = "conducting", "Conducting"
         SUPPORTING = "supporting", "Supporting"
         PRACTICE_CORRECTION = "practice_correction", "Practice correction"
+        OBSERVING = "observing", "Observing"
+        MONITORING = "monitoring", "Monitoring"
+
+    # Roles a newly trained Ishanga may not take: they lead, or they watch over others.
+    NEEDS_EXPERIENCE = {"conducting", "monitoring"}
 
     program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name="teacher_slots")
+    is_required = models.BooleanField(
+        default=True,
+        help_text=(
+            "Required seats are what 'Staffed' counts. Extra seats — another supporter, "
+            "an observer — are welcome but never leave a program short."
+        ),
+    )
     role = models.CharField(max_length=20, choices=Role.choices)
     required_training = models.ForeignKey(
         "core.Training", null=True, blank=True, on_delete=models.PROTECT, related_name="slots"
@@ -259,9 +275,13 @@ class TeacherSlot(models.Model):
             )
         if self.program.language_id:
             candidates = candidates.filter(languages=self.program.language_id)
-        if self.required_training is None:
-            return candidates.distinct()
-        return [t for t in candidates.distinct() if t.qualifies_for(self.required_training)]
+        candidates = candidates.distinct()
+        if self.required_training is not None:
+            candidates = [t for t in candidates if t.qualifies_for(self.required_training)]
+        if self.role in self.NEEDS_EXPERIENCE:
+            today = self.program.start_date
+            candidates = [t for t in candidates if not t.is_newly_trained(on=today)]
+        return candidates
 
 
 class ProgramCoordinator(models.Model):

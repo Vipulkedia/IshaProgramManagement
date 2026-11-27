@@ -65,11 +65,13 @@ MESSAGES = {
             **PROGRAM_WORDS,
             "role": "The slot — conducting, supporting, practice correction",
             "deadline": "When they must reply by",
+            "setup": "For a Satsang Ishanga on a Monthly Satsang: 'Setup is on Sat 14 Nov, in the afternoon.' Empty otherwise",
         },
         EMAIL: (
             "Invitation: {program}, {dates}",
             "Namaskaram {name},\n\n"
-            "You are invited to be the {role} {role_word} for {program} at {centre}.\n\n"
+            "You are invited to be the {role} {role_word} for {program} at {centre}.\n"
+            "{setup}\n\n"
             "{details}\n\n"
             "Please reply by {deadline}.\n\n" + SIGNATURE,
         ),
@@ -78,7 +80,8 @@ MESSAGES = {
             "🙏 Namaskaram {name},\n\n"
             "You are invited as {role} {role_word} for {program}\n"
             "📍 {centre} · {venue}\n"
-            "📅 {dates}\n\n"
+            "📅 {dates}\n"
+            "🛠️ {setup}\n\n"
             "Please reply by {deadline}.",
         ),
     },
@@ -274,49 +277,6 @@ MESSAGES = {
             "Its teachers have been asked to re-confirm.",
         ),
     },
-    "open_call": {
-        "label": "Sadhana Support open call",
-        "audience": "SPS and Satsang Ishangas — when programs are added, and on the 1st of each month",
-        "words": {
-            **PERSON_WORDS,
-            "programs": "The programs they could take, one per line",
-            "count": "How many there are",
-            "months": "How many months ahead the list covers",
-        },
-        EMAIL: (
-            "Sadhana Support programs you could take — the next {months} months",
-            "Namaskaram {name},\n\n"
-            "These Sadhana Support programs still need an {role_word}, and you could take any "
-            "of them. The first to pick a date gets it.\n\n"
-            "{programs}\n\n"
-            "Open the link below to pick yours.\n\n" + SIGNATURE,
-        ),
-        CHAT: (
-            "",
-            "🙏 Namaskaram {name}\n\n"
-            "{count} Sadhana Support programs need an {role_word} in the next {months} months. "
-            "First to pick gets it:\n\n{programs}",
-        ),
-    },
-    "picked": {
-        "label": "An Ishanga picked a date",
-        "audience": "Admins and staffing coordinators, by email",
-        "words": {
-            **PERSON_WORDS,
-            **PROGRAM_WORDS,
-            "teacher": "Who took it",
-            "role": "The slot they took",
-        },
-        EMAIL: (
-            "Taken from the open call: {program}, {dates}",
-            "{teacher} has taken the {role} place on {program} at {centre} from the "
-            "Sadhana Support open call.\n\n{details}\n\n" + SIGNATURE,
-        ),
-        CHAT: (
-            "",
-            "✅ {teacher} took {program} at {centre}, {dates}.",
-        ),
-    },
     "stage_due": {
         "label": "Milestone due",
         "audience": "The stage owner, before a milestone falls due and weekly while late",
@@ -339,6 +299,64 @@ MESSAGES = {
 }
 
 for _spec in MESSAGES.values():
+    for _word, _meaning in COMMON_WORDS.items():
+        _spec["words"].setdefault(_word, _meaning)
+
+MESSAGES["no_reply"] = {
+    "label": "No reply to a request",
+    "audience": "Staffing coordinators, by email, once a request has waited five days",
+    "words": {
+        **PERSON_WORDS,
+        **PROGRAM_WORDS,
+        "teacher": "The teacher who has not answered",
+        "role": "The seat — conducting, supporting…",
+        "days_waiting": "How many days they have had it",
+        "deadline": "When the request runs out",
+    },
+    EMAIL: (
+        "No reply yet: {teacher}, {program}",
+        "{teacher} has not answered the request to be {role} for {program} at {centre} "
+        "after {days_waiting} days. It runs out on {deadline}.\n\n"
+        "A phone call may help — or ask somebody else from the program page.\n\n"
+        "{details}\n\n" + SIGNATURE,
+    ),
+    CHAT: (
+        "",
+        "⏳ {teacher} has not answered for {days_waiting} days\n"
+        "{program} · {centre} · {dates}\n"
+        "Runs out {deadline}.",
+    ),
+}
+
+MESSAGES["pulled_out"] = {
+    "label": "A teacher pulled out",
+    "audience": "Staffing coordinators — on every channel when it is an emergency, by email otherwise",
+    "words": {
+        **PERSON_WORDS,
+        **PROGRAM_WORDS,
+        "teacher": "The teacher who pulled out",
+        "reason": "Their reason, in their words",
+        "role": "The seat — conducting, supporting…",
+        "urgency": "'This is an emergency: the program starts in 3 days.' Empty when it is not",
+    },
+    EMAIL: (
+        "Pulled out: {teacher}, {program} {dates}",
+        "{urgency}\n\n"
+        "{teacher} can no longer be {role} for {program} at {centre}.\n"
+        "Their reason: {reason}\n\n"
+        "The seat is open again — open the Staffing page to ask somebody else.\n\n"
+        "{details}\n\n" + SIGNATURE,
+    ),
+    CHAT: (
+        "",
+        "🚨 {urgency}\n"
+        "{teacher} pulled out of {program} · {centre} · {dates}\n"
+        "Reason: {reason}\n"
+        "Open Staffing to ask somebody else.",
+    ),
+}
+
+for _spec in (MESSAGES["no_reply"], MESSAGES["pulled_out"]):
     for _word, _meaning in COMMON_WORDS.items():
         _spec["words"].setdefault(_word, _meaning)
 
@@ -472,6 +490,8 @@ def sample_context(kind):
         "end_date": "Sun 15 Nov 2026",
         "details": "Program: IEW\nDates: 14 Nov to 15 Nov 2026\nCentre: Noida\nVenue: Sector 62 Community Hall\nLanguage: Hindi",
         "role": "conducting",
+        "setup": "Setup is on Sat 13 Nov 2026, in the afternoon.",
+        "days_waiting": "5",
         "deadline": "07 Nov, 06:00 PM",
         "starts_in": "in 7 days",
         "link": "https://isha.co/example",

@@ -228,14 +228,41 @@ outstanding job.
 
 ### 6.4 Put a teacher on a program
 
-Today, in the back office: **Admin → Core → Assignments → Add assignment**, pick the
-teacher slot and the teacher.
+On the coordinator screens, not the back office. A staffing coordinator works from two
+pages:
 
-Only **one active assignment per slot** is allowed. To swap someone out, set the existing
-assignment's **withdrawn at** to now — do not delete it. Withdrawal is a fact worth
-keeping, and the teacher's page stops counting the program against them either way.
+- **Plan** — one month, one program type (say, Monthly Satsang in March). Each program
+  is a row of seats: grey dashed empty, teal dashed a **draft**, amber waiting for an
+  answer, green confirmed, red a required seat still empty after the program was sent.
+  **Suggest a draft** fills every empty required seat more than two weeks out with the
+  best free name. Change any you like, then **Check and send** — or **Send** on one row.
+- **Today** — emergencies first (somebody pulled out within a week), then programs in the
+  next 30 days that are short, then requests nobody has answered for five days. Each has
+  the three best free people and a one-tap **Ask**.
 
-The shortlist-and-invitation workflow that replaces this arrives in Phase 4.
+Tap any seat to see everybody who could take it, best first. **Place as draft** or **Ask
+now** — which one depends on the program: more than two weeks away and not sent yet, it
+is a draft the teacher cannot see; otherwise they are asked at once.
+
+Some rules the screens enforce:
+
+- A **newly trained** Ishanga (highest rung within a year, never led or supported yet) may
+  support or observe, not conduct or monitor. Mark somebody **experienced** on their
+  teacher record to clear it early. Nobody counts as newly trained until their training
+  date is recorded.
+- Somebody who **marked the day away** can still be placed, but you must give a reason.
+- A **Satsang Ishanga on a Monthly Satsang** also gives the setup day before. That day
+  counts for clashes and days away, and their request says so.
+- **Extra seats** — another supporter, Observing, Monitoring — are added at the bottom of
+  the program's Teachers card. They never leave a program short.
+- **Taking somebody off** needs a reason. So does a teacher declining or pulling out.
+  Everything is kept in the program's **Staffing history**.
+
+Pulling out within a week is an **emergency**: staffing coordinators hear at once on every
+channel. If the person can come after all, **Keep** them from the Today page.
+
+Only **one active assignment per seat** is allowed. Never delete an assignment; take the
+person off instead.
 
 ### 6.5 Milestones and status — mostly automatic now
 
@@ -387,20 +414,16 @@ the result with made-up details. Words in curly brackets — `{name}`, `{program
 under the editor. **Back to built-in** removes your version. WhatsApp, when it comes,
 will use the Telegram version.
 
-### 6.9b The Sadhana Support open call
+### 6.9b The Sadhana Support open call — switched off
 
-Sadhana Support programs are not staffed one invitation at a time. SPS and Satsang
-Ishangas are sent the next three months of them — when you add Sadhana Support programs,
-and again on the 1st of every month — and pick the dates they can do. The first to pick a
-date gets it; you are emailed who took what. On the program page their name carries
-**picked from the open call**.
+Until November 2026, SPS and Satsang Ishangas picked Sadhana Support dates themselves,
+first come first served. That is gone: the team now places Ishangas (§6.4). Old
+assignments still carry **picked from the open call** in the back office, as a record.
 
-To take somebody off, press **Take off** beside their name on the program page. The date
-opens again for everyone.
-
-Two settings shape it: `open-call-rungs` (whose highest rung gets the list — `SPS,SATSANG`)
-and `open-call-months` (how far ahead it looks — `3`). Both are on the **Settings**
-screen.
+Three settings on the **Settings** screen shape placing Ishangas: when a placement asks
+at once rather than drafting (`14` days), when staffing hears about an unanswered request
+(`5` days), and how close a pull-out must be to count as an emergency (`7` days). Each can
+be set per region.
 
 ### 6.10 Give someone a login
 

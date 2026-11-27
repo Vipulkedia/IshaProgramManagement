@@ -17,7 +17,7 @@ import re
 
 from django.utils import timezone
 
-from . import briefing, editing, inviting, notify, open_call, signin
+from . import briefing, editing, inviting, notify, signin
 from .channels import Action, telegram
 from .models import Assignment, BlackoutDate, BriefRecipient, ChatAccount, Invitation
 
@@ -375,23 +375,6 @@ def handle_brief_button(account, decision, raw_id):
     return sentence, None
 
 
-def handle_open_call_button(account, raw_id):
-    """Take a Sadhana Support date from the open call, straight from Telegram.
-
-    The original message is left as it was — its other buttons are still their way to
-    the other dates — so the answer comes as a pop-up, which is why it returns ``None``
-    for the replacement text.
-    """
-    from .models import Program
-
-    teacher = teacher_for(account)
-    program = Program.objects.select_related("program_type__category", "centre").filter(pk=raw_id).first()
-    if teacher is None or program is None:
-        return "That program is no longer on the open call.", None
-    _taken, sentence = open_call.claim(teacher, program)
-    return sentence[:190], None
-
-
 def handle_reconfirm_button(account, decision, raw_id):
     """Yes or no to a program's new dates."""
     assignment = (
@@ -428,7 +411,7 @@ def handle_callback(callback):
     if parts[0] == "rec":
         return handle_reconfirm_button(account, parts[1], parts[2])
     if parts[0] == "oc":
-        return handle_open_call_button(account, parts[2])
+        return "", "The Sadhana Support open call has ended. The team will ask you directly."
     if parts[0] != "inv":
         return "", "Sorry, I could not read that button."
 
@@ -451,6 +434,12 @@ def handle_callback(callback):
     # must not let somebody else answer for a teacher.
     if invitation.teacher.person_id != account.person_id:
         return "Not yours", "That invitation was addressed to somebody else."
+
+    if decision != "accept":
+        # Old messages carried a Decline button. A decline needs a reason now, which a
+        # button cannot give, so it points at the page that asks for one.
+        link = notify.channels.site_url(f"/reply/{invitation.token}/decline/")
+        return "", f"Please tell us why on this page, so the team can plan: {link}"
 
     applied, reply = inviting.record_response(
         invitation,

@@ -185,8 +185,9 @@ class RegionSettingTests(TwoRegionFixture):
             "venue_reminder_urgent_every_days": "2",
             "venue_reminder_urgent_within_days": "14",
             "brief_lead_days": "7",
-            "open_call_rungs": "SPS, SATSANG",
-            "open_call_months": "3",
+            "draft_or_ask_days": "14",
+            "no_reply_alert_days": "5",
+            "emergency_window_days": "7",
         }
         data.update(changes)
         return data

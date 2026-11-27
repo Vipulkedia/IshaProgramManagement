@@ -163,6 +163,23 @@ class Teacher(models.Model):
         Training, through="TeacherTraining", related_name="teachers"
     )
     languages = models.ManyToManyField(Language, related_name="teachers")
+    additional_centres = models.ManyToManyField(
+        "core.Centre",
+        blank=True,
+        related_name="extra_teachers",
+        help_text=(
+            "Other centres in their region they are happy to go to. Like the home "
+            "centre, this only decides who is suggested first."
+        ),
+    )
+    experienced_override = models.BooleanField(
+        "marked experienced",
+        default=False,
+        help_text=(
+            "Clears 'newly trained' early, for somebody trained this year who is ready "
+            "to lead. Set by the Ishanga nurturing coordinator."
+        ),
+    )
     is_active = models.BooleanField(default=True)
     notes = models.TextField(blank=True)
 
@@ -211,6 +228,41 @@ class Teacher(models.Model):
 
     def speaks(self, language):
         return self.languages.filter(pk=language.pk).exists()
+
+    def is_newly_trained(self, on=None):
+        """Trained on their highest rung within the last year and never yet led or supported.
+
+        A newly trained Ishanga may observe, support and practise-correct, but not
+        conduct or monitor. Somebody whose training date is not recorded is *not*
+        treated as newly trained — missing data must not quietly hold anybody back.
+        """
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        if self.experienced_override:
+            return False
+        on = on or timezone.localdate()
+        top = (
+            self.training_records.filter(training__kind=Training.Kind.LADDER)
+            .order_by("-training__rank")
+            .first()
+        )
+        if top is None or top.trained_on is None:
+            return False
+        if (on - top.trained_on) > timedelta(days=365):
+            return False
+        done = self.assignments.filter(
+            withdrawn_at__isnull=True,
+            teacher_slot__role__in=["conducting", "supporting"],
+            teacher_slot__program__end_date__lt=on,
+        ).exclude(teacher_slot__program__status="cancelled")
+        return not done.exists()
+
+    def holds_rung(self, code):
+        """Whether their progression reaches the rung with this code (SPS, SATSANG, …)."""
+        rung = Training.objects.filter(code=code, kind=Training.Kind.LADDER).first()
+        return rung is not None and self.qualifies_for(rung)
 
 
 class TeacherTraining(models.Model):

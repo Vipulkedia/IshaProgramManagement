@@ -180,6 +180,9 @@ def slot_rows(program):
     rows = []
     for index, slot in enumerate(slots):
         teacher = live.get(slot.pk)
+        if teacher is None and not slot.is_required:
+            # An extra seat nobody is in is not news: the program is not short of it.
+            continue
         word = role_word(teacher=teacher, required_training=slot.required_training)
         rows.append(
             {

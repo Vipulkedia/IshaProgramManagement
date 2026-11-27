@@ -124,8 +124,8 @@ stages, on the `part-time-integration` branch.
 | Stage | What | State |
 |---|---|---|
 | A | **Many regions** — the 23 regions, regional logins (Admin is the only all-region role), the Ishanga nurturing coordinator role, per-region settings, local-time reminders, messages signed in the region's name, region filters, bulk add asking whose online programs these are | **built** |
-| B | Draft → send → accept; extra seats; Observing and Monitoring; emergencies; the "today" list and month planner; open call removed | next |
-| C | Yearly targets and progress | — |
+| B | **Placing Ishangas** — drafts and Send, extra seats, Observing and Monitoring, the newly-trained rule, the setup day, days away made soft, decline reasons, pulling out and emergencies, the no-reply alert, Today and the month Plan, staffing history; the open call removed | **built** |
+| C | Yearly targets and progress | next |
 | D | Feedback | — |
 | E | Support jobs on IE / IEO programs | — |
 | F | Centre reps and wrap-up | — |

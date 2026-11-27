@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Can't make it — {{ program.program_type.name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>I can't make it any more</h1>
+  <p>
+    {{ program.program_type.name }} &middot;
+    {{ program.start_date|date:"D j F Y" }}{% if program.end_date != program.start_date %} to {{ program.end_date|date:"D j F Y" }}{% endif %}
+    {% if program.centre %} &middot; {{ program.centre.name }}{% endif %}
+    &middot; you are the {{ assignment.teacher_slot.get_role_display|lower }}
+  </p>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    {% if emergency %}
+      <p><strong>This program is less than a week away.</strong> The team will be told at once, so they can find somebody in time.</p>
+    {% else %}
+      <p>The team will be told, and will ask somebody else.</p>
+    {% endif %}
+    <form method="post">
+      {% csrf_token %}
+      <p>
+        <label for="reason"><strong>What has come up?</strong> A few words is enough.</label><br>
+        <textarea id="reason" name="reason" rows="3" maxlength="300" required style="width:100%"></textarea>
+      </p>
+      {% if error %}<p class="field-error">{{ error }}</p>{% endif %}
+      <button class="btn btn-primary" type="submit">Tell the team I can't come</button>
+      <a class="btn" href="{% url 'my_programs' %}">Keep me on it</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

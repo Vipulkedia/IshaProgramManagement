@@ -129,7 +129,7 @@ Status transitions live in one place in application code. Weblisting an understa
 `program` also carries `enrolment_meeting_date` and `support_email`, both entered by the centre representative.
 
 **teacher_slot** — copied from `slot_template` at creation, editable per run.
-`id, program_id, role, required_training_id, sort_order`
+`id, program_id, role ('conducting'|'supporting'|'practice_correction'|'observing'|'monitoring'), required_training_id, sort_order, is_required`. Only required seats count towards Staffed; extra seats are added by coordinators.
 
 ## Stage deadlines — the dashboard's backbone
 
@@ -162,9 +162,13 @@ No participant table by design — the Foundation supplies **counts only**, neve
 **invitation** — at most one `pending` per slot (partial unique index on `teacher_slot_id WHERE status='pending'`).
 `id, teacher_slot_id, teacher_id, status ('pending'|'accepted'|'declined'|'expired'|'withdrawn'), sent_at, deadline_at, responded_at, response_channel`
 
+`status` also takes `'draft'`: placed but not sent, invisible to the teacher, no deadline. The partial unique index covers `draft` and `pending` together — one open invitation per slot. `reason` holds a decline's reason, `override_reason` why somebody away was placed, `placed_by` who placed them.
+
 Deadline = min(sent + 7 days, program start − 2 days). Each invitation is queued as one `notification` row per channel the teacher can be reached on; `notification.send_by` pins a row to one channel (blank means "the first that works"). On decline or expiry the system *proposes* the next shortlist entry; a coordinator click creates the next invitation — never automatic.
 
-**assignment** — `id, teacher_slot_id (unique), teacher_id, invitation_id, created_at, withdrawn_at, reconfirm_requested_at, reconfirm_token`. Withdrawal reopens the slot. `picked_by_teacher` marks an assignment the teacher took from the Sadhana Support open call themselves. When a program's dates move after the teacher said yes, `reconfirm_requested_at` is set and the token signs the yes/no link; "no" withdraws them.
+**assignment** — `id, teacher_slot_id (unique), teacher_id, invitation_id, created_at, withdrawn_at, withdrawal_reason, withdrawn_by ('teacher'|'coordinator'|'system'), is_emergency, reconfirm_requested_at, reconfirm_token`.
+
+**staffing_event** — `program_id, teacher_slot_id, teacher_id, kind, note, by (person), at` — the staffing history shown on the program page: drafted, asked, sent, accepted, declined, pulled out, emergency, removed, kept, overridden. Withdrawal reopens the slot. `picked_by_teacher` marks an assignment the teacher took from the Sadhana Support open call themselves. When a program's dates move after the teacher said yes, `reconfirm_requested_at` is set and the token signs the yes/no link; "no" withdraws them.
 
 ## Notifications & settings
 

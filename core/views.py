@@ -36,7 +36,6 @@ from . import (
     lifecycle,
     models,
     notify,
-    open_call,
     scheduling,
     telegram_bot,
     wording,
@@ -304,8 +303,9 @@ def program_detail(request, pk):
         )
     )
     for stage in stages:
-        stage.owner_names = owner_map.get(
-            (program.program_type.category_id, stage.process_stage_id), []
+        key = (program.program_type.category_id, stage.process_stage_id)
+        stage.owner_names = owner_map.get(key + (None,), []) + owner_map.get(
+            key + (program.region_id,), []
         )
         if stage.due_date and stage.status == models.ProgramStageStatus.Status.PENDING:
             days = (stage.due_date - today).days
@@ -328,13 +328,22 @@ def program_detail(request, pk):
             Prefetch(
                 "invitations",
                 queryset=models.Invitation.objects.filter(
-                    status=models.Invitation.Status.PENDING
+                    status__in=[models.Invitation.Status.DRAFT, models.Invitation.Status.PENDING]
                 ).select_related("teacher__person"),
                 to_attr="open_invitations",
             ),
         )
-        .order_by("sort_order")
+        .order_by("sort_order", "pk")
     )
+    can_staff = access.can(request.user, STAFF, program)
+    if not can_staff:
+        # A centre representative, or anybody else who does not staff, sees who is
+        # confirmed and nothing else: never a draft, a request still waiting, or a
+        # decline. Extra seats nobody is in are not their concern either.
+        for slot in slots:
+            slot.open_invitations = []
+        slots = [slot for slot in slots if slot.is_required or slot.live_assignments]
+    drafts = sum(1 for slot in slots for inv in slot.open_invitations if inv.is_draft)
 
     brief = list(
         program.brief_recipients.select_related("person").order_by("sort_order", "pk")
@@ -353,10 +362,17 @@ def program_detail(request, pk):
             "can_local": access.can(request.user, LOCAL, program)
             and program.status not in lifecycle.SETTLED,
             "awaiting_reconfirm": [s for s in slots for a in s.live_assignments if a.awaiting_reconfirm],
-            "can_staff": access.can(request.user, STAFF, program),
+            "can_staff": can_staff,
             "can_edit": access.can(request.user, EDIT, program),
             "stages": stages,
             "slots": slots,
+            "drafts": drafts,
+            "extra_roles": EXTRA_ROLES,
+            "events": (
+                program.staffing_events.select_related("teacher__person", "by")[:30]
+                if can_staff
+                else []
+            ),
             "sessions": program.sessions.select_related("attendance").order_by("session_date"),
             "registration": getattr(program, "registration", None),
             "brief": brief,
@@ -682,15 +698,12 @@ def add_programs(request):
                 created = scheduling.create(
                     data["program_type"], wanted, language=data["language"], region=data["region"]
                 )
-                said = (
+                messages.success(
+                    request,
                     f"Added {len(created)} program(s) of {data['program_type'].name}. "
                     "Each has its days, teacher slots and milestones, and the centre "
-                    "representatives will be asked for a venue."
+                    "representatives will be asked for a venue.",
                 )
-                if data["program_type"].category.code == open_call.CATEGORY:
-                    told = open_call.announce("added")
-                    said += f" The open call has gone to {told} Ishanga(s)."
-                messages.success(request, said)
                 return redirect("program_list")
 
     return render(
@@ -856,20 +869,31 @@ def teacher_detail(request, pk):
 
 @access.requires(STAFF)
 def staffing(request):
-    """Every slot still without a teacher, soonest first.
+    """Today: what needs a staffing coordinator now, then every seat still empty.
 
-    The queue the invitation workflow is worked from. Slots on programs that have
-    already started are left out — filling them is a phone call, not a workflow.
+    First the problems, each with its fix beside it — emergency pull-outs, programs
+    coming up that are short after sending, and requests nobody has answered — then the
+    full list of empty required seats, soonest first. Seats on programs that have
+    already started are left out: filling them is a phone call, not a workflow.
     """
+    mine = access.programs_for(request.user)
+    emergencies = list(inviting.open_emergencies(mine))
+    for row in emergencies:
+        row.best = inviting.best_free(row.teacher_slot)
+    short = list(inviting.short_seats(mine)[:40])
+    for slot in short:
+        slot.best = inviting.best_free(slot)
+    unanswered = inviting.unanswered(mine)
+
     slots = list(
         inviting.slots_needing_attention()
-        .filter(program__in=access.programs_for(request.user))[:200]
+        .filter(program__in=mine)[:200]
     )
     today = timezone.localdate()
     for slot in slots:
         slot.days_away = (slot.program.start_date - today).days
         slot.pending = slot.invitations.filter(
-            status=models.Invitation.Status.PENDING
+            status__in=[models.Invitation.Status.DRAFT, models.Invitation.Status.PENDING]
         ).select_related("teacher__person").first()
 
     return render(
@@ -877,6 +901,9 @@ def staffing(request):
         "staffing.html",
         {
             "nav": "staffing",
+            "emergencies": emergencies,
+            "short": short,
+            "unanswered": unanswered,
             "slots": slots,
             "awaiting_reply": models.Invitation.objects.filter(
                 status=models.Invitation.Status.PENDING,
@@ -911,8 +938,9 @@ def slot_detail(request, pk):
     candidates = inviting.rank_candidates(slot)
     for row in candidates:
         row["note"] = inviting.availability_note(row)
-        row["can_invite"] = not (row["clashes"] or row["blacked_out"])
-        # Red: cannot be asked. Amber: can be, but something is worth knowing first.
+        row["can_invite"] = not row["clashes"]
+        row["needs_reason"] = row["blacked_out"]
+        # Red: cannot be placed. Amber: can be, but something is worth knowing first.
         row["tone"] = (
             "danger" if not row["can_invite"] else "ok" if row["note"] == "free" else "warn"
         )
@@ -931,9 +959,13 @@ def slot_detail(request, pk):
             "pending": slot.invitations.filter(
                 status=models.Invitation.Status.PENDING
             ).select_related("teacher__person").first(),
-            "history": slot.invitations.select_related("teacher__person").order_by(
-                "-sent_at"
-            )[:10],
+            "draft": slot.invitations.filter(
+                status=models.Invitation.Status.DRAFT
+            ).select_related("teacher__person").first(),
+            "asks_now": inviting.asks_now(slot.program),
+            "history": slot.invitations.exclude(status=models.Invitation.Status.DRAFT)
+            .select_related("teacher__person")
+            .order_by("-sent_at")[:10],
         },
     )
 
@@ -945,18 +977,30 @@ def invite(request, pk):
     access.check_program(request.user, STAFF, slot.program)
     teacher = get_object_or_404(models.Teacher, pk=request.POST.get("teacher"))
     try:
-        invitation = inviting.send_invitation(slot, teacher)
+        invitation = inviting.place(
+            slot,
+            teacher,
+            by=access.person_for(request.user),
+            override_reason=request.POST.get("reason", ""),
+        )
     except ValueError as exc:
         messages.error(request, str(exc))
     else:
-        routes = channels.reachable_on(teacher.person)
-        where = " and ".join(routes) if routes else "nowhere — no email or Telegram on file"
-        messages.success(
-            request,
-            f"Invitation queued for {teacher.person.full_name}, going out by {where}. "
-            f"They have until {timezone.localtime(invitation.deadline_at):%d %b, %I:%M %p}.",
-        )
-    return redirect("slot_detail", pk=slot.pk)
+        if invitation.is_draft:
+            messages.success(
+                request,
+                f"{teacher.person.full_name} placed as a draft. They will not hear about it "
+                "until you press Send for this program.",
+            )
+        else:
+            routes = channels.reachable_on(teacher.person)
+            where = " and ".join(routes) if routes else "nowhere — no email or Telegram on file"
+            messages.success(
+                request,
+                f"{teacher.person.full_name} asked, by {where}. "
+                f"They have until {timezone.localtime(invitation.deadline_at):%d %b, %I:%M %p}.",
+            )
+    return redirect(safe_next(request) or reverse("slot_detail", args=[slot.pk]))
 
 
 @access.requires(STAFF)
@@ -964,15 +1008,18 @@ def invite(request, pk):
 def withdraw_invitation(request, pk):
     invitation = get_object_or_404(models.Invitation, pk=pk)
     access.check_program(request.user, STAFF, invitation.program)
+    was_draft = invitation.is_draft
+    slot_id = invitation.teacher_slot_id
     try:
-        inviting.withdraw_invitation(invitation)
+        inviting.withdraw_invitation(invitation, by=access.person_for(request.user))
     except ValueError as exc:
         messages.error(request, str(exc))
     else:
+        name = invitation.teacher.person.full_name
         messages.success(
-            request, f"Invitation to {invitation.teacher.person.full_name} withdrawn."
+            request, f"{name} taken off the draft." if was_draft else f"Invitation to {name} withdrawn."
         )
-    return redirect("slot_detail", pk=invitation.teacher_slot_id)
+    return redirect(safe_next(request) or reverse("slot_detail", args=[slot_id]))
 
 
 @access.requires(STAFF)
@@ -982,8 +1029,12 @@ def record_reply(request, pk):
     invitation = get_object_or_404(models.Invitation, pk=pk)
     access.check_program(request.user, STAFF, invitation.program)
     accepted = request.POST.get("decision") == "accept"
+    reason = request.POST.get("reason", "").strip()
+    if not accepted and not reason:
+        messages.error(request, "Write down why they declined — staffing will want to know.")
+        return redirect("slot_detail", pk=invitation.teacher_slot_id)
     applied, reply = inviting.record_response(
-        invitation, accepted=accepted, channel=models.Invitation.Channel.WEB
+        invitation, accepted=accepted, channel=models.Invitation.Channel.WEB, reason=reason
     )
     (messages.success if applied else messages.error)(request, reply)
     return redirect("slot_detail", pk=invitation.teacher_slot_id)
@@ -1171,46 +1222,10 @@ def my_dates(request):
     )
 
 
-@login_required
-def my_open_call(request):
-    """The Sadhana Support open call: every date in the window, and a button on the open ones.
-
-    First to press gets it. A date already taken stays on the list, marked so, rather
-    than vanishing from under somebody who saw it in last week's message.
-    """
-    login = access.login_for(request.user)
-    teacher = login.teacher if login else None
-    if teacher is None:
-        return redirect("dashboard")
-    in_audience = teacher.ladder_rank in open_call.audience_ranks()
-
-    if request.method == "POST" and in_audience:
-        program = get_object_or_404(models.Program, pk=request.POST.get("program"))
-        taken, sentence = open_call.claim(teacher, program)
-        (messages.success if taken else messages.error)(request, sentence)
-        return redirect("my_open_call")
-
-    return render(
-        request,
-        "my_open_call.html",
-        {
-            "nav": "open_call",
-            "teacher": teacher,
-            "in_audience": in_audience,
-            "rows": open_call.board_for(teacher) if in_audience else [],
-            "months": open_call.months_ahead(),
-        },
-    )
-
-
 @access.requires(STAFF)
 @require_POST
-def take_off(request, pk):
-    """A coordinator takes a teacher off a slot. The place opens again.
-
-    For the open call above all — the one place a teacher is assigned without anybody
-    choosing them — but it works for any assignment.
-    """
+def remove_assignment(request, pk):
+    """A coordinator takes a teacher off a seat, with a reason. The place opens again."""
     assignment = get_object_or_404(
         models.Assignment.objects.select_related("teacher__person", "teacher_slot__program"),
         pk=pk,
@@ -1218,13 +1233,344 @@ def take_off(request, pk):
     )
     program = assignment.teacher_slot.program
     access.check_program(request.user, STAFF, program)
-    assignment.withdraw()
-    inviting.refresh_brief(program)
+    try:
+        inviting.remove(assignment, request.POST.get("reason", ""), by=access.person_for(request.user))
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request, f"{assignment.teacher.person.full_name} taken off. The place is open again."
+        )
+    return redirect("program_detail", pk=program.pk)
+
+
+@access.requires(STAFF)
+@require_POST
+def keep_assignment(request, pk):
+    """They can come after all: undo an emergency pull-out."""
+    assignment = get_object_or_404(
+        models.Assignment.objects.select_related("teacher__person", "teacher_slot__program"), pk=pk
+    )
+    access.check_program(request.user, STAFF, assignment.teacher_slot.program)
+    try:
+        inviting.keep(assignment, by=access.person_for(request.user))
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"{assignment.teacher.person.full_name} is back on the program.")
+    return redirect(safe_next(request) or reverse("staffing"))
+
+
+# Seats a coordinator may add to any program. Never required: they welcome another
+# supporter, a newly trained Ishanga learning, or somebody watching over them.
+EXTRA_ROLES = [
+    (models.TeacherSlot.Role.SUPPORTING, "Another supporter"),
+    (models.TeacherSlot.Role.OBSERVING, "Observing — a newly trained Ishanga, to learn"),
+    (models.TeacherSlot.Role.MONITORING, "Monitoring — watching over a newly trained one"),
+]
+
+
+@access.requires(STAFF)
+@require_POST
+def add_seat(request, pk):
+    """Add an extra seat to one program. It never leaves the program short."""
+    program = get_object_or_404(models.Program, pk=pk)
+    access.check_program(request.user, STAFF, program)
+    role = request.POST.get("role", "")
+    if role not in dict(EXTRA_ROLES):
+        messages.error(request, "Pick which kind of seat to add.")
+        return redirect("program_detail", pk=pk)
+    slots = program.teacher_slots.all()
+    # The training it needs: the same as a seat of that role already on the program,
+    # else the program's lowest-ranked requirement, so an SPS Ishanga can support.
+    like = slots.filter(role=role).exclude(required_training=None).first()
+    if like is None:
+        like = slots.exclude(required_training=None).order_by("required_training__rank").first()
+    models.TeacherSlot.objects.create(
+        program=program,
+        role=role,
+        required_training=like.required_training if like else None,
+        sort_order=(max([s.sort_order for s in slots] or [0]) + 1),
+        is_required=False,
+    )
+    messages.success(request, f"Added a {dict(models.TeacherSlot.Role.choices)[role].lower()} seat.")
+    return redirect("program_detail", pk=pk)
+
+
+@access.requires(STAFF)
+@require_POST
+def remove_seat(request, pk):
+    """Take away an extra seat nobody is in."""
+    slot = get_object_or_404(models.TeacherSlot.objects.select_related("program"), pk=pk)
+    access.check_program(request.user, STAFF, slot.program)
+    busy = slot.assignments.filter(withdrawn_at__isnull=True).exists() or slot.invitations.filter(
+        status__in=[models.Invitation.Status.DRAFT, models.Invitation.Status.PENDING]
+    ).exists()
+    if slot.is_required:
+        messages.error(request, "That seat is required, so it stays.")
+    elif busy:
+        messages.error(request, "Somebody is in that seat or being asked for it. Take them off first.")
+    else:
+        slot.delete()
+        messages.success(request, "Extra seat removed.")
+    return redirect("program_detail", pk=slot.program_id)
+
+
+@access.requires(STAFF)
+@require_POST
+def send_program(request, pk):
+    """Send one program's drafts: each becomes a request, and each Ishanga is told."""
+    program = get_object_or_404(models.Program, pk=pk)
+    access.check_program(request.user, STAFF, program)
+    sent = inviting.send_drafts([program], by=access.person_for(request.user))
     messages.success(
         request,
-        f"{assignment.teacher.person.full_name} taken off. The place is open again.",
+        f"Sent {len(sent)} request(s) for {program.program_type.name}, {program.start_date:%d %b}."
+        if sent
+        else "There were no drafts to send.",
     )
-    return redirect("program_detail", pk=program.pk)
+    return redirect(safe_next(request) or reverse("program_detail", args=[pk]))
+
+
+# ------------------------------------------------------------------- the month planner
+
+
+def safe_next(request):
+    """A ``next`` address on this site to go back to, or ""."""
+    target = request.POST.get("next") or request.GET.get("next") or ""
+    if target and url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}):
+        return target
+    return ""
+
+
+def month_from(text, today):
+    """'2027-03' to the 1st of that month; this month when missing or unreadable."""
+    from datetime import date
+
+    try:
+        year, month = (int(part) for part in (text or "").split("-"))
+        return date(year, month, 1)
+    except (TypeError, ValueError):
+        return today.replace(day=1)
+
+
+def plan_scope(request):
+    """The month and program type the planner is looking at, and its programs."""
+    from datetime import date
+
+    today = timezone.localdate()
+    source = request.POST if request.method == "POST" else request.GET
+    first = month_from(source.get("month"), today)
+    after = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
+    in_month = (
+        access.programs_for(request.user)
+        .filter(start_date__gte=first, start_date__lt=after)
+        .exclude(status=models.Program.Status.CANCELLED)
+    )
+    types = list(
+        models.ProgramType.objects.filter(programs__in=in_month)
+        .distinct()
+        .order_by("category__name", "name")
+    )
+    chosen = None
+    wanted = source.get("type", "")
+    if wanted.isdigit():
+        chosen = next((t for t in types if t.pk == int(wanted)), None)
+    if chosen is None and types:
+        satsang = [t for t in types if t.name == "Monthly Satsang"]
+        chosen = satsang[0] if satsang else types[0]
+    programs = in_month.filter(program_type=chosen) if chosen else in_month.none()
+    return first, types, chosen, programs.select_related("program_type", "centre", "language")
+
+
+SEAT_STATES = {
+    "confirmed": "Confirmed",
+    "waiting": "Waiting for an answer",
+    "draft": "Draft — not sent",
+    "short": "Required, nobody asked",
+    "empty": "Required, not filled yet",
+    "extra": "Extra seat, open",
+}
+
+
+def seat_states(program, sent):
+    """Each seat on one program, with who is in it and what state it is in."""
+    seats = []
+    for slot in program.teacher_slots.order_by("sort_order", "pk").prefetch_related(
+        Prefetch(
+            "assignments",
+            queryset=models.Assignment.objects.filter(withdrawn_at__isnull=True).select_related(
+                "teacher__person"
+            ),
+            to_attr="live",
+        ),
+        Prefetch(
+            "invitations",
+            queryset=models.Invitation.objects.filter(
+                status__in=[models.Invitation.Status.DRAFT, models.Invitation.Status.PENDING]
+            ).select_related("teacher__person"),
+            to_attr="open",
+        ),
+    ):
+        who, state = None, None
+        if slot.live:
+            who, state = slot.live[0].teacher, "confirmed"
+        elif slot.open:
+            who = slot.open[0].teacher
+            state = "draft" if slot.open[0].is_draft else "waiting"
+        elif not slot.is_required:
+            state = "extra"
+        else:
+            state = "short" if sent else "empty"
+        seats.append({"slot": slot, "who": who, "state": state, "label": SEAT_STATES[state]})
+    return seats
+
+
+def program_state(program, seats, sent, today):
+    """One word for where a program's staffing stands — the planner's left column."""
+    if program.end_date < today:
+        return "done", "Done"
+    states = {seat["state"] for seat in seats}
+    if not seats:
+        return "open", "No seats"
+    if "short" in states:
+        return "short", "Short"
+    if states <= {"empty", "extra"}:
+        return "unscheduled", "Not scheduled"
+    if "draft" in states:
+        return "draft", "Draft"
+    if "waiting" in states:
+        return "waiting", "Waiting"
+    if "empty" in states:
+        return "draft", "Part drafted"
+    return "confirmed", "Confirmed"
+
+
+@access.requires(STAFF)
+def plan(request):
+    """One month, one program type: every program as a row of seats.
+
+    Grey dashed is empty, indigo dashed a draft nobody has seen, amber a request waiting
+    for an answer, green confirmed, red a required seat still empty after sending. Tap a
+    seat to see who could take it.
+    """
+    today = timezone.localdate()
+    first, types, chosen, programs = plan_scope(request)
+    rows = []
+    draft_total = 0
+    for program in programs.order_by("start_date", "centre__name"):
+        sent = inviting.is_sent(program)
+        seats = seat_states(program, sent)
+        state, label = program_state(program, seats, sent, today)
+        drafts = sum(1 for seat in seats if seat["state"] == "draft")
+        draft_total += drafts
+        rows.append(
+            {"program": program, "seats": seats, "state": state, "label": label,
+             "drafts": drafts, "sent": sent, "asks_now": inviting.asks_now(program, today)}
+        )
+    months = [
+        (first.replace(day=1) - timedelta(days=1)).replace(day=1),
+        (first.replace(day=28) + timedelta(days=4)).replace(day=1),
+    ]
+    return render(
+        request,
+        "plan.html",
+        {
+            "nav": "plan",
+            "month": first,
+            "previous": months[0],
+            "following": months[1],
+            "types": types,
+            "chosen": chosen,
+            "rows": rows,
+            "draft_total": draft_total,
+            "seat_states": SEAT_STATES,
+        },
+    )
+
+
+@access.requires(STAFF)
+@require_POST
+def plan_suggest(request):
+    """Fill the month's empty required seats with the best free names, as drafts."""
+    first, _types, chosen, programs = plan_scope(request)
+    made = inviting.suggest_draft(list(programs), by=access.person_for(request.user))
+    messages.success(
+        request,
+        f"Drafted {len(made)} placement(s). Nobody has been told yet — check them, change "
+        "any you like, then Send."
+        if made
+        else "Nothing to draft: every required seat more than two weeks out is already "
+        "filled, drafted or asked, or nobody free was found.",
+    )
+    return redirect(f"{reverse('plan')}?month={first:%Y-%m}&type={chosen.pk if chosen else ''}")
+
+
+@access.requires(STAFF)
+def plan_send(request):
+    """Check the month's drafts — by program and by Ishanga — then send them all."""
+    first, _types, chosen, programs = plan_scope(request)
+    drafts = list(inviting.drafts_on(programs))
+    if request.method == "POST":
+        sent = inviting.send_drafts(list(programs), by=access.person_for(request.user))
+        messages.success(request, f"Sent {len(sent)} request(s). Each Ishanga has been told.")
+        return redirect(f"{reverse('plan')}?month={first:%Y-%m}&type={chosen.pk if chosen else ''}")
+    by_person = {}
+    for invitation in drafts:
+        by_person.setdefault(invitation.teacher, []).append(invitation)
+    return render(
+        request,
+        "plan_send.html",
+        {
+            "nav": "plan",
+            "month": first,
+            "chosen": chosen,
+            "drafts": drafts,
+            "by_person": sorted(by_person.items(), key=lambda item: item[0].person.full_name),
+        },
+    )
+
+
+# ------------------------------------------------------------------- a teacher pulling out
+
+
+@login_required
+def pull_out(request, pk):
+    """A teacher who can no longer come says so, with a reason.
+
+    Within a week of the program this is an emergency, and staffing hears at once on
+    every channel. Either way the seat opens for somebody else.
+    """
+    login = access.login_for(request.user)
+    teacher = login.teacher if login else None
+    assignment = get_object_or_404(
+        models.Assignment.objects.select_related(
+            "teacher_slot__program__program_type", "teacher_slot__program__centre"
+        ),
+        pk=pk,
+        withdrawn_at__isnull=True,
+    )
+    if teacher is None or assignment.teacher_id != teacher.pk:
+        raise Http404("No such program.")
+    program = assignment.teacher_slot.program
+    emergency = inviting.is_emergency(program)
+    error = ""
+    if request.method == "POST":
+        try:
+            inviting.pull_out(assignment, request.POST.get("reason", ""))
+        except ValueError as exc:
+            error = str(exc)
+        else:
+            messages.success(
+                request,
+                "Thank you for telling us. The team has been told and will find somebody else.",
+            )
+            return redirect("my_programs")
+    return render(
+        request,
+        "pull_out.html",
+        {"nav": "mine", "assignment": assignment, "program": program, "emergency": emergency, "error": error},
+    )
 
 
 # ------------------------------------------------------------------- signing in by link
@@ -1300,10 +1646,23 @@ def invitation_response(request, token, decision):
             {"invitation": invitation, "decision": decision, "confirming": True},
         )
 
+    reason = request.POST.get("reason", "").strip()
+    if decision != "accept" and not reason and invitation.is_open:
+        return render(
+            request,
+            "invitation_response.html",
+            {
+                "invitation": invitation,
+                "decision": decision,
+                "confirming": True,
+                "error": "Please say why, in a few words — it helps the team plan.",
+            },
+        )
     applied, reply = inviting.record_response(
         invitation,
         accepted=(decision == "accept"),
         channel=models.Invitation.Channel.EMAIL,
+        reason=reason,
     )
     return render(
         request,

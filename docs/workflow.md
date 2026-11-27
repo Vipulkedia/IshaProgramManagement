@@ -343,6 +343,12 @@ Teachers can send `/schedule` to the Telegram bot to see what's coming. ✅
 
 ## 5. Side branch — Sadhana Support open call 🆕
 
+> **Replaced in November 2026.** The open call was switched off when the part-time
+> Ishanga design was built in: the team now places Ishangas, as drafts sent a month at a
+> time, and each Ishanga accepts or declines. See
+> [part-time-ishanga/12-integration-plan.md](part-time-ishanga/12-integration-plan.md),
+> Stage B. What follows is kept as the record of the October decision.
+
 **Your idea:** as soon as Sadhana Support programs are scheduled, send the next
 **3 months** of them to **SPS and Satsang Ishangas**. They pick the ones they can do.
 

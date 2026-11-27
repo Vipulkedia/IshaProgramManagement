@@ -30,6 +30,8 @@ class Notification(models.Model):
         RECONFIRM = "reconfirm", "Please re-confirm new dates"
         OPEN_CALL = "open_call", "Sadhana Support open call"
         PICKED = "picked", "A teacher picked a date"
+        NO_REPLY = "no_reply", "No reply yet"
+        PULLED_OUT = "pulled_out", "A teacher pulled out"
 
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"

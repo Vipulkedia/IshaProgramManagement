@@ -272,7 +272,7 @@ class TeacherAdmin(admin.ModelAdmin):
     ]
     search_fields = ["person__full_name", "person__email", "current_city"]
     autocomplete_fields = ["person", "home_centre"]
-    filter_horizontal = ["languages"]
+    filter_horizontal = ["languages", "additional_centres"]
     inlines = [TeacherTrainingInline, BlackoutDateInline, AvailableDateInline]
     list_select_related = ["person", "home_centre", "serving_region"]
 
@@ -625,6 +625,22 @@ class AssignmentAdmin(admin.ModelAdmin):
 
 
 # -------------------------------------------------------------------------- process
+
+
+@admin.register(models.StaffingEvent)
+class StaffingEventAdmin(admin.ModelAdmin):
+    """The staffing history, read-only: it is a record, not something to edit."""
+
+    list_display = ["at", "program", "kind", "teacher", "note", "by"]
+    list_filter = ["kind"]
+    search_fields = ["teacher__person__full_name", "note"]
+    list_select_related = ["program", "program__program_type", "teacher__person", "by"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(models.ProcessStage)

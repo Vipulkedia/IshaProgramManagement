@@ -32,7 +32,7 @@ from .programs import (
     SessionAttendance,
     TeacherSlot,
 )
-from .workflow import Assignment, Invitation, ShortlistEntry
+from .workflow import Assignment, Invitation, ShortlistEntry, StaffingEvent
 
 __all__ = [
     "Assignment",
@@ -64,6 +64,7 @@ __all__ = [
     "Setting",
     "ShortlistEntry",
     "SlotTemplate",
+    "StaffingEvent",
     "StageDeadlineRule",
     "StageOwner",
     "Teacher",

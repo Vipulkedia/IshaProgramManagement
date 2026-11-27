@@ -21,6 +21,23 @@
   </div>
 {% endif %}
 
+{% if draft %}
+  <div class="card">
+    <div class="card-head"><h2>Drafted</h2><span class="note">not sent — they do not know yet</span></div>
+    <div class="card-body">
+      <p>
+        <a class="row-link" href="{% url 'teacher_detail' draft.teacher.pk %}">{{ draft.teacher.person.full_name }}</a>
+        is drafted for this seat. They are asked when you press <strong>Send</strong> on the program
+        or in the planner. Placing somebody else below replaces them.
+      </p>
+      <form method="post" action="{% url 'withdraw_invitation' draft.pk %}" style="display:inline">
+        {% csrf_token %}
+        <button class="btn btn-small" type="submit">Take off the draft</button>
+      </form>
+    </div>
+  </div>
+{% endif %}
+
 {% if pending %}
   <div class="card">
     <div class="card-head">
@@ -42,6 +59,7 @@
         <form method="post" action="{% url 'record_reply' pending.pk %}" style="display:inline">
           {% csrf_token %}
           <input type="hidden" name="decision" value="decline">
+          <input type="text" name="reason" required maxlength="300" placeholder="Their reason">
           <button class="btn btn-small" type="submit">They declined</button>
         </form>
         <form method="post" action="{% url 'withdraw_invitation' pending.pk %}" style="display:inline">
@@ -55,9 +73,10 @@
 
 <div class="card">
   <div class="card-head">
-    <h2>Who can teach this</h2>
+    <h2>Who can take this seat</h2>
     <span class="note">
-      {{ candidate_total }} qualified &middot; best first
+      {{ candidate_total }} qualified &middot; best first &middot;
+      {% if asks_now %}placing somebody <strong>asks them now</strong>{% else %}placing somebody makes a <strong>draft</strong>{% endif %}
       <form method="post" action="{% url 'build_shortlist' slot.pk %}" style="display:inline">
         {% csrf_token %}
         <button class="btn btn-small" type="submit">Save shortlist</button>
@@ -72,7 +91,7 @@
             <th>Teacher</th>
             <th>Home centre</th>
             <th>Availability</th>
-            <th class="num">Upcoming</th>
+            <th class="num">This year</th>
             <th>Reachable by</th>
             <th></th>
           </tr>
@@ -83,12 +102,13 @@
               <td><a class="row-link" href="{% url 'teacher_detail' row.teacher.pk %}">{{ row.teacher.person.full_name }}</a></td>
               <td>
                 {{ row.teacher.base }}
-                {% if row.is_local %}<span class="pill pill-ok">local</span>{% endif %}
+                {% if row.is_local %}<span class="pill pill-ok">home centre</span>
+                {% elif row.is_extra_centre %}<span class="pill pill-teal">will travel here</span>{% endif %}
               </td>
               <td>
                 <span class="pill pill-{{ row.tone }}">{{ row.note }}</span>
               </td>
-              <td class="num">{{ row.load }}</td>
+              <td class="num">{{ row.this_year }}</td>
               <td>
                 {% if row.reachable %}{{ row.reachable|join:", " }}
                 {% else %}<span class="pill pill-danger">no contact details</span>{% endif %}
@@ -98,7 +118,13 @@
                   <form method="post" action="{% url 'invite' slot.pk %}">
                     {% csrf_token %}
                     <input type="hidden" name="teacher" value="{{ row.teacher.pk }}">
-                    <button class="btn btn-small" type="submit" title="Puts them in the slot and sends the invitation on Telegram and by email">Choose &amp; invite</button>
+                    {% if row.needs_reason %}
+                      <input type="text" name="reason" required maxlength="300" placeholder="They are away — why place them?">
+                    {% endif %}
+                    <button class="btn btn-small" type="submit"
+                            title="{% if asks_now %}Asks them now, on Telegram and by email{% else %}A draft: they hear nothing until you press Send{% endif %}">
+                      {% if asks_now %}Ask now{% else %}Place as draft{% endif %}
+                    </button>
                   </form>
                 {% endif %}
               </td>
@@ -120,7 +146,7 @@
     <div class="card-head"><h2>Who has been asked</h2></div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Teacher</th><th>Sent</th><th>Outcome</th><th>Answered on</th></tr></thead>
+        <thead><tr><th>Teacher</th><th>Sent</th><th>Outcome</th><th>Answered on</th><th>Reason</th></tr></thead>
         <tbody>
           {% for invitation in history %}
             <tr>
@@ -132,6 +158,7 @@
                 {% else %}<span class="pill">{{ invitation.get_status_display }}</span>{% endif %}
               </td>
               <td>{{ invitation.get_response_channel_display|default:"—" }}</td>
+              <td>{{ invitation.reason }}</td>
             </tr>
           {% endfor %}
         </tbody>

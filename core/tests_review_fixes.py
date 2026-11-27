@@ -11,9 +11,8 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from core import dates, inviting, models, notify, open_call, telegram_bot, views
+from core import dates, inviting, models, notify, telegram_bot, views
 from core.tests_notifications import FAKE_TELEGRAM, ChannelFixture
-from core.tests_open_call import OpenCallFixture
 from core.testing import regional_login
 
 
@@ -127,23 +126,3 @@ class ScopedTeacherPageTests(ChannelFixture):
         self.assertEqual(shown, [self.program])
 
 
-class OpenCallLinkTests(OpenCallFixture):
-    def test_the_email_points_at_the_page_and_only_chat_signs_in(self):
-        self.add(10)
-        open_call.announce("monthly")
-        row = models.Notification.objects.filter(kind=models.Notification.Kind.OPEN_CALL).first()
-        message_for = notify.render_for(row)
-        email_urls = [a.url for a in message_for("email").actions]
-        chat_urls = [a.url for a in message_for("telegram").actions if a.url]
-        self.assertTrue(all("/sign-in/" not in url for url in email_urls))
-        self.assertTrue(any(url.endswith("/my/open-call/") for url in email_urls))
-        self.assertTrue(any("/sign-in/" in url for url in chat_urls))
-
-    def test_a_slot_filled_while_waiting_is_not_offered(self):
-        program = self.add()
-        slot = program.teacher_slots.first()
-        models.Assignment.objects.create(teacher_slot=slot, teacher=self.asha)
-        self.assertFalse(open_call.is_still_open(slot))
-        taken, sentence = open_call.claim(self.bina, program)
-        self.assertFalse(taken)
-        self.assertIn("just been taken", sentence)

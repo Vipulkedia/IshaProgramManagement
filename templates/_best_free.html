@@ -1,0 +1,20 @@
+{% comment %}
+  The top few people free to take one seat, each with a one-tap Ask.
+  Needs: slot, best (rows from inviting.best_free).
+{% endcomment %}
+{% if best %}
+  <div class="best-free">
+    <span class="sub">Best free:</span>
+    {% for row in best %}
+      <form method="post" action="{% url 'invite' slot.pk %}" style="display:inline">
+        {% csrf_token %}
+        <input type="hidden" name="teacher" value="{{ row.teacher.pk }}">
+        <input type="hidden" name="next" value="{% url 'staffing' %}">
+        <button class="btn btn-small" type="submit" title="{{ row.teacher.base }} · {{ row.this_year }} this year">Ask {{ row.teacher.person.full_name }}</button>
+      </form>
+    {% endfor %}
+    <a class="btn btn-small" href="{% url 'slot_detail' slot.pk %}">Everyone else</a>
+  </div>
+{% else %}
+  <p class="sub">Nobody free is qualified for this seat. <a href="{% url 'slot_detail' slot.pk %}">See everyone</a>.</p>
+{% endif %}

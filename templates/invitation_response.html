@@ -22,8 +22,15 @@
         </p>
         <form method="post">
           {% csrf_token %}
+          {% if decision != 'accept' %}
+            <p>
+              <label for="reason"><strong>Why can't you make it?</strong> A few words is enough — it helps the team plan.</label><br>
+              <textarea id="reason" name="reason" rows="3" maxlength="300" required style="width:100%"></textarea>
+            </p>
+            {% if error %}<p class="field-error">{{ error }}</p>{% endif %}
+          {% endif %}
           <button class="btn" type="submit">
-            {% if decision == 'accept' %}Yes, I will teach this{% else %}No, I cannot{% endif %}
+            {% if decision == 'accept' %}Yes, I will do this{% else %}Send — I can't make it{% endif %}
           </button>
         </form>
       {% else %}

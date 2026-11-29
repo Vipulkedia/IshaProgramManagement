@@ -390,6 +390,42 @@ class SeatsTests(PlacingFixture):
         self.client.post(reverse("remove_seat", args=[extra.pk]))
         self.assertFalse(program.teacher_slots.filter(role="observing").exists())
 
+    def test_an_added_supporting_seat_counts_towards_staffed(self):
+        program = self.satsang_at(self.noida, 40)
+        default = self.seat(program, "supporting")
+        self.client.force_login(self.staff_user)
+        self.client.post(reverse("add_seat", args=[program.pk]), {"role": "supporting"})
+        added = program.teacher_slots.filter(role="supporting").exclude(pk=default.pk).get()
+        self.assertTrue(added.is_required)
+        self.assertEqual(added.required_training, default.required_training)
+
+    def test_a_default_seat_can_be_removed_when_empty(self):
+        program = self.satsang_at(self.noida, 40)
+        seat = self.seat(program, "supporting")
+        self.client.force_login(self.staff_user)
+        self.client.post(reverse("remove_seat", args=[seat.pk]))
+        self.assertFalse(models.TeacherSlot.objects.filter(pk=seat.pk).exists())
+
+    def test_a_seat_somebody_was_ever_in_stays(self):
+        program = self.satsang_at(self.noida, 40)
+        seat = self.seat(program, "supporting")
+        inviting.send_invitation(seat, self.rahul).accept()
+        seat.assignments.update(withdrawn_at=timezone.now())
+        self.client.force_login(self.staff_user)
+        self.client.post(reverse("remove_seat", args=[seat.pk]))
+        self.assertTrue(models.TeacherSlot.objects.filter(pk=seat.pk).exists())
+
+    def test_seats_change_from_the_planner_and_come_back_to_it(self):
+        program = self.satsang_at(self.noida, 40)
+        self.client.force_login(self.staff_user)
+        here = f"{reverse('plan')}?month={program.start_date:%Y-%m}&type={program.program_type_id}"
+        page = self.client.get(here).content.decode()
+        self.assertIn(reverse("add_seat", args=[program.pk]), page)
+        response = self.client.post(
+            reverse("add_seat", args=[program.pk]), {"role": "observing", "next": here}
+        )
+        self.assertRedirects(response, here, fetch_redirect_response=False)
+
 
 class WhatEachPersonSeesTests(PlacingFixture):
     def test_a_centre_representative_sees_confirmed_people_only(self):

@@ -284,10 +284,10 @@
                 <td class="num">
                   {% if not slot.live_assignments and can_staff %}
                     <a class="btn btn-small" href="{% url 'slot_detail' slot.pk %}">Find a teacher</a>
-                    {% if not slot.is_required and not slot.open_invitations %}
+                    {% if seats_can_change and not slot.open_invitations %}
                       <form method="post" action="{% url 'remove_seat' slot.pk %}" style="display:inline">
                         {% csrf_token %}
-                        <button class="btn btn-small" type="submit" title="Remove this extra seat">&times;</button>
+                        <button class="btn btn-small" type="submit" title="Remove this seat">&times;</button>
                       </form>
                     {% endif %}
                   {% endif %}
@@ -300,15 +300,15 @@
     {% else %}
       <div class="empty">No teacher slots set up for this program.</div>
     {% endif %}
-    {% if can_staff %}
+    {% if can_staff and seats_can_change %}
       <form method="post" action="{% url 'add_seat' program.pk %}" class="card-body seat-add">
         {% csrf_token %}
         <label for="role">Add a seat</label>
         <select id="role" name="role">
-          {% for value, label in extra_roles %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+          {% for value, label in seat_roles %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
         </select>
         <button class="btn btn-small" type="submit">Add</button>
-        <span class="sub">Extra seats are welcome but never leave the program short.</span>
+        <span class="sub">Added conducting and supporting seats count towards &ldquo;Staffed&rdquo;. Observing and monitoring seats never leave the program short.</span>
       </form>
     {% endif %}
   </div>

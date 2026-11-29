@@ -385,7 +385,8 @@ def program_detail(request, pk):
             "jobs": jobs,
             "can_add_jobs": can_staff and not jobs and support.can_have_jobs(program)
             and program.status != models.Program.Status.CANCELLED,
-            "extra_roles": EXTRA_ROLES,
+            "seat_roles": SEAT_ROLES,
+            "seats_can_change": seats_can_change(program),
             "is_past": program.end_date < today,
             "can_mark_attendance": can_staff or access.can(request.user, NURTURE),
             "events": (
@@ -1366,59 +1367,86 @@ def keep_assignment(request, pk):
     return redirect(safe_next(request) or reverse("staffing"))
 
 
-# Seats a coordinator may add to any program. Never required: they welcome another
-# supporter, a newly trained Ishanga learning, or somebody watching over them.
-EXTRA_ROLES = [
-    (models.TeacherSlot.Role.SUPPORTING, "Another supporter"),
+# Seats a coordinator may add to any program, from the planner or the program's page.
+# A program type's default seats are only a starting point: a big Inner Engineering may
+# want a third supporter, a small one may do with one.
+SEAT_ROLES = [
+    (models.TeacherSlot.Role.CONDUCTING, "Conducting"),
+    (models.TeacherSlot.Role.SUPPORTING, "Supporting"),
     (models.TeacherSlot.Role.OBSERVING, "Observing — a newly trained Ishanga, to learn"),
     (models.TeacherSlot.Role.MONITORING, "Monitoring — watching over a newly trained one"),
 ]
+# Added Conducting and Supporting seats are wanted, so they count towards "Staffed".
+# Observing and Monitoring seats are welcome but never leave a program short.
+COUNTED_ROLES = {models.TeacherSlot.Role.CONDUCTING, models.TeacherSlot.Role.SUPPORTING}
+
+
+def seats_can_change(program):
+    """A program's seats may change until its last day, unless it was cancelled."""
+    return (
+        program.status != models.Program.Status.CANCELLED
+        and program.end_date >= timezone.localdate()
+    )
 
 
 @access.requires(STAFF)
 @require_POST
 def add_seat(request, pk):
-    """Add an extra seat to one program. It never leaves the program short."""
+    """Add a seat to one program."""
     program = get_object_or_404(models.Program, pk=pk)
     access.check_program(request.user, STAFF, program)
+    back = safe_next(request) or reverse("program_detail", args=[pk])
     role = request.POST.get("role", "")
-    if role not in dict(EXTRA_ROLES):
+    if role not in dict(SEAT_ROLES):
         messages.error(request, "Pick which kind of seat to add.")
-        return redirect("program_detail", pk=pk)
+        return redirect(back)
+    if not seats_can_change(program):
+        messages.error(request, "This program is over or cancelled, so its seats stay as they are.")
+        return redirect(back)
     slots = program.teacher_slots.filter(support_job__isnull=True)
-    # The training it needs: the same as a seat of that role already on the program,
-    # else the program's lowest-ranked requirement, so an SPS Ishanga can support.
+    # The training it needs: the same as a seat of that role already on the program.
+    # Failing that, a conducting seat takes the program's highest requirement and any
+    # other seat its lowest, so an SPS Ishanga can support.
     like = slots.filter(role=role).exclude(required_training=None).first()
     if like is None:
-        like = slots.exclude(required_training=None).order_by("required_training__rank").first()
+        ranked = slots.exclude(required_training=None).order_by("required_training__rank")
+        like = ranked.last() if role == models.TeacherSlot.Role.CONDUCTING else ranked.first()
     models.TeacherSlot.objects.create(
         program=program,
         role=role,
         required_training=like.required_training if like else None,
         sort_order=(max([s.sort_order for s in slots] or [0]) + 1),
-        is_required=False,
+        is_required=role in COUNTED_ROLES,
     )
     messages.success(request, f"Added a {dict(models.TeacherSlot.Role.choices)[role].lower()} seat.")
-    return redirect("program_detail", pk=pk)
+    return redirect(back)
 
 
 @access.requires(STAFF)
 @require_POST
 def remove_seat(request, pk):
-    """Take away an extra seat nobody is in."""
+    """Take away an empty seat — a default one too, when a program needs fewer people.
+
+    A seat somebody was ever placed in stays, even if they have since left it: taking
+    the seat away would take that record with it.
+    """
     slot = get_object_or_404(models.TeacherSlot.objects.select_related("program"), pk=pk)
     access.check_program(request.user, STAFF, slot.program)
-    busy = slot.assignments.filter(withdrawn_at__isnull=True).exists() or slot.invitations.filter(
+    back = safe_next(request) or reverse("program_detail", args=[slot.program_id])
+    asked = slot.invitations.filter(
         status__in=[models.Invitation.Status.DRAFT, models.Invitation.Status.PENDING]
     ).exists()
-    if slot.is_required:
-        messages.error(request, "That seat is required, so it stays.")
-    elif busy:
+    if not seats_can_change(slot.program):
+        messages.error(request, "This program is over or cancelled, so its seats stay as they are.")
+    elif slot.assignments.filter(withdrawn_at__isnull=True).exists() or asked:
         messages.error(request, "Somebody is in that seat or being asked for it. Take them off first.")
+    elif slot.assignments.exists():
+        messages.error(request, "Somebody was placed in that seat before, so it stays as a record.")
     else:
+        role = slot.get_role_display().lower()
         slot.delete()
-        messages.success(request, "Extra seat removed.")
-    return redirect("program_detail", pk=slot.program_id)
+        messages.success(request, f"Removed a {role} seat.")
+    return redirect(back)
 
 
 @access.requires(STAFF)
@@ -1576,7 +1604,7 @@ def plan(request):
         draft_total += drafts
         rows.append(
             {"program": program, "seats": seats, "state": state, "label": label,
-             "drafts": drafts, "sent": sent}
+             "drafts": drafts, "sent": sent, "editable": seats_can_change(program)}
         )
     months = [
         (first.replace(day=1) - timedelta(days=1)).replace(day=1),
@@ -1595,6 +1623,7 @@ def plan(request):
             "rows": rows,
             "draft_total": draft_total,
             "seat_states": SEAT_STATES,
+            "seat_roles": SEAT_ROLES,
         },
     )
 
@@ -1604,17 +1633,53 @@ YEAR_SORTS = {"name": "Name", "behind": "Most behind target", "least": "Least us
 YEAR_TRAININGS = {"": "Any training", "SATSANG": "Satsang Ishangas", "SPS": "SPS Ishangas"}
 
 
+def year_window(request, today):
+    """The first month of the twelve the Teacher and Centre views show, and the bits
+    the page needs to move it: three months back or forward, or jump to a financial year.
+
+    A financial year picked from the list wins; otherwise ``start`` (from the arrows);
+    otherwise this financial year.
+    """
+    from datetime import date
+
+    this_fy = progress.fy_start(today)
+    fy = request.GET.get("fy", "")
+    if fy.isdigit():
+        first = date(int(fy), 4, 1)
+    elif request.GET.get("start"):
+        first = month_from(request.GET["start"], today)
+    else:
+        first = date(this_fy, 4, 1)
+    months, after = yearview.window(first)
+
+    def moved(count):
+        query = request.GET.copy()
+        query.pop("fy", None)
+        query["start"] = yearview.add_months(first, count).strftime("%Y-%m")
+        return query.urlencode()
+
+    return first, {
+        "start": first,
+        "window_label": f"{first:%b %Y} – {months[-1]:%b %Y}",
+        "earlier": moved(-3),
+        "later": moved(3),
+        "fy": first.year if first.month == 4 else None,
+        "fys": [(y, progress.fy_label(y)) for y in range(this_fy - 2, this_fy + 2)],
+        "this_fy_label": progress.fy_label(this_fy),
+        "current_month": today.replace(day=1),
+    }
+
+
 @access.requires(STAFF)
 def plan_year(request):
-    """A financial year, April to March, one row per teacher, one column per month.
+    """The Teacher view: twelve months, one row per teacher, one column per month.
 
     For the staffing coordinator's wider view: who is leaned on, who is not asked, who
     is away when, and which months still have empty seats. Tap a cell to see the
-    programs in it.
+    programs in it. The arrows move the months three at a time.
     """
     today = timezone.localdate()
-    this_fy = progress.fy_start(today)
-    fy = int(request.GET["fy"]) if request.GET.get("fy", "").isdigit() else this_fy
+    first, nav = year_window(request, today)
     who = request.GET.get("who", "ishangas")
     who = who if who in YEAR_WHO else "ishangas"
     sort = request.GET.get("sort", "name")
@@ -1624,18 +1689,15 @@ def plan_year(request):
     centre = request.GET.get("centre", "")
 
     teachers = yearview.filter_teachers(access.teachers_for(request.user), who, centre, training)
-    rows, months = yearview.build(teachers, access.programs_for(request.user), fy, today, sort)
+    rows, months = yearview.build(teachers, access.programs_for(request.user), first, today, sort)
     return render(
         request,
         "plan_year.html",
         {
             "nav": "plan",
-            "fy": fy,
-            "fy_label": progress.fy_label(fy),
-            "fys": [(y, progress.fy_label(y)) for y in range(this_fy - 2, this_fy + 2)],
+            **nav,
             "rows": rows,
             "months": months,
-            "current_month": today.replace(day=1),
             "who": who,
             "who_label": YEAR_WHO[who],
             "sort": sort,
@@ -1650,6 +1712,37 @@ def plan_year(request):
                 status=models.Invitation.Status.DRAFT,
                 teacher_slot__program__in=access.programs_for(request.user).filter(start_date__gte=today),
             ).count(),
+        },
+    )
+
+
+@access.requires(STAFF)
+def plan_centres(request):
+    """The Centre view: twelve months, one row per centre, each program a tag.
+
+    What runs where and when, and how each program's seats stand. Every centre the
+    coordinator looks after has a row, so a centre with nothing on stands out.
+    """
+    today = timezone.localdate()
+    first, nav = year_window(request, today)
+    programs = access.programs_for(request.user)
+    types = models.ProgramType.objects.filter(programs__in=programs).distinct().order_by("name")
+    wanted = request.GET.get("type", "")
+    chosen = types.filter(pk=int(wanted)).first() if wanted.isdigit() else None
+    rows, months = yearview.build_centres(
+        visible_centres(request.user), programs, first, today, program_type=chosen
+    )
+    return render(
+        request,
+        "plan_centres.html",
+        {
+            "nav": "plan",
+            **nav,
+            "rows": rows,
+            "months": months,
+            "types": types,
+            "chosen": chosen,
+            "tag_states": yearview.TAG_STATES,
         },
     )
 
@@ -1766,7 +1859,7 @@ def year_pick(request, pk):
     after = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
     programs = access.programs_for(request.user)
     back = safe_next(request) or reverse("plan_year")
-    rows, _ = yearview.build([teacher], programs, progress.fy_start(first), today)
+    rows, _ = yearview.build([teacher], programs, first, today)
     cell = next((c for c in rows[0].cells if c.month == first), None)
     is_past = after <= today
     return render(

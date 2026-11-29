@@ -1,9 +1,10 @@
 """The planner's Year view: April to March, one row per teacher."""
 
-from datetime import date
+from datetime import date, timedelta
 
 from django.contrib.auth.models import User
 from django.urls import reverse
+from django.utils import timezone
 
 from core import inviting, models, yearview
 from core.testing import regional_login
@@ -167,3 +168,68 @@ class YearPickTests(ProgressFixture):
         self.assertContains(page, reverse("year_pick", args=[self.priya.pk]))
         send = self.client.get(reverse("plan_send"))
         self.assertEqual(len(send.context["drafts"]), 1)
+
+
+class MovingWindowTests(ProgressFixture):
+    def test_the_window_can_start_in_any_month(self):
+        self.on(self.priya, date(2027, 5, 10))  # after March: outside the financial year
+        teachers = yearview.filter_teachers(models.Teacher.objects.all(), "ishangas")
+        rows, months = yearview.build(teachers, models.Program.objects.all(), date(2026, 7, 1), TODAY)
+        self.assertEqual((months[0].first, months[-1].first), (date(2026, 7, 1), date(2027, 6, 1)))
+        priya = next(r for r in rows if r.teacher == self.priya)
+        self.assertEqual(priya.cells[10].confirmed, 1)
+
+    def test_the_arrows_move_three_months(self):
+        self.client.force_login(self.staff_user)
+        page = self.client.get(reverse("plan_year"), {"start": "2026-04", "who": "all"})
+        self.assertEqual(page.context["months"][0].first, date(2026, 4, 1))
+        self.assertIn("start=2026-07", page.context["later"])
+        self.assertIn("start=2026-01", page.context["earlier"])
+        self.assertIn("who=all", page.context["later"], "filters are kept")
+        later = self.client.get(reverse("plan_year"), {"start": "2026-07"})
+        self.assertEqual(later.context["months"][0].first, date(2026, 7, 1))
+
+    def test_picking_a_financial_year_jumps_to_its_april(self):
+        self.client.force_login(self.staff_user)
+        page = self.client.get(reverse("plan_year"), {"start": "2026-07", "fy": "2025"})
+        self.assertEqual(page.context["months"][0].first, date(2025, 4, 1))
+
+
+class CentreViewTests(ProgressFixture):
+    def grid(self, start=date(2026, 4, 1), today=TODAY):
+        centres = models.Centre.objects.filter(pk__in=[self.noida.pk, self.gurugram.pk])
+        return yearview.build_centres(centres, models.Program.objects.all(), start, today)
+
+    def test_every_centre_has_a_row_and_programs_sit_in_their_month(self):
+        program = self.satsang_on(self.noida, date(2026, 8, 9))
+        rows, months = self.grid()
+        self.assertEqual({r.name for r in rows}, {self.noida.name, self.gurugram.name})
+        noida = next(r for r in rows if r.centre == self.noida)
+        gurugram = next(r for r in rows if r.centre == self.gurugram)
+        self.assertEqual(noida.cells[4].month, date(2026, 8, 1))
+        self.assertEqual([t.program for t in noida.cells[4].tags], [program])
+        self.assertEqual(gurugram.total, 0, "a quiet centre still shows")
+        self.assertEqual(months[4].programs, 1)
+
+    def test_a_tag_says_how_the_seats_stand(self):
+        open_one = self.satsang_on(self.noida, date(2026, 9, 6))
+        soon = self.satsang_on(self.gurugram, TODAY + timedelta(days=10))
+        full = self.satsang_on(self.noida, date(2026, 10, 4))
+        for slot in full.teacher_slots.filter(is_required=True):
+            models.Assignment.objects.create(teacher_slot=slot, teacher=self.priya)
+        tags = {t.program: t for r in self.grid()[0] for c in r.cells for t in c.tags}
+        self.assertEqual(tags[open_one].state, "open")
+        self.assertEqual(tags[soon].state, "short")
+        self.assertEqual((tags[full].state, tags[full].filled), ("full", tags[full].needed))
+
+    def test_the_page_lists_centres_and_opens_programs(self):
+        program = self.satsang_on(self.noida, timezone.localdate() + timedelta(days=40))
+        self.client.force_login(self.staff_user)
+        page = self.client.get(reverse("plan_centres"))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, reverse("program_detail", args=[program.pk]))
+        self.assertContains(page, reverse("plan_year"))
+
+    def test_a_centre_representative_cannot(self):
+        self.client.force_login(self.rep_user)
+        self.assertEqual(self.client.get(reverse("plan_centres")).status_code, 403)

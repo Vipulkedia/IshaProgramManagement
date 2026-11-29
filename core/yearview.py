@@ -1,4 +1,7 @@
-"""The planner's Year view: a financial year, April to March, one row per teacher.
+"""The planner's Teacher and Centre views: twelve months, one row per teacher or centre.
+
+The window opens on the financial year, April to March, and the arrows move it three
+months at a time.
 
 The Month view answers "who goes on this program?". This one answers the staffing
 coordinator's wider questions: who is being leaned on, who has not been asked, who is
@@ -11,7 +14,7 @@ online support jobs count in the month the job starts. Nothing here is stored.
 """
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from django.db.models import Exists, OuterRef, Q
 
@@ -61,8 +64,19 @@ class Month:
     empty_seats: int = 0
 
 
-def bounds(fy):
-    return date(fy, 4, 1), date(fy + 1, 3, 31)
+def add_months(first, count):
+    """The 1st of the month ``count`` months after (or before) ``first``."""
+    index = first.year * 12 + first.month - 1 + count
+    return date(index // 12, index % 12 + 1, 1)
+
+
+def window(first):
+    """(months, after) for the twelve months from ``first``. ``first`` may be a
+    financial year's starting calendar year, which means its April."""
+    if isinstance(first, int):
+        first = date(first, 4, 1)
+    months = progress.months_of(first)
+    return months, add_months(first, 12)
 
 
 def filter_teachers(teachers, who="ishangas", centre="", training=""):
@@ -82,13 +96,14 @@ def filter_teachers(teachers, who="ishangas", centre="", training=""):
     return teachers
 
 
-def build(teachers, programs, fy, today, sort="name"):
-    """(rows, months) for these teachers over the financial year starting in ``fy``.
+def build(teachers, programs, first, today, sort="name"):
+    """(rows, months) for these teachers over the twelve months from ``first``.
 
-    ``programs`` limits what is counted to what the viewer may see.
+    ``programs`` limits what is counted to what the viewer may see. The target column
+    always shows this financial year, wherever the window has been moved to.
     """
-    first, last = bounds(fy)
-    months = progress.months_of(first)
+    months, after = window(first)
+    first, last = months[0], after - timedelta(days=1)
     where = {(m.year, m.month): i for i, m in enumerate(months)}
     ids = [t.pk for t in teachers]
     in_year = Q(teacher_slot__support_job__isnull=True, teacher_slot__program__start_date__range=(first, last)) | Q(
@@ -145,7 +160,7 @@ def build(teachers, programs, fy, today, sort="name"):
         .select_related("teacher_slot", *related)
     ):
         place(i.teacher_id, i.teacher_slot, "draft" if i.is_draft else "asked", ref=i)
-    edges = months + [date(fy + 1, 4, 1)]  # each month runs from its edge to the next
+    edges = months + [after]  # each month runs from its edge to the next
     for away in BlackoutDate.objects.filter(teacher_id__in=ids, start_date__lte=last, end_date__gte=first):
         for i, month in enumerate(months):
             if away.start_date < edges[i + 1] and away.end_date >= month:
@@ -154,13 +169,12 @@ def build(teachers, programs, fy, today, sort="name"):
         for cell in row_cells:
             cell.items.sort(key=lambda item: item["date"])
 
-    on_day = min(max(today, first), last)
     tracked = set(progress.tracked(Teacher.objects.filter(pk__in=ids)).values_list("pk", flat=True))
     rows = [
         Row(
             teacher=t,
             cells=cells[t.pk],
-            year=progress.for_teacher(t, on_day) if t.pk in tracked else None,
+            year=progress.for_teacher(t, today) if t.pk in tracked else None,
         )
         for t in teachers
     ]
@@ -247,3 +261,113 @@ def open_seats_for(teacher, programs, first, after, limit=40):
         )
     rows.sort(key=lambda r: (r["date"], r["extra"], r["what"]))
     return rows[:limit]
+
+
+# ------------------------------------------------------------------- the Centre view
+
+SOON = 28  # days: an uncovered program this close is shown as short, not just open
+
+TAG_STATES = {
+    "full": "Every seat filled",
+    "waiting": "Waiting for answers",
+    "open": "Seats open",
+    "short": "Short, and starting within four weeks",
+    "done": "Over",
+    "none": "No seats set up",
+}
+
+
+@dataclass
+class Tag:
+    program: object
+    filled: int
+    needed: int
+    state: str
+
+    @property
+    def label(self):
+        return TAG_STATES[self.state]
+
+
+@dataclass
+class CentreCell:
+    month: date
+    tags: list = field(default_factory=list)
+
+
+@dataclass
+class CentreRow:
+    centre: object  # None for online programs
+    cells: list  # one CentreCell per month
+
+    @property
+    def name(self):
+        return self.centre.name if self.centre else "Online"
+
+    @property
+    def total(self):
+        return sum(len(cell.tags) for cell in self.cells)
+
+
+def build_centres(centres, programs, first, today, program_type=None):
+    """(rows, months) for the Centre view: each centre's programs, month by month.
+
+    Every centre passed in gets a row, even with nothing on, so a quiet centre shows.
+    Online programs get a row of their own when there are any. Each program is a tag
+    whose colour says how its required seats stand.
+    """
+    months, after = window(first)
+    where = {(m.year, m.month): i for i, m in enumerate(months)}
+    in_window = (
+        programs.filter(start_date__gte=months[0], start_date__lt=after)
+        .exclude(status="cancelled")
+        .select_related("program_type", "centre")
+        .order_by("start_date", "program_type__name")
+    )
+    if program_type is not None:
+        in_window = in_window.filter(program_type=program_type)
+
+    live = Assignment.objects.filter(teacher_slot=OuterRef("pk"), withdrawn_at__isnull=True)
+    asked = Invitation.objects.filter(teacher_slot=OuterRef("pk"), status=Invitation.Status.PENDING)
+    counts = {}
+    for program_id, filled, waiting in (
+        TeacherSlot.objects.filter(program__in=in_window, is_required=True, support_job__isnull=True)
+        .annotate(filled=Exists(live), waiting=Exists(asked))
+        .values_list("program_id", "filled", "waiting")
+    ):
+        needed, have, pending = counts.get(program_id, (0, 0, 0))
+        counts[program_id] = (needed + 1, have + filled, pending + (waiting and not filled))
+
+    soon = today + timedelta(days=SOON)
+    def blank():
+        return [CentreCell(month=m) for m in months]
+
+    rows = {c.pk: CentreRow(centre=c, cells=blank()) for c in centres}
+    online = CentreRow(centre=None, cells=blank())
+    totals = [Month(first=m) for m in months]
+    for program in in_window:
+        needed, have, pending = counts.get(program.pk, (0, 0, 0))
+        if program.end_date < today:
+            state = "done"
+        elif not needed:
+            state = "none"
+        elif have >= needed:
+            state = "full"
+        elif have + pending >= needed:
+            state = "waiting"
+        elif program.start_date <= soon:
+            state = "short"
+        else:
+            state = "open"
+        row = rows.get(program.centre_id) if program.centre_id else online
+        if row is None:  # a centre outside the list, e.g. one marked inactive
+            continue
+        index = where[(program.start_date.year, program.start_date.month)]
+        row.cells[index].tags.append(Tag(program=program, filled=have, needed=needed, state=state))
+        totals[index].programs += 1
+        if state not in {"done", "none"}:
+            totals[index].empty_seats += needed - have
+    ordered = sorted(rows.values(), key=lambda r: r.name)
+    if online.total:
+        ordered.append(online)
+    return ordered, totals

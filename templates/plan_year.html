@@ -1,18 +1,20 @@
 {% extends "base.html" %}
-{% block title %}Plan FY {{ fy_label }} — Program Management{% endblock %}
+{% block title %}Teacher view — Program Management{% endblock %}
 
 {% block content %}
-{% include "_plan_switch.html" with view_mode="year" %}
+{% include "_plan_switch.html" with view_mode="teacher" %}
 <div class="page-head">
-  <h1>Plan &middot; FY {{ fy_label }}</h1>
-  <p>April to March, one row per teacher. Each box is how many programs they have that month. Tap a box to see them.</p>
+  <h1>Teacher view</h1>
+  <p>Twelve months, one row per teacher. Each box is how many programs they have that month. Tap a box to see them.</p>
+  {% include "_year_window.html" %}
 </div>
 
 <div class="card">
   <form class="filters" method="get">
     <div class="field">
-      <label for="fy">Financial year</label>
-      <select id="fy" name="fy">{% for y, label in fys %}<option value="{{ y }}" {% if y == fy %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <label for="fy">Jump to financial year</label>
+      <input type="hidden" name="start" value="{{ start|date:'Y-m' }}">
+      <select id="fy" name="fy"><option value="">Keep these months</option>{% for y, label in fys %}<option value="{{ y }}" {% if y == fy %}selected{% endif %}>FY {{ label }}</option>{% endfor %}</select>
     </div>
     <div class="field">
       <label for="who">Who</label>
@@ -58,7 +60,7 @@
           <tr>
             <th class="yg-name">{{ rows|length }} &middot; {{ who_label }}</th>
             {% for m in months %}<th class="yg-month{% if m.first == current_month %} is-now{% endif %}">{{ m.first|date:"M" }}</th>{% endfor %}
-            <th class="yg-sum">Year</th>
+            <th class="yg-sum" title="Each Ishanga against this financial year's target. Others: programs in these twelve months.">FY {{ this_fy_label }}</th>
           </tr>
         </thead>
         <tbody>

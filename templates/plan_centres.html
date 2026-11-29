@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Centre view — Program Management{% endblock %}
+
+{% block content %}
+{% include "_plan_switch.html" with view_mode="centre" %}
+<div class="page-head">
+  <h1>Centre view</h1>
+  <p>Twelve months, one row per centre. Each tag is a program: its date, its name and how many seats are filled. Tap a tag to open the program.</p>
+  {% include "_year_window.html" %}
+</div>
+
+<div class="card">
+  <form class="filters" method="get">
+    <input type="hidden" name="start" value="{{ start|date:'Y-m' }}">
+    <div class="field">
+      <label for="fy">Jump to financial year</label>
+      <select id="fy" name="fy"><option value="">Keep these months</option>{% for y, label in fys %}<option value="{{ y }}" {% if y == fy %}selected{% endif %}>FY {{ label }}</option>{% endfor %}</select>
+    </div>
+    <div class="field">
+      <label for="type">Program</label>
+      <select id="type" name="type">
+        <option value="">All programs</option>
+        {% for t in types %}<option value="{{ t.pk }}" {% if chosen and t.pk == chosen.pk %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><button class="btn btn-primary" type="submit">Show</button></div>
+  </form>
+</div>
+
+<p class="legend">
+  {% for key, label in tag_states.items %}<span class="ptag ptag-{{ key }} ptag-legend">{{ label }}</span>{% endfor %}
+</p>
+
+{% if rows %}
+  <div class="card">
+    <div class="table-wrap year-wrap">
+      <table class="year-grid centre-grid">
+        <thead>
+          <tr>
+            <th class="yg-name">{{ rows|length }} centre{{ rows|length|pluralize }}</th>
+            {% for m in months %}<th class="yg-month{% if m.first == current_month %} is-now{% endif %}">{{ m.first|date:"M" }}{% if m.first.month == 1 or forloop.first %} <span class="yg-year">{{ m.first|date:"Y" }}</span>{% endif %}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr{% if not row.total %} class="is-quiet"{% endif %}>
+              <th class="yg-name" scope="row">
+                {{ row.name }}
+                <span class="sub">{% if row.total %}{{ row.total }} program{{ row.total|pluralize }}{% else %}nothing on{% endif %}</span>
+              </th>
+              {% for cell in row.cells %}
+                <td class="cg-cell{% if cell.month == current_month %} is-now{% endif %}">
+                  {% for tag in cell.tags %}
+                    <a class="ptag ptag-{{ tag.state }}" href="{% url 'program_detail' tag.program.pk %}"
+                       title="{{ tag.program.program_type.name }}, {{ tag.program.start_date|date:'D j M' }}{% if tag.program.end_date != tag.program.start_date %} to {{ tag.program.end_date|date:'D j M' }}{% endif %} — {{ tag.label }}{% if tag.needed %} ({{ tag.filled }} of {{ tag.needed }} seats filled){% endif %}">
+                      <span class="ptag-date">{{ tag.program.start_date|date:"j" }}</span>
+                      <span class="ptag-name">{{ tag.program.program_type.name }}</span>
+                      {% if tag.needed %}<span class="ptag-seats">{{ tag.filled }}/{{ tag.needed }}</span>{% endif %}
+                    </a>
+                  {% endfor %}
+                </td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th class="yg-name" scope="row">Programs</th>
+            {% for m in months %}<td class="yg-cell{% if m.first == current_month %} is-now{% endif %}">{{ m.programs|default:"·" }}</td>{% endfor %}
+          </tr>
+          <tr>
+            <th class="yg-name" scope="row">Seats still empty</th>
+            {% for m in months %}<td class="yg-cell{% if m.empty_seats %} has-gap{% endif %}{% if m.first == current_month %} is-now{% endif %}">{% if m.empty_seats %}<a href="{% url 'plan' %}?month={{ m.first|date:'Y-m' }}">{{ m.empty_seats }}</a>{% else %}·{% endif %}</td>{% endfor %}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+  <p class="muted">"Seats still empty" counts required seats on programs not yet over. Tap a number to plan that month.</p>
+{% else %}
+  <div class="empty">No centres to show.</div>
+{% endif %}
+{% endblock %}

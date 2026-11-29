@@ -8,7 +8,7 @@
   <p>
     <a class="btn btn-small" href="?month={{ previous|date:'Y-m' }}{% if chosen %}&amp;type={{ chosen.pk }}{% endif %}">&larr; {{ previous|date:"M" }}</a>
     <a class="btn btn-small" href="?month={{ following|date:'Y-m' }}{% if chosen %}&amp;type={{ chosen.pk }}{% endif %}">{{ following|date:"M" }} &rarr;</a>
-    One month, one kind of program. Tap a seat to see who could take it.
+    One month, one kind of program. Tap a seat to see who could take it. Use &times; and &ldquo;+ seat&rdquo; to staff a program with fewer or more people.
   </p>
 </div>
 
@@ -54,15 +54,37 @@
                 <td>
                   <div class="seats">
                     {% for seat in row.seats %}
-                      <a class="seat seat-{{ seat.state }}" href="{% url 'slot_detail' seat.slot.pk %}" data-pick="{% url 'slot_pick' seat.slot.pk %}"
-                         title="{{ seat.slot.get_role_display }}: {% if seat.who %}{{ seat.who.person.full_name }} — {% endif %}{{ seat.label }}">
-                        <span class="seat-dot">{% if seat.who %}{{ seat.who.person.full_name|slice:":1" }}{% endif %}</span>
-                        <span class="seat-text">
-                          <span class="seat-role">{{ seat.slot.get_role_display }}</span>
-                          <span class="seat-who">{% if seat.who %}{{ seat.who.person.full_name }}{% else %}{{ seat.label }}{% endif %}</span>
-                        </span>
-                      </a>
+                      <span class="seat-wrap">
+                        <a class="seat seat-{{ seat.state }}" href="{% url 'slot_detail' seat.slot.pk %}" data-pick="{% url 'slot_pick' seat.slot.pk %}"
+                           title="{{ seat.slot.get_role_display }}: {% if seat.who %}{{ seat.who.person.full_name }} — {% endif %}{{ seat.label }}">
+                          <span class="seat-dot">{% if seat.who %}{{ seat.who.person.full_name|slice:":1" }}{% endif %}</span>
+                          <span class="seat-text">
+                            <span class="seat-role">{{ seat.slot.get_role_display }}</span>
+                            <span class="seat-who">{% if seat.who %}{{ seat.who.person.full_name }}{% else %}{{ seat.label }}{% endif %}</span>
+                          </span>
+                        </a>
+                        {% if row.editable and not seat.who %}
+                          <form method="post" action="{% url 'remove_seat' seat.slot.pk %}" class="seat-remove" data-keep-scroll>
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" title="Remove this {{ seat.slot.get_role_display|lower }} seat" aria-label="Remove this {{ seat.slot.get_role_display|lower }} seat">&times;</button>
+                          </form>
+                        {% endif %}
+                      </span>
                     {% endfor %}
+                    {% if row.editable %}
+                      <details class="seat-more">
+                        <summary title="Add a seat to this program">+ seat</summary>
+                        <form method="post" action="{% url 'add_seat' program.pk %}" data-keep-scroll>
+                          {% csrf_token %}
+                          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                          <select name="role" aria-label="Kind of seat">
+                            {% for value, label in seat_roles %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                          </select>
+                          <button class="btn btn-small" type="submit">Add</button>
+                        </form>
+                      </details>
+                    {% endif %}
                   </div>
                 </td>
                 <td class="num">

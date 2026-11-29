@@ -846,6 +846,21 @@ td .sub {
 .inline-form summary { list-style: none; cursor: pointer; display: inline-block; }
 .inline-form summary::-webkit-details-marker { display: none; }
 .inline-form[open] form { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.seat-wrap { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; }
+.seat-remove { display: inline; margin: 0; }
+.seat-remove button {
+  border: none; background: none; cursor: pointer; color: var(--ink-quiet);
+  font-size: 16px; line-height: 1; padding: 4px 6px; border-radius: 50%;
+}
+.seat-remove button:hover, .seat-remove button:focus-visible { color: var(--danger); background: var(--danger-tint); }
+.seat-more { display: inline-flex; align-items: center; }
+.seat-more summary {
+  list-style: none; cursor: pointer; padding: 5px 12px; border-radius: 100px;
+  border: 1px dashed var(--stone-strong); color: var(--ink-quiet); font-size: 13px;
+}
+.seat-more summary::-webkit-details-marker { display: none; }
+.seat-more[open] summary { border-style: solid; color: var(--ink); }
+.seat-more form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: 6px; }
 .seat-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--stone); }
 
 @media (max-width: 620px) {
@@ -956,5 +971,34 @@ button.yc { font-family: inherit; }
 .yc-add { color: var(--ink-faint); border: 1px dashed transparent; background: transparent; font-weight: 400; }
 .yc-add:hover, .yg-cell:hover .yc-add { border-color: var(--stone); color: var(--ink); }
 .yc-d { font-weight: 500; color: var(--teal); margin-left: 1px; }
+
+/* The arrows that move the Teacher and Centre views three months at a time. */
+.year-window { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
+
+/* The Centre view: larger month boxes holding one tag per program. */
+.centre-grid { min-width: 1500px; }
+.centre-grid .yg-month { min-width: 110px; }
+.centre-grid .yg-year { font-weight: 400; color: var(--ink-faint); }
+.centre-grid td.cg-cell { vertical-align: top; text-align: left; padding: 6px; border-left: 1px solid var(--stone); }
+.centre-grid tr.is-quiet .yg-name { color: var(--ink-quiet); }
+.ptag {
+  display: flex; align-items: baseline; gap: 5px; margin: 0 0 4px; padding: 3px 7px;
+  border-radius: 6px; font-size: 12px; line-height: 1.3; text-decoration: none; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--stone);
+}
+.ptag:hover, .ptag:focus-visible { box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
+.ptag-date { font-weight: 700; min-width: 1.4em; }
+.ptag-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptag-seats { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ptag-full { background: var(--ok-tint); border-color: var(--ok-line); }
+.ptag-full .ptag-seats { color: var(--ok); }
+.ptag-waiting { background: var(--warn-tint); border-color: var(--warn-line); }
+.ptag-waiting .ptag-seats { color: var(--warn); }
+.ptag-short { background: var(--danger-tint); border-color: var(--danger-line); }
+.ptag-short .ptag-seats { color: var(--danger); }
+.ptag-open { border-style: dashed; border-color: var(--stone-strong); }
+.ptag-done { opacity: 0.6; }
+.ptag-none { border-style: dotted; color: var(--ink-quiet); }
+.ptag-legend { display: inline-flex; margin: 0 6px 6px 0; cursor: default; }
 .picker-section { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-faint); margin: 16px 0 4px; }
 .inline-send { display: inline; }

@@ -1000,5 +1000,19 @@ button.yc { font-family: inherit; }
 .ptag-done { opacity: 0.6; }
 .ptag-none { border-style: dotted; color: var(--ink-quiet); }
 .ptag-legend { display: inline-flex; margin: 0 6px 6px 0; cursor: default; }
+.ptag-draft { background: var(--teal-tint); border-style: dashed; border-color: var(--teal); }
+.ptag-draft .ptag-seats { color: var(--teal); }
+/* The + in a Centre view month box: quiet until the box is hovered, always there on touch. */
+.cg-add {
+  display: block; text-align: center; font-size: 14px; line-height: 1.4; text-decoration: none;
+  color: var(--ink-faint); border: 1px dashed var(--stone); border-radius: 6px; opacity: 0;
+}
+.cg-cell:hover .cg-add, .cg-add:focus-visible { opacity: 1; }
+.cg-add:hover { color: var(--ink); border-color: var(--stone-strong); background: var(--surface); }
+@media (hover: none) { .cg-add { opacity: 1; } }
+.picker-seats { margin: 10px 0 4px; }
+.picker-back { margin: 0 0 8px; font-size: 13px; }
+.add-check { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--stone); }
+.add-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .picker-section { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-faint); margin: 16px 0 4px; }
 .inline-send { display: inline; }

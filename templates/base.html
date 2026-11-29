@@ -34,7 +34,7 @@
             <a href="{% url 'program_list' %}" class="{% if nav == 'programs' %}active{% endif %}">Programs</a>
             {% if me.can_staff %}
               <a href="{% url 'staffing' %}" class="{% if nav == 'staffing' %}active{% endif %}">Today</a>
-              <a href="{% url 'plan' %}" class="{% if nav == 'plan' %}active{% endif %}">Plan</a>
+              <a href="{% url 'plan_centres' %}" class="{% if nav == 'plan' %}active{% endif %}">Plan</a>
             {% endif %}
             {% if me.can_staff or me.can_nurture %}
               <a href="{% url 'feedback_room' %}" class="{% if nav == 'feedback' %}active{% endif %}">Feedback</a>

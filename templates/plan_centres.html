@@ -5,7 +5,7 @@
 {% include "_plan_switch.html" with view_mode="centre" %}
 <div class="page-head">
   <h1>Centre view</h1>
-  <p>Twelve months, one row per centre. Each tag is a program: its date, its name and how many seats are filled. Tap a tag to open the program.</p>
+  <p>Twelve months, one row per centre. Each tag is a program: its date, its name and how many seats are filled. Tap a tag to see its seats and fill them.{% if can_add %} Tap <strong>+</strong> in a month to add a program there.{% endif %}</p>
   {% include "_year_window.html" %}
 </div>
 
@@ -51,13 +51,17 @@
               {% for cell in row.cells %}
                 <td class="cg-cell{% if cell.month == current_month %} is-now{% endif %}">
                   {% for tag in cell.tags %}
-                    <a class="ptag ptag-{{ tag.state }}" href="{% url 'program_detail' tag.program.pk %}"
+                    <a class="ptag ptag-{{ tag.state }}" href="{% url 'program_detail' tag.program.pk %}" data-pick="{% url 'program_pick' tag.program.pk %}"
                        title="{{ tag.program.program_type.name }}, {{ tag.program.start_date|date:'D j M' }}{% if tag.program.end_date != tag.program.start_date %} to {{ tag.program.end_date|date:'D j M' }}{% endif %} — {{ tag.label }}{% if tag.needed %} ({{ tag.filled }} of {{ tag.needed }} seats filled){% endif %}">
                       <span class="ptag-date">{{ tag.program.start_date|date:"j" }}</span>
                       <span class="ptag-name">{{ tag.program.program_type.name }}</span>
                       {% if tag.needed %}<span class="ptag-seats">{{ tag.filled }}/{{ tag.needed }}</span>{% endif %}
                     </a>
                   {% endfor %}
+                  {% if can_add and row.centre and cell.month >= current_month %}
+                    <a class="cg-add" href="{% url 'add_programs' %}" data-pick="{% url 'centre_add' row.centre.pk %}?month={{ cell.month|date:'Y-m' }}"
+                       title="Add a program at {{ row.name }} in {{ cell.month|date:'F Y' }}" aria-label="Add a program at {{ row.name }} in {{ cell.month|date:'F Y' }}">+</a>
+                  {% endif %}
                 </td>
               {% endfor %}
             </tr>
@@ -80,4 +84,5 @@
 {% else %}
   <div class="empty">No centres to show.</div>
 {% endif %}
+{% include "_seat_picker.html" %}
 {% endblock %}

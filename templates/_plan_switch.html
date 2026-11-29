@@ -1,5 +1,5 @@
 <nav class="view-switch" aria-label="View">
+  <a href="{% url 'plan_centres' %}" class="{% if view_mode == 'centre' %}active{% endif %}">Centre</a>
   <a href="{% url 'plan' %}" class="{% if not view_mode %}active{% endif %}">Program</a>
   <a href="{% url 'plan_year' %}" class="{% if view_mode == 'teacher' %}active{% endif %}">Teacher</a>
-  <a href="{% url 'plan_centres' %}" class="{% if view_mode == 'centre' %}active{% endif %}">Centre</a>
 </nav>

@@ -233,3 +233,91 @@ class CentreViewTests(ProgressFixture):
     def test_a_centre_representative_cannot(self):
         self.client.force_login(self.rep_user)
         self.assertEqual(self.client.get(reverse("plan_centres")).status_code, 403)
+
+
+class CentreViewActionTests(ProgressFixture):
+    """Filling seats and adding programs from the Centre view's pop-ups."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        person = models.Person.objects.create(full_name="Ada Admin", email="ada@example.org")
+        cls.admin_user = User.objects.create_user("ada", person.email, "pw")
+        models.Login.objects.create(user=cls.admin_user, person=person, role=models.Login.Role.ADMIN)
+        cls.sps_type = models.ProgramType.objects.create(
+            category=cls.satsang.category, name="Shambhavi Practice Session", default_language=cls.hindi,
+        )
+        models.SlotTemplate.objects.create(
+            program_type=cls.sps_type, role="conducting", required_training=cls.sps, sort_order=0
+        )
+
+    def ahead(self, days=40):
+        return timezone.localdate() + timedelta(days=days)
+
+    def test_drafted_seats_show_as_drafted_not_open(self):
+        program = self.satsang_on(self.noida, self.ahead())
+        for slot in program.teacher_slots.filter(is_required=True):
+            inviting.place(slot, self.priya, ask_now=False)
+        centres = models.Centre.objects.filter(pk=self.noida.pk)
+        rows, _ = yearview.build_centres(
+            centres, models.Program.objects.all(), timezone.localdate().replace(day=1), timezone.localdate()
+        )
+        tags = [t for c in rows[0].cells for t in c.tags]
+        self.assertEqual(tags[0].state, "draft")
+
+    def test_a_tag_opens_its_seats_and_each_seat_opens_the_seat_pop_up(self):
+        program = self.satsang_on(self.noida, self.ahead())
+        self.client.force_login(self.staff_user)
+        page = self.client.get(reverse("plan_centres"))
+        self.assertContains(page, reverse("program_pick", args=[program.pk]))
+        self.assertNotContains(page, "cg-add", msg_prefix="a staffing login cannot add programs")
+        pop = self.client.get(reverse("program_pick", args=[program.pk]))
+        slot = program.teacher_slots.get(role="conducting")
+        self.assertContains(pop, reverse("slot_pick", args=[slot.pk]) + "?from=program")
+        seat = self.client.get(reverse("slot_pick", args=[slot.pk]), {"from": "program"})
+        self.assertContains(seat, "All seats on this program")
+
+    def test_staffing_cannot_add_from_the_centre_view(self):
+        self.client.force_login(self.staff_user)
+        url = reverse("centre_add", args=[self.noida.pk])
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_check_then_add_one_program_at_a_centre(self):
+        day = self.ahead(50)
+        self.satsang_on(self.noida, day)  # something already there that day
+        self.client.force_login(self.admin_user)
+        page = self.client.get(reverse("plan_centres"))
+        self.assertContains(page, reverse("centre_add", args=[self.noida.pk]))
+        url = reverse("centre_add", args=[self.noida.pk])
+        form = {"month": f"{day:%Y-%m}", "program_type": self.sps_type.pk, "date": f"{day:%Y-%m-%d}"}
+        check = self.client.get(url, form)
+        self.assertContains(check, "Already at")
+        self.assertContains(check, "Add it")
+        self.assertEqual(models.Program.objects.filter(program_type=self.sps_type).count(), 0, "checking saves nothing")
+        back = reverse("plan_centres") + "?start=2026-04"
+        done = self.client.post(url, {**form, "next": back})
+        self.assertRedirects(done, back, fetch_redirect_response=False)
+        added = models.Program.objects.get(program_type=self.sps_type)
+        self.assertEqual((added.centre, added.start_date), (self.noida, day))
+        self.assertTrue(added.teacher_slots.exists(), "set up like any other program")
+
+    def test_the_same_program_twice_is_not_added(self):
+        day = self.ahead(50)
+        self.satsang_on(self.noida, day)
+        self.client.force_login(self.admin_user)
+        url = reverse("centre_add", args=[self.noida.pk])
+        form = {"month": f"{day:%Y-%m}", "program_type": self.satsang.pk, "date": f"{day:%Y-%m-%d}"}
+        self.assertContains(self.client.get(url, form), "already there on that day")
+        self.client.post(url, form)
+        self.assertEqual(models.Program.objects.filter(program_type=self.satsang, centre=self.noida).count(), 1)
+
+    def test_a_past_day_is_refused(self):
+        self.client.force_login(self.admin_user)
+        url = reverse("centre_add", args=[self.noida.pk])
+        past = timezone.localdate() - timedelta(days=3)
+        self.assertContains(self.client.get(url, {"program_type": self.satsang.pk, "date": f"{past:%Y-%m-%d}"}), "already passed")
+
+    def test_the_plan_menu_opens_the_centre_view(self):
+        self.client.force_login(self.staff_user)
+        page = self.client.get(reverse("plan_centres"))
+        self.assertContains(page, f'href="{reverse("plan_centres")}" class="active">Plan')

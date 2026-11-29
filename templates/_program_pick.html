@@ -1,0 +1,50 @@
+{% comment %} The Centre view pop-up for one program. A fragment, loaded into _seat_picker.html's dialog.
+   Each seat opens the usual seat pop-up in the same box. {% endcomment %}
+<div class="picker-head">
+  <div>
+    <h2>{{ program.program_type.name }} <span class="plan-state plan-state-{{ state }}">{{ label }}</span></h2>
+    <p class="sub">
+      {{ program.start_date|date:"D j M Y" }}{% if program.end_date != program.start_date %} – {{ program.end_date|date:"D j M" }}{% endif %}
+      &middot; {{ program.centre.name|default:"Online" }}{% if program.language %} &middot; {{ program.language.name }}{% endif %}
+    </p>
+  </div>
+  <button type="button" class="btn btn-small" data-close aria-label="Close">&times;</button>
+</div>
+
+{% if seats %}
+  {% if can_staff %}<p class="sub">Tap a seat to see who is in it, or the best people to put there.</p>{% endif %}
+  <div class="seats picker-seats">
+    {% for seat in seats %}
+      {% if can_staff %}
+        <a class="seat seat-{{ seat.state }}" href="{% url 'slot_detail' seat.slot.pk %}" data-pick="{% url 'slot_pick' seat.slot.pk %}?from=program"
+           title="{{ seat.slot.get_role_display }}: {% if seat.who %}{{ seat.who.person.full_name }} — {% endif %}{{ seat.label }}">
+      {% else %}
+        <span class="seat seat-{{ seat.state }}">
+      {% endif %}
+          <span class="seat-dot">{% if seat.who %}{{ seat.who.person.full_name|slice:":1" }}{% endif %}</span>
+          <span class="seat-text">
+            <span class="seat-role">{{ seat.slot.get_role_display }}</span>
+            <span class="seat-who">{% if seat.who %}{{ seat.who.person.full_name }}{% else %}{{ seat.label }}{% endif %}</span>
+          </span>
+      {% if can_staff %}</a>{% else %}</span>{% endif %}
+    {% endfor %}
+  </div>
+{% else %}
+  <p class="muted">This program has no seats set up.</p>
+{% endif %}
+
+{% if drafts and can_staff %}
+  <div class="picker-draft">
+    {{ drafts }} draft{{ drafts|pluralize }} not sent yet — nobody has been asked.
+    <form method="post" action="{% url 'send_program' program.pk %}" style="display:inline">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ back }}">
+      <button class="btn btn-small btn-primary" type="submit">Send {% if drafts == 1 %}it{% else %}all {{ drafts }}{% endif %}</button>
+    </form>
+  </div>
+{% endif %}
+
+<p class="picker-foot">
+  <a href="{% url 'program_detail' program.pk %}">Open the full program page &rarr;</a>
+  {% if can_staff %} &middot; <a href="{% url 'plan' %}?month={{ program.start_date|date:'Y-m' }}&amp;type={{ program.program_type_id }}">Plan this month&rsquo;s {{ program.program_type.name }} &rarr;</a>{% endif %}
+</p>

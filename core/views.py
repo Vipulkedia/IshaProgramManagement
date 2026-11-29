@@ -1055,6 +1055,7 @@ def slot_pick(request, pk):
             "more": max(0, total - len(candidates)),
             "total": total,
             "back": back,
+            "from_program": request.GET.get("from") == "program",
         },
     )
 
@@ -1743,6 +1744,125 @@ def plan_centres(request):
             "types": types,
             "chosen": chosen,
             "tag_states": yearview.TAG_STATES,
+            "can_add": access.can(request.user, ADD),
+        },
+    )
+
+
+@access.requires(STAFF)
+def program_pick(request, pk):
+    """The Centre view pop-up for one program: its seats, each one tappable to fill.
+
+    A fragment loaded into the planner's pop-up. Tapping a seat swaps in the usual seat
+    pop-up, so placing someone works exactly as it does on the Program view.
+    """
+    program = get_object_or_404(
+        access.programs_for(request.user).select_related("program_type", "centre", "language"), pk=pk
+    )
+    today = timezone.localdate()
+    sent = inviting.is_sent(program)
+    seats = seat_states(program, sent)
+    state, label = program_state(program, seats, sent, today)
+    is_over = program.end_date < today
+    return render(
+        request,
+        "_program_pick.html",
+        {
+            "program": program,
+            "seats": seats,
+            "state": state,
+            "label": label,
+            "is_over": is_over,
+            "can_staff": not is_over and access.can(request.user, STAFF, program),
+            "drafts": sum(1 for seat in seats if seat["state"] == "draft"),
+            "back": safe_next(request) or reverse("plan_centres"),
+        },
+    )
+
+
+@access.requires(ADD)
+def centre_add(request, pk):
+    """The Centre view pop-up that adds one program at one centre.
+
+    The same two steps as the Add programs page, made small: pick the program and the
+    day, see what else is on at that centre then, and only then add it. The first step
+    is a GET loaded into the pop-up; the second a POST that reloads the Centre view.
+    """
+    types, centres = addable(request.user)
+    centre = get_object_or_404(centres, pk=pk)
+    today = timezone.localdate()
+    source = request.POST if request.method == "POST" else request.GET
+    first = month_from(source.get("month"), today)
+    back = safe_next(request) or f"{reverse('plan_centres')}?start={first:%Y-%m}"
+    checking = request.method == "POST" or "program_type" in source
+    data = {
+        "program_type": source.get("program_type", ""),
+        "region": source.get("region", ""),
+        "language": source.get("language", ""),
+        "duration_days": source.get("duration_days", ""),
+        "centres": [str(centre.pk)],
+        "mode": scheduling.SPECIFIC,
+        "specific_dates": source.get("date", ""),
+    }
+    form = AddProgramsForm(
+        data if checking else None,
+        program_types=types,
+        centres=centres.filter(pk=centre.pk),
+        regions=access.regions_for(request.user),
+    )
+    row, allowed = None, False
+    if checking and form.is_valid():
+        picked = form.cleaned_data
+        if any(day < today for day in picked["starts"]):
+            form.add_error("specific_dates", "That day has already passed.")
+        else:
+            row = scheduling.preview(
+                picked["program_type"], [centre], picked["starts"][:1], picked["duration_days"]
+            )[0]
+            allowed = access.can(
+                request.user,
+                ADD,
+                models.Program(
+                    program_type=picked["program_type"], centre=centre, region=picked["region"]
+                ),
+            )
+
+    if request.method == "POST":
+        if row is None or not allowed or row.duplicate:
+            messages.error(
+                request,
+                "Nothing was added: "
+                + ("it is already there." if row is not None and row.duplicate
+                   else "your login cannot add that program here." if row is not None
+                   else "something in the form was not right. Please try again."),
+            )
+        else:
+            picked = form.cleaned_data
+            program = scheduling.create(
+                picked["program_type"], [row], language=picked["language"], region=picked["region"]
+            )[0]
+            messages.success(
+                request,
+                f"Added {program.program_type.name} at {centre.name} on {program.start_date:%a %d %b}. "
+                "Its seats are ready to fill, and the centre representatives will be asked for a venue.",
+            )
+        return redirect(back)
+
+    month_end = reports.month_end(first.year, first.month)
+    return render(
+        request,
+        "_centre_add.html",
+        {
+            "centre": centre,
+            "month": first,
+            "form": form,
+            "date": data["specific_dates"],
+            "earliest": max(first, today),
+            "latest": month_end,
+            "ask_region": centre.region_id is None and not form.fields["region"].widget.is_hidden,
+            "row": row,
+            "allowed": allowed,
+            "back": back,
         },
     )
 

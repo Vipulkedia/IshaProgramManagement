@@ -270,6 +270,7 @@ SOON = 28  # days: an uncovered program this close is shown as short, not just o
 TAG_STATES = {
     "full": "Every seat filled",
     "waiting": "Waiting for answers",
+    "draft": "Drafted, not sent yet",
     "open": "Seats open",
     "short": "Short, and starting within four weeks",
     "done": "Over",
@@ -329,14 +330,20 @@ def build_centres(centres, programs, first, today, program_type=None):
 
     live = Assignment.objects.filter(teacher_slot=OuterRef("pk"), withdrawn_at__isnull=True)
     asked = Invitation.objects.filter(teacher_slot=OuterRef("pk"), status=Invitation.Status.PENDING)
+    drafted = Invitation.objects.filter(teacher_slot=OuterRef("pk"), status=Invitation.Status.DRAFT)
     counts = {}
-    for program_id, filled, waiting in (
+    for program_id, filled, waiting, draft in (
         TeacherSlot.objects.filter(program__in=in_window, is_required=True, support_job__isnull=True)
-        .annotate(filled=Exists(live), waiting=Exists(asked))
-        .values_list("program_id", "filled", "waiting")
+        .annotate(filled=Exists(live), waiting=Exists(asked), draft=Exists(drafted))
+        .values_list("program_id", "filled", "waiting", "draft")
     ):
-        needed, have, pending = counts.get(program_id, (0, 0, 0))
-        counts[program_id] = (needed + 1, have + filled, pending + (waiting and not filled))
+        needed, have, pending, drafts = counts.get(program_id, (0, 0, 0, 0))
+        counts[program_id] = (
+            needed + 1,
+            have + filled,
+            pending + (waiting and not filled),
+            drafts + (draft and not filled and not waiting),
+        )
 
     soon = today + timedelta(days=SOON)
     def blank():
@@ -346,7 +353,7 @@ def build_centres(centres, programs, first, today, program_type=None):
     online = CentreRow(centre=None, cells=blank())
     totals = [Month(first=m) for m in months]
     for program in in_window:
-        needed, have, pending = counts.get(program.pk, (0, 0, 0))
+        needed, have, pending, drafts = counts.get(program.pk, (0, 0, 0, 0))
         if program.end_date < today:
             state = "done"
         elif not needed:
@@ -355,6 +362,8 @@ def build_centres(centres, programs, first, today, program_type=None):
             state = "full"
         elif have + pending >= needed:
             state = "waiting"
+        elif have + pending + drafts >= needed:
+            state = "draft"  # every gap has a name pencilled in; nobody told yet
         elif program.start_date <= soon:
             state = "short"
         else:

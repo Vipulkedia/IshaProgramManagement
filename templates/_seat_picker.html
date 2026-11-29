@@ -1,5 +1,5 @@
-{# Tap a seat on the planner: a pop-up with who could take it, instead of a new page.
-   Without JavaScript the seat is an ordinary link to the seat's own page. #}
+{% comment %} Tap a seat on the planner: a pop-up with who could take it, instead of a new page.
+   Without JavaScript the seat is an ordinary link to the seat's own page. {% endcomment %}
 <dialog id="seat-picker" class="picker" aria-label="Place someone">
   <div class="picker-body"></div>
 </dialog>
@@ -8,18 +8,31 @@
   var dialog = document.getElementById("seat-picker");
   if (!dialog || typeof dialog.showModal !== "function") return;
   var body = dialog.querySelector(".picker-body");
+  function load(url, fallback) {
+    body.innerHTML = '<p class="muted">One moment…</p>';
+    if (!dialog.open) dialog.showModal();
+    var back = window.location.pathname + window.location.search;
+    url += (url.indexOf("?") < 0 ? "?" : "&") + "next=" + encodeURIComponent(back);
+    fetch(url, { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (html) { body.innerHTML = html; })
+      .catch(function () { if (fallback) { window.location = fallback; } else { body.innerHTML = '<p class="field-error">Could not load this. Please try again.</p>'; } });
+  }
   document.addEventListener("click", function (e) {
     var seat = e.target.closest("[data-pick]");
     if (!seat || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
-    body.innerHTML = '<p class="muted">One moment…</p>';
-    dialog.showModal();
-    var back = window.location.pathname + window.location.search;
-    var url = seat.dataset.pick + (seat.dataset.pick.indexOf("?") < 0 ? "?" : "&") + "next=" + encodeURIComponent(back);
-    fetch(url, { credentials: "same-origin" })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
-      .then(function (html) { body.innerHTML = html; })
-      .catch(function () { if (seat.href) { window.location = seat.href; } else { body.innerHTML = '<p class="field-error">Could not load this. Please try again.</p>'; } });
+    load(seat.dataset.pick, seat.href);
+  });
+  // A form marked data-load (the "Check" step of adding a program) fills the pop-up
+  // with its answer instead of leaving the page.
+  dialog.addEventListener("submit", function (e) {
+    var form = e.target.closest("form[data-load]");
+    if (!form) return;
+    e.preventDefault();
+    var query = new URLSearchParams(new FormData(form));
+    query.delete("next");
+    load(form.action + "?" + query.toString());
   });
   dialog.addEventListener("click", function (e) {
     if (e.target === dialog || e.target.closest("[data-close]")) dialog.close();
@@ -27,6 +40,7 @@
   // Placing or sending reloads the page; come back to the same spot, not the top.
   var key = "plan-scroll:" + window.location.pathname + window.location.search;
   document.addEventListener("submit", function (e) {
+    if (e.defaultPrevented) return;
     if (!dialog.contains(e.target) && !e.target.closest("[data-keep-scroll]")) return;
     try { sessionStorage.setItem(key, String(window.scrollY)); } catch (err) {}
   });

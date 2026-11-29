@@ -1,4 +1,5 @@
 {# The seat pop-up on the planner. A fragment: loaded into the dialog in _seat_picker.html. #}
+{% if from_program %}<p class="picker-back"><a href="{% url 'program_detail' program.pk %}" data-pick="{% url 'program_pick' program.pk %}">&larr; All seats on this program</a></p>{% endif %}
 <div class="picker-head">
   <div>
     <h2>{{ slot.get_role_display }}{% if slot.required_training %} <span class="sub">needs {{ slot.required_training.name }}</span>{% endif %}</h2>

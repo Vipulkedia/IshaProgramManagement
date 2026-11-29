@@ -937,7 +937,23 @@ td .sub {
 .view-switch { display: inline-flex; border: 1px solid var(--stone); border-radius: 999px; overflow: hidden; margin: 0 0 8px; }
 .view-switch a { padding: 5px 16px; font-size: 13px; color: var(--ink-quiet); text-decoration: none; }
 .view-switch a.active { background: var(--ink); color: #fff; }
+/* The month row follows you down the page (moved by _sticky_head.html, since a box that
+   scrolls sideways cannot use plain sticky), and the name column stays on the left. */
 .year-wrap { overflow-x: auto; }
+.year-grid thead th { position: relative; z-index: 2; background: var(--surface); box-shadow: inset 0 -1px 0 var(--stone-strong); }
+.year-grid thead th.yg-name { position: sticky; }
+.year-grid thead.is-floating th { box-shadow: inset 0 -1px 0 var(--stone-strong), 0 3px 6px -3px rgba(0,0,0,0.25); }
+.year-grid thead th.is-now { background: var(--sand); }
+.year-grid thead th.yg-name { z-index: 3; }
+.year-grid .yg-year { display: block; font-size: 10px; font-weight: 400; color: var(--ink-faint); letter-spacing: 0; }
+.year-grid .yg-head { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.yg-arrow {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  border: 1px solid var(--stone-strong); border-radius: 999px; background: var(--surface);
+  color: var(--ink); font-size: 16px; line-height: 1; text-decoration: none; flex-shrink: 0;
+}
+.yg-arrow:hover, .yg-arrow:focus-visible { background: var(--ink); color: #fff; border-color: var(--ink); }
+.year-grid .fy-start { border-left: 2px solid var(--stone-strong); }
 .year-grid { border-collapse: separate; border-spacing: 0; min-width: 900px; }
 .year-grid th, .year-grid td { padding: 6px 4px; text-align: center; border-bottom: 1px solid var(--stone); }
 .year-grid .yg-name { text-align: left; position: sticky; left: 0; background: var(--surface); min-width: 170px; padding-left: 12px; z-index: 1; }
@@ -978,7 +994,6 @@ button.yc { font-family: inherit; }
 /* The Centre view: larger month boxes holding one tag per program. */
 .centre-grid { min-width: 1500px; }
 .centre-grid .yg-month { min-width: 110px; }
-.centre-grid .yg-year { font-weight: 400; color: var(--ink-faint); }
 .centre-grid td.cg-cell { vertical-align: top; text-align: left; padding: 6px; border-left: 1px solid var(--stone); }
 .centre-grid tr.is-quiet .yg-name { color: var(--ink-quiet); }
 .ptag {

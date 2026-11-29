@@ -59,7 +59,7 @@
         <thead>
           <tr>
             <th class="yg-name">{{ rows|length }} &middot; {{ who_label }}</th>
-            {% for m in months %}<th class="yg-month{% if m.first == current_month %} is-now{% endif %}">{{ m.first|date:"M" }}</th>{% endfor %}
+            {% for m in months %}{% include "_month_head.html" with first=forloop.first last=forloop.last %}{% endfor %}
             <th class="yg-sum" title="Each Ishanga against this financial year's target. Others: programs in these twelve months.">FY {{ this_fy_label }}</th>
           </tr>
         </thead>
@@ -71,7 +71,7 @@
                 <span class="sub">{{ row.teacher.home_centre.name|default:"" }}</span>
               </th>
               {% for cell in row.cells %}
-                <td class="yg-cell{% if cell.month == current_month %} is-now{% endif %}">
+                <td class="yg-cell{% if cell.month == current_month %} is-now{% endif %}{% if cell.month.month == 4 and not forloop.first %} fy-start{% endif %}">
                   {% if cell.items or cell.away or cell.month >= current_month %}
                     <button type="button"
                             class="yc{% if cell.confirmed %} yc-on{% elif cell.asked %} yc-asked{% elif cell.drafts %} yc-draft{% elif cell.away %} yc-away{% else %} yc-add{% endif %}{% if cell.busy %} yc-busy{% endif %}{% if cell.away and cell.items %} yc-has-away{% endif %}"
@@ -98,12 +98,12 @@
         <tfoot>
           <tr>
             <th class="yg-name" scope="row">Programs</th>
-            {% for m in months %}<td class="yg-cell{% if m.first == current_month %} is-now{% endif %}">{{ m.programs|default:"·" }}</td>{% endfor %}
+            {% for m in months %}<td class="yg-cell{% if m.first == current_month %} is-now{% endif %}{% if m.first.month == 4 and not forloop.first %} fy-start{% endif %}">{{ m.programs|default:"·" }}</td>{% endfor %}
             <td></td>
           </tr>
           <tr>
             <th class="yg-name" scope="row">Seats still empty</th>
-            {% for m in months %}<td class="yg-cell{% if m.empty_seats %} has-gap{% endif %}{% if m.first == current_month %} is-now{% endif %}">{% if m.empty_seats %}<a href="{% url 'plan' %}?month={{ m.first|date:'Y-m' }}">{{ m.empty_seats }}</a>{% else %}·{% endif %}</td>{% endfor %}
+            {% for m in months %}<td class="yg-cell{% if m.empty_seats %} has-gap{% endif %}{% if m.first == current_month %} is-now{% endif %}{% if m.first.month == 4 and not forloop.first %} fy-start{% endif %}">{% if m.empty_seats %}<a href="{% url 'plan' %}?month={{ m.first|date:'Y-m' }}">{{ m.empty_seats }}</a>{% else %}·{% endif %}</td>{% endfor %}
             <td></td>
           </tr>
         </tfoot>
@@ -115,4 +115,5 @@
   <div class="empty">Nobody matches these filters.</div>
 {% endif %}
 {% include "_seat_picker.html" %}
+{% include "_sticky_head.html" %}
 {% endblock %}

@@ -38,7 +38,7 @@
         <thead>
           <tr>
             <th class="yg-name">{{ rows|length }} centre{{ rows|length|pluralize }}</th>
-            {% for m in months %}<th class="yg-month{% if m.first == current_month %} is-now{% endif %}">{{ m.first|date:"M" }}{% if m.first.month == 1 or forloop.first %} <span class="yg-year">{{ m.first|date:"Y" }}</span>{% endif %}</th>{% endfor %}
+            {% for m in months %}{% include "_month_head.html" with first=forloop.first last=forloop.last %}{% endfor %}
           </tr>
         </thead>
         <tbody>
@@ -49,7 +49,7 @@
                 <span class="sub">{% if row.total %}{{ row.total }} program{{ row.total|pluralize }}{% else %}nothing on{% endif %}</span>
               </th>
               {% for cell in row.cells %}
-                <td class="cg-cell{% if cell.month == current_month %} is-now{% endif %}">
+                <td class="cg-cell{% if cell.month == current_month %} is-now{% endif %}{% if cell.month.month == 4 and not forloop.first %} fy-start{% endif %}">
                   {% for tag in cell.tags %}
                     <a class="ptag ptag-{{ tag.state }}" href="{% url 'program_detail' tag.program.pk %}" data-pick="{% url 'program_pick' tag.program.pk %}"
                        title="{{ tag.program.program_type.name }}, {{ tag.program.start_date|date:'D j M' }}{% if tag.program.end_date != tag.program.start_date %} to {{ tag.program.end_date|date:'D j M' }}{% endif %} — {{ tag.label }}{% if tag.needed %} ({{ tag.filled }} of {{ tag.needed }} seats filled){% endif %}">
@@ -70,11 +70,11 @@
         <tfoot>
           <tr>
             <th class="yg-name" scope="row">Programs</th>
-            {% for m in months %}<td class="yg-cell{% if m.first == current_month %} is-now{% endif %}">{{ m.programs|default:"·" }}</td>{% endfor %}
+            {% for m in months %}<td class="yg-cell{% if m.first == current_month %} is-now{% endif %}{% if m.first.month == 4 and not forloop.first %} fy-start{% endif %}">{{ m.programs|default:"·" }}</td>{% endfor %}
           </tr>
           <tr>
             <th class="yg-name" scope="row">Seats still empty</th>
-            {% for m in months %}<td class="yg-cell{% if m.empty_seats %} has-gap{% endif %}{% if m.first == current_month %} is-now{% endif %}">{% if m.empty_seats %}<a href="{% url 'plan' %}?month={{ m.first|date:'Y-m' }}">{{ m.empty_seats }}</a>{% else %}·{% endif %}</td>{% endfor %}
+            {% for m in months %}<td class="yg-cell{% if m.empty_seats %} has-gap{% endif %}{% if m.first == current_month %} is-now{% endif %}{% if m.first.month == 4 and not forloop.first %} fy-start{% endif %}">{% if m.empty_seats %}<a href="{% url 'plan' %}?month={{ m.first|date:'Y-m' }}">{{ m.empty_seats }}</a>{% else %}·{% endif %}</td>{% endfor %}
           </tr>
         </tfoot>
       </table>
@@ -85,4 +85,5 @@
   <div class="empty">No centres to show.</div>
 {% endif %}
 {% include "_seat_picker.html" %}
+{% include "_sticky_head.html" %}
 {% endblock %}

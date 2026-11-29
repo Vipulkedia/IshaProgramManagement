@@ -321,3 +321,48 @@ class CentreViewActionTests(ProgressFixture):
         self.client.force_login(self.staff_user)
         page = self.client.get(reverse("plan_centres"))
         self.assertContains(page, f'href="{reverse("plan_centres")}" class="active">Plan')
+
+
+class WindowAcrossYearsTests(ProgressFixture):
+    def test_an_april_window_has_one_target_column(self):
+        months, _ = yearview.window(date(2026, 4, 1))
+        years = yearview.target_years(months, TODAY)
+        self.assertEqual([(y.label, y.is_current) for y in years], [("2026–27", True)])
+
+    def test_a_slid_window_has_a_column_for_each_year_it_touches(self):
+        months, _ = yearview.window(date(2025, 10, 1))
+        last_year, this_year = yearview.target_years(months, TODAY)
+        self.assertEqual((last_year.label, last_year.ref), ("2025–26", date(2026, 3, 31)))
+        self.assertEqual((this_year.label, this_year.ref), ("2026–27", TODAY))
+        ahead = yearview.target_years(yearview.window(date(2027, 1, 1))[0], TODAY)[1]
+        self.assertEqual(ahead.ref, date(2027, 4, 1), "a year still ahead counts as of its first day")
+
+    def test_last_years_column_counts_last_years_programs(self):
+        self.on(self.priya, date(2026, 2, 10))  # FY 2025-26
+        teachers = yearview.filter_teachers(models.Teacher.objects.filter(pk=self.priya.pk))
+        rows, _ = yearview.build(teachers, models.Program.objects.all(), date(2025, 10, 1), TODAY)
+        last_year, this_year = rows[0].years
+        self.assertEqual((last_year.done, this_year.done), (1, 0))
+        self.assertIs(rows[0].year, this_year, "sorting still uses this year")
+
+    def test_the_totals_sit_under_the_month_row(self):
+        self.client.force_login(self.staff_user)
+        for name in ("plan_year", "plan_centres"):
+            html = self.client.get(reverse(name)).content.decode()
+            self.assertLess(html.index("Seats still empty"), html.index("</thead>"), name)
+
+    def test_the_centre_view_can_show_one_region(self):
+        other = models.Region.objects.exclude(pk=self.region.pk).first()
+        far = models.Centre.objects.create(region=other, name="Faraway")
+        person = models.Person.objects.create(full_name="Ada Admin", email="ada@example.org")
+        admin = User.objects.create_user("ada", person.email, "pw")
+        models.Login.objects.create(user=admin, person=person, role=models.Login.Role.ADMIN)
+        self.client.force_login(admin)
+        everyone = self.client.get(reverse("plan_centres"))
+        self.assertContains(everyone, 'name="region"')
+        names = {r.name for r in everyone.context["rows"]}
+        self.assertTrue({"Noida", "Faraway"} <= names)
+        mine = self.client.get(reverse("plan_centres"), {"region": self.region.pk})
+        names = {r.name for r in mine.context["rows"]}
+        self.assertIn("Noida", names)
+        self.assertNotIn(far.name, names)

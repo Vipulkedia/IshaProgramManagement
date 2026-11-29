@@ -940,11 +940,17 @@ td .sub {
 /* The month row follows you down the page (moved by _sticky_head.html, since a box that
    scrolls sideways cannot use plain sticky), and the name column stays on the left. */
 .year-wrap { overflow-x: auto; }
-.year-grid thead th { position: relative; z-index: 2; background: var(--surface); box-shadow: inset 0 -1px 0 var(--stone-strong); }
-.year-grid thead th.yg-name { position: sticky; }
-.year-grid thead.is-floating th { box-shadow: inset 0 -1px 0 var(--stone-strong), 0 3px 6px -3px rgba(0,0,0,0.25); }
-.year-grid thead th.is-now { background: var(--sand); }
-.year-grid thead th.yg-name { z-index: 3; }
+.year-grid thead th, .year-grid thead td { position: relative; z-index: 2; background: var(--surface); }
+.year-grid thead .yg-name { position: sticky; z-index: 3; }
+.year-grid thead th.is-now, .year-grid thead td.is-now { background: var(--sand); }
+.year-grid thead tr:last-child > * { box-shadow: inset 0 -1px 0 var(--stone-strong); }
+.year-grid thead.is-floating tr:last-child > * { box-shadow: inset 0 -1px 0 var(--stone-strong), 0 3px 6px -3px rgba(0,0,0,0.25); }
+/* The totals rows under the month row. */
+.year-grid .yg-totals th, .year-grid .yg-totals td { font-size: 13px; color: var(--ink-quiet); padding-top: 3px; padding-bottom: 3px; }
+.year-grid .has-gap a { color: var(--danger); font-weight: 600; }
+.year-grid .is-current-fy { color: var(--ink); }
+/* The Teacher and Centre views use the whole width of the screen, so twelve months fit. */
+main.is-wide { max-width: none; padding-left: 16px; padding-right: 16px; }
 .year-grid .yg-year { display: block; font-size: 10px; font-weight: 400; color: var(--ink-faint); letter-spacing: 0; }
 .year-grid .yg-head { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .yg-arrow {
@@ -964,8 +970,6 @@ td .sub {
 .year-grid .yg-sum .sub { display: block; }
 .year-grid .is-behind { color: var(--danger); font-weight: 600; }
 .year-grid .is-ok { color: var(--ok); font-weight: 600; }
-.year-grid tfoot th, .year-grid tfoot td { font-size: 13px; color: var(--ink-quiet); }
-.year-grid tfoot .has-gap a { color: var(--danger); font-weight: 600; }
 .yc { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 5px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; list-style: none; }
 .yc::-webkit-details-marker { display: none; }
 .yc-on { background: var(--ok-tint); color: var(--ok); border: 1px solid var(--ok-line); }
@@ -981,7 +985,7 @@ td .sub {
 .yc-list a { display: block; padding: 6px 0; border-top: 1px solid var(--stone); color: inherit; text-decoration: none; font-size: 13px; }
 .yc-list a .sub { display: block; }
 .year-legend .yc { margin: 0 4px 0 12px; cursor: default; vertical-align: middle; }
-.year-grid tbody th, .year-grid tfoot th { text-transform: none; letter-spacing: normal; font-weight: 600; font-size: 14px; color: var(--ink); }
+.year-grid tbody th, .year-grid tfoot th, .year-grid .yg-totals th { text-transform: none; letter-spacing: normal; font-weight: 600; font-size: 14px; color: var(--ink); }
 .year-grid tbody th .sub { text-transform: none; letter-spacing: normal; font-weight: normal; }
 button.yc { font-family: inherit; }
 .yc-add { color: var(--ink-faint); border: 1px dashed transparent; background: transparent; font-weight: 400; }
@@ -989,11 +993,11 @@ button.yc { font-family: inherit; }
 .yc-d { font-weight: 500; color: var(--teal); margin-left: 1px; }
 
 /* The arrows that move the Teacher and Centre views three months at a time. */
-.year-window { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
+.year-window { margin-top: 8px; }
 
 /* The Centre view: larger month boxes holding one tag per program. */
-.centre-grid { min-width: 1500px; }
-.centre-grid .yg-month { min-width: 110px; }
+.centre-grid { width: 100%; min-width: 1080px; table-layout: fixed; }
+.centre-grid thead tr:first-child .yg-name { width: 140px; }
 .centre-grid td.cg-cell { vertical-align: top; text-align: left; padding: 6px; border-left: 1px solid var(--stone); }
 .centre-grid tr.is-quiet .yg-name { color: var(--ink-quiet); }
 .ptag {
@@ -1004,6 +1008,13 @@ button.yc { font-family: inherit; }
 .ptag:hover, .ptag:focus-visible { box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
 .ptag-date { font-weight: 700; min-width: 1.4em; }
 .ptag-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* In the Centre grid a tag is two lines: date and seats on top, the name below (up to two lines). */
+.centre-grid .ptag { display: block; padding: 3px 6px; }
+.centre-grid .ptag-top { display: flex; justify-content: space-between; gap: 4px; }
+.centre-grid .ptag-name {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  white-space: normal; overflow: hidden; font-size: 11.5px; line-height: 1.25; word-break: break-word;
+}
 .ptag-seats { font-weight: 600; font-variant-numeric: tabular-nums; }
 .ptag-full { background: var(--ok-tint); border-color: var(--ok-line); }
 .ptag-full .ptag-seats { color: var(--ok); }

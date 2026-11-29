@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Centre view — Program Management{% endblock %}
 
+{% block main_class %}is-wide{% endblock %}
 {% block content %}
 {% include "_plan_switch.html" with view_mode="centre" %}
 <div class="page-head">
@@ -16,6 +17,15 @@
       <label for="fy">Jump to financial year</label>
       <select id="fy" name="fy"><option value="">Keep these months</option>{% for y, label in fys %}<option value="{{ y }}" {% if y == fy %}selected{% endif %}>FY {{ label }}</option>{% endfor %}</select>
     </div>
+    {% if regions %}
+    <div class="field">
+      <label for="region">Region</label>
+      <select id="region" name="region">
+        <option value="">All regions</option>
+        {% for r in regions %}<option value="{{ r.pk }}" {% if region and r.pk == region.pk %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+      </select>
+    </div>
+    {% endif %}
     <div class="field">
       <label for="type">Program</label>
       <select id="type" name="type">
@@ -40,6 +50,7 @@
             <th class="yg-name">{{ rows|length }} centre{{ rows|length|pluralize }}</th>
             {% for m in months %}{% include "_month_head.html" with first=forloop.first last=forloop.last %}{% endfor %}
           </tr>
+          {% include "_month_totals.html" %}
         </thead>
         <tbody>
           {% for row in rows %}
@@ -53,9 +64,11 @@
                   {% for tag in cell.tags %}
                     <a class="ptag ptag-{{ tag.state }}" href="{% url 'program_detail' tag.program.pk %}" data-pick="{% url 'program_pick' tag.program.pk %}"
                        title="{{ tag.program.program_type.name }}, {{ tag.program.start_date|date:'D j M' }}{% if tag.program.end_date != tag.program.start_date %} to {{ tag.program.end_date|date:'D j M' }}{% endif %} — {{ tag.label }}{% if tag.needed %} ({{ tag.filled }} of {{ tag.needed }} seats filled){% endif %}">
-                      <span class="ptag-date">{{ tag.program.start_date|date:"j" }}</span>
+                      <span class="ptag-top">
+                        <span class="ptag-date">{{ tag.program.start_date|date:"j" }}</span>
+                        {% if tag.needed %}<span class="ptag-seats">{{ tag.filled }}/{{ tag.needed }}</span>{% endif %}
+                      </span>
                       <span class="ptag-name">{{ tag.program.program_type.name }}</span>
-                      {% if tag.needed %}<span class="ptag-seats">{{ tag.filled }}/{{ tag.needed }}</span>{% endif %}
                     </a>
                   {% endfor %}
                   {% if can_add and row.centre and cell.month >= current_month %}
@@ -67,20 +80,10 @@
             </tr>
           {% endfor %}
         </tbody>
-        <tfoot>
-          <tr>
-            <th class="yg-name" scope="row">Programs</th>
-            {% for m in months %}<td class="yg-cell{% if m.first == current_month %} is-now{% endif %}{% if m.first.month == 4 and not forloop.first %} fy-start{% endif %}">{{ m.programs|default:"·" }}</td>{% endfor %}
-          </tr>
-          <tr>
-            <th class="yg-name" scope="row">Seats still empty</th>
-            {% for m in months %}<td class="yg-cell{% if m.empty_seats %} has-gap{% endif %}{% if m.first == current_month %} is-now{% endif %}{% if m.first.month == 4 and not forloop.first %} fy-start{% endif %}">{% if m.empty_seats %}<a href="{% url 'plan' %}?month={{ m.first|date:'Y-m' }}">{{ m.empty_seats }}</a>{% else %}·{% endif %}</td>{% endfor %}
-          </tr>
-        </tfoot>
       </table>
     </div>
   </div>
-  <p class="muted">"Seats still empty" counts required seats on programs not yet over. Tap a number to plan that month.</p>
+  <p class="muted">"Seats still empty" counts required seats on programs not yet over. Tap a number to plan that month. Hover over a tag to see its full name.</p>
 {% else %}
   <div class="empty">No centres to show.</div>
 {% endif %}

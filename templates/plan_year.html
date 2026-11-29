@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Teacher view — Program Management{% endblock %}
 
+{% block main_class %}is-wide{% endblock %}
 {% block content %}
 {% include "_plan_switch.html" with view_mode="teacher" %}
 <div class="page-head">
@@ -60,8 +61,9 @@
           <tr>
             <th class="yg-name">{{ rows|length }} &middot; {{ who_label }}</th>
             {% for m in months %}{% include "_month_head.html" with first=forloop.first last=forloop.last %}{% endfor %}
-            <th class="yg-sum" title="Each Ishanga against this financial year's target. Others: programs in these twelve months.">FY {{ this_fy_label }}</th>
+            {% for fy in target_years %}<th class="yg-sum{% if fy.is_current %} is-current-fy{% endif %}" title="Each Ishanga against the FY {{ fy.label }} target{% if fy.is_current %} (this year){% endif %}. Others: programs in these twelve months.">FY {{ fy.label }}</th>{% endfor %}
           </tr>
+          {% include "_month_totals.html" with trailing=target_years|length %}
         </thead>
         <tbody>
           {% for row in rows %}
@@ -84,33 +86,21 @@
                   {% endif %}
                 </td>
               {% endfor %}
-              <td class="yg-sum">
-                {% if row.year %}
-                  <span class="{% if row.year.behind %}is-behind{% else %}is-ok{% endif %}" title="In person: {{ row.year.done }} done, {{ row.year.coming }} coming up, target {{ row.year.target }}">{{ row.year.counted }}/{{ row.year.target }}{% if not row.year.behind %} ✓{% endif %}</span>
-                  <span class="sub">{{ row.year.months_met }} online month{{ row.year.months_met|pluralize }}</span>
-                {% else %}
-                  {{ row.total }}
-                {% endif %}
-              </td>
+              {% for year in row.years %}
+                <td class="yg-sum">
+                  <span class="{% if year.behind %}is-behind{% else %}is-ok{% endif %}" title="In person: {{ year.done }} done, {{ year.coming }} coming up, target {{ year.target }}">{{ year.counted }}/{{ year.target }}{% if not year.behind %} ✓{% endif %}</span>
+                  <span class="sub">{{ year.months_met }} online month{{ year.months_met|pluralize }}</span>
+                </td>
+              {% empty %}
+                <td class="yg-sum" colspan="{{ target_years|length }}">{{ row.total }}</td>
+              {% endfor %}
             </tr>
           {% endfor %}
         </tbody>
-        <tfoot>
-          <tr>
-            <th class="yg-name" scope="row">Programs</th>
-            {% for m in months %}<td class="yg-cell{% if m.first == current_month %} is-now{% endif %}{% if m.first.month == 4 and not forloop.first %} fy-start{% endif %}">{{ m.programs|default:"·" }}</td>{% endfor %}
-            <td></td>
-          </tr>
-          <tr>
-            <th class="yg-name" scope="row">Seats still empty</th>
-            {% for m in months %}<td class="yg-cell{% if m.empty_seats %} has-gap{% endif %}{% if m.first == current_month %} is-now{% endif %}{% if m.first.month == 4 and not forloop.first %} fy-start{% endif %}">{% if m.empty_seats %}<a href="{% url 'plan' %}?month={{ m.first|date:'Y-m' }}">{{ m.empty_seats }}</a>{% else %}·{% endif %}</td>{% endfor %}
-            <td></td>
-          </tr>
-        </tfoot>
       </table>
     </div>
   </div>
-  <p class="muted">"Seats still empty" counts required seats on programs not yet over. Tap a number to open that month.</p>
+  <p class="muted">"Seats still empty" counts required seats on programs not yet over. Tap a number to open that month. The target column{{ target_years|length|pluralize }} on the right follow{{ target_years|length|pluralize:"s," }} the months shown.</p>
 {% else %}
   <div class="empty">Nobody matches these filters.</div>
 {% endif %}

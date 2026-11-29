@@ -1699,6 +1699,7 @@ def plan_year(request):
             **nav,
             "rows": rows,
             "months": months,
+            "target_years": yearview.target_years([m.first for m in months], today),
             "who": who,
             "who_label": YEAR_WHO[who],
             "sort": sort,
@@ -1727,12 +1728,20 @@ def plan_centres(request):
     today = timezone.localdate()
     first, nav = year_window(request, today)
     programs = access.programs_for(request.user)
+    centres = visible_centres(request.user)
+    regions = models.Region.objects.filter(
+        pk__in=centres.exclude(region__isnull=True).values("region")
+    ).order_by("name")
+    wanted_region = request.GET.get("region", "")
+    region = regions.filter(pk=int(wanted_region)).first() if wanted_region.isdigit() else None
+    if region is not None:
+        # Online belongs to no region, so it stays, showing this region's online programs.
+        centres = centres.filter(Q(region=region) | Q(region__isnull=True))
+        programs = programs.filter(region=region)
     types = models.ProgramType.objects.filter(programs__in=programs).distinct().order_by("name")
     wanted = request.GET.get("type", "")
     chosen = types.filter(pk=int(wanted)).first() if wanted.isdigit() else None
-    rows, months = yearview.build_centres(
-        visible_centres(request.user), programs, first, today, program_type=chosen
-    )
+    rows, months = yearview.build_centres(centres, programs, first, today, program_type=chosen)
     return render(
         request,
         "plan_centres.html",
@@ -1745,6 +1754,8 @@ def plan_centres(request):
             "chosen": chosen,
             "tag_states": yearview.TAG_STATES,
             "can_add": access.can(request.user, ADD),
+            "regions": regions if regions.count() > 1 else [],
+            "region": region,
         },
     )
 

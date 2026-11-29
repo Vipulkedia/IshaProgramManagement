@@ -17,7 +17,7 @@
       var room = box.height - head.offsetHeight * 2;
       var shift = Math.max(0, Math.min(top - box.top, room));
       var value = shift > 0 ? "translateY(" + shift + "px)" : "";
-      head.querySelectorAll("th").forEach(function (th) { th.style.transform = value; });
+      head.querySelectorAll("th, td").forEach(function (cell) { cell.style.transform = value; });
       head.classList.toggle("is-floating", shift > 0);
     });
   }

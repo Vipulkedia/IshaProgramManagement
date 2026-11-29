@@ -50,7 +50,8 @@ class Cell:
 class Row:
     teacher: Teacher
     cells: list
-    year: object = None  # progress.Progress for teachers with targets
+    year: object = None  # progress.Progress for the main target year (sorting uses it)
+    years: list = field(default_factory=list)  # one Progress per target year in the window
 
     @property
     def total(self):
@@ -79,6 +80,26 @@ def window(first):
     return months, add_months(first, 12)
 
 
+@dataclass
+class TargetYear:
+    label: str
+    ref: date  # the day the year's progress is worked out as of
+    is_current: bool
+
+
+def target_years(months, today):
+    """The financial years these twelve months touch: one, or two once the window has
+    been slid off April. Each is counted as of today if it is this year, as of its last
+    day if it is over, or as of its first day if it is still ahead (so nothing in it
+    shows as done)."""
+    years = []
+    for start in dict.fromkeys(progress.fy_start(m) for m in months):
+        first, last = progress.financial_year(date(start, 4, 1))
+        ref = today if first <= today <= last else (last if last < today else first)
+        years.append(TargetYear(label=progress.fy_label(start), ref=ref, is_current=first <= today <= last))
+    return years
+
+
 def filter_teachers(teachers, who="ishangas", centre="", training=""):
     """The rows to show. ``who``: ishangas (part-time, with targets), full_time, or all."""
     teachers = teachers.filter(is_active=True)
@@ -99,8 +120,8 @@ def filter_teachers(teachers, who="ishangas", centre="", training=""):
 def build(teachers, programs, first, today, sort="name"):
     """(rows, months) for these teachers over the twelve months from ``first``.
 
-    ``programs`` limits what is counted to what the viewer may see. The target column
-    always shows this financial year, wherever the window has been moved to.
+    ``programs`` limits what is counted to what the viewer may see. The target columns
+    follow the window: one per financial year it touches (see ``target_years``).
     """
     months, after = window(first)
     first, last = months[0], after - timedelta(days=1)
@@ -170,14 +191,14 @@ def build(teachers, programs, first, today, sort="name"):
             cell.items.sort(key=lambda item: item["date"])
 
     tracked = set(progress.tracked(Teacher.objects.filter(pk__in=ids)).values_list("pk", flat=True))
-    rows = [
-        Row(
-            teacher=t,
-            cells=cells[t.pk],
-            year=progress.for_teacher(t, today) if t.pk in tracked else None,
+    years = target_years(months, today)
+    main = next((i for i, y in enumerate(years) if y.is_current), len(years) - 1)
+    rows = []
+    for t in teachers:
+        progresses = [progress.for_teacher(t, y.ref) for y in years] if t.pk in tracked else []
+        rows.append(
+            Row(teacher=t, cells=cells[t.pk], year=progresses[main] if progresses else None, years=progresses)
         )
-        for t in teachers
-    ]
     if sort == "behind":
         rows.sort(key=lambda r: (r.year is None, -(r.year.shortfall if r.year else 0), r.teacher.person.full_name))
     elif sort == "least":

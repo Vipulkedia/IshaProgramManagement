@@ -169,12 +169,32 @@ h1, h2, h3, h4 { font-family: var(--serif); font-weight: 400; letter-spacing: -0
 .masthead nav a:hover { background: var(--sand); color: var(--ink); }
 .masthead nav a.active { background: var(--saffron); color: #fff; }
 
-.masthead .who {
-  font-size: 13px;
-  color: var(--ink-faint);
-  padding-left: 18px;
-  border-left: 1px solid var(--stone);
+/* The account button: a small round person icon; click it for name, role and Sign out. */
+.account { position: relative; }
+.account summary {
+  list-style: none;
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--stone-strong);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--ink-quiet);
+  cursor: pointer;
 }
+.account summary::-webkit-details-marker { display: none; }
+.account summary:hover, .account[open] summary { background: var(--sand); color: var(--ink); }
+.account-menu {
+  position: absolute; right: 0; top: calc(100% + 8px);
+  min-width: 190px;
+  background: var(--surface);
+  border: 1px solid var(--stone);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 12px 14px;
+  z-index: 40;
+}
+.account-name { font-weight: 600; font-size: 14px; }
+.account-menu .sub { font-size: 13px; }
+.account-menu form { margin-top: 10px; }
 
 /* =================================================================== layout */
 
@@ -731,7 +751,6 @@ td .sub {
 @media (max-width: 620px) {
   main { padding: 22px 16px 56px; }
   .masthead-inner { padding: 0 16px; gap: 14px; }
-  .masthead .who { display: none; }
   .page-head h1 { font-size: 26px; }
   .site-foot .foot-right { margin-left: 0; text-align: left; }
 }

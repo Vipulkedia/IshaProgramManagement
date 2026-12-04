@@ -36,6 +36,7 @@ from . import (
     feedback,
     inviting,
     lifecycle,
+    linked,
     models,
     reports,
     notify,
@@ -616,6 +617,7 @@ def program_local(request, pk):
                 )
                 if moved:
                     said += editing.dates_changed(program, before)
+                linked.follow(program)
                 for session in program.sessions.all():
                     key = f"start_{session.pk}"
                     if key in data:
@@ -1009,40 +1011,76 @@ def slot_detail(request, pk):
 PICK_SHOWN = 10
 
 
+def matches(teacher, query):
+    """Whether a search box's words all appear in the teacher's name, city or centre."""
+    if not query:
+        return True
+    haystack = " ".join(
+        [teacher.person.full_name, teacher.current_city or "", str(teacher.home_centre or "")]
+    ).lower()
+    return all(word in haystack for word in query.lower().split())
+
+
+def pick_query(request, **changes):
+    """The pop-up's own address with its search, page and origin, changed as asked."""
+    query = request.GET.copy()
+    query.pop("next", None)
+    for key, value in changes.items():
+        if value in (None, ""):
+            query.pop(key, None)
+        else:
+            query[key] = value
+    return query.urlencode()
+
+
 @access.requires(STAFF)
 def slot_pick(request, pk):
-    """The seat pop-up on the planner: who is in the seat, or the best few to put there.
+    """The seat pop-up on the planner: who is in the seat, or everyone who could be.
 
     A fragment, not a page — the planner opens it in a pop-up and its buttons post
-    straight back to the planner. The full list stays on the seat's own page.
+    straight back to the planner. Everybody the rules allow on the seat is listed, best
+    first, ten to a page, with a search box; people already on another program those
+    days come last, greyed, so nobody seems to be missing.
     """
     slot = get_object_or_404(
         models.TeacherSlot.objects.select_related(
             "program", "program__program_type", "program__centre", "program__language",
-            "required_training", "support_job",
+            "program__part_of__program_type", "required_training", "support_job",
         ),
         pk=pk,
     )
     access.check_program(request.user, STAFF, slot.program)
     back = safe_next(request) or reverse("plan")
+    from_program = request.GET.get("from") == "program"
     assignment = slot.assignments.filter(withdrawn_at__isnull=True).select_related("teacher__person").first()
     open_invitation = (
         slot.invitations.filter(status__in=[models.Invitation.Status.DRAFT, models.Invitation.Status.PENDING])
         .select_related("teacher__person")
         .first()
     )
-    candidates, total = [], 0
+    query = request.GET.get("q", "").strip()[:60]
+    page, candidates, total, busy = None, [], 0, 0
     if assignment is None and (open_invitation is None or open_invitation.is_draft):
-        ranked = [row for row in inviting.rank_candidates(slot) if not row["clashes"]]
+        ranked = inviting.rank_candidates(slot)
         total = len(ranked)
-        candidates = ranked[:PICK_SHOWN]
+        busy = sum(1 for row in ranked if row["clashes"])
+        found = [row for row in ranked if matches(row["teacher"], query)]
+        page = Paginator(found, PICK_SHOWN).get_page(request.GET.get("page"))
+        candidates = list(page.object_list)
         last = inviting.last_programs([row["teacher"].pk for row in candidates])
         for row in candidates:
             row["note"] = inviting.availability_note(row)
-            row["tone"] = "ok" if row["note"] == "free" else "warn"
+            row["tone"] = "danger" if row["clashes"] else "ok" if row["note"] == "free" else "warn"
             row["last"] = last.get(row["teacher"].pk)
             row["reachable"] = channels.reachable_on(row["teacher"].person)
             row["is_draft_here"] = open_invitation is not None and open_invitation.teacher_id == row["teacher"].pk
+    can_remove = (
+        assignment is None
+        and open_invitation is None
+        and not slot.support_job_id
+        and seats_can_change(slot.program)
+        and not slot.assignments.exists()
+    )
     return render(
         request,
         "_slot_pick.html",
@@ -1052,10 +1090,18 @@ def slot_pick(request, pk):
             "assignment": assignment,
             "open_invitation": open_invitation,
             "candidates": candidates,
-            "more": max(0, total - len(candidates)),
+            "page": page,
+            "query": query,
             "total": total,
+            "busy": busy,
             "back": back,
-            "from_program": request.GET.get("from") == "program",
+            "from_program": from_program,
+            "follows": linked.follows_automatically(slot),
+            "can_remove": can_remove,
+            # From a program's pop-up, come back to it after placing or removing.
+            "reopen": reverse("program_pick", args=[slot.program_id]) if from_program else "",
+            "prev_query": pick_query(request, page=page.previous_page_number()) if page and page.has_previous() else "",
+            "next_query": pick_query(request, page=page.next_page_number()) if page and page.has_next() else "",
         },
     )
 
@@ -1390,6 +1436,18 @@ def seats_can_change(program):
     )
 
 
+def new_seat(program, role):
+    """Add one seat of this role to a program, needing the training such a seat needs."""
+    slots = program.teacher_slots.filter(support_job__isnull=True)
+    return models.TeacherSlot.objects.create(
+        program=program,
+        role=role,
+        required_training=inviting.training_for_new_seat(program, role),
+        sort_order=(max([s.sort_order for s in slots] or [0]) + 1),
+        is_required=role in COUNTED_ROLES,
+    )
+
+
 @access.requires(STAFF)
 @require_POST
 def add_seat(request, pk):
@@ -1404,21 +1462,7 @@ def add_seat(request, pk):
     if not seats_can_change(program):
         messages.error(request, "This program is over or cancelled, so its seats stay as they are.")
         return redirect(back)
-    slots = program.teacher_slots.filter(support_job__isnull=True)
-    # The training it needs: the same as a seat of that role already on the program.
-    # Failing that, a conducting seat takes the program's highest requirement and any
-    # other seat its lowest, so an SPS Ishanga can support.
-    like = slots.filter(role=role).exclude(required_training=None).first()
-    if like is None:
-        ranked = slots.exclude(required_training=None).order_by("required_training__rank")
-        like = ranked.last() if role == models.TeacherSlot.Role.CONDUCTING else ranked.first()
-    models.TeacherSlot.objects.create(
-        program=program,
-        role=role,
-        required_training=like.required_training if like else None,
-        sort_order=(max([s.sort_order for s in slots] or [0]) + 1),
-        is_required=role in COUNTED_ROLES,
-    )
+    new_seat(program, role)
     messages.success(request, f"Added a {dict(models.TeacherSlot.Role.choices)[role].lower()} seat.")
     return redirect(back)
 
@@ -1488,14 +1532,22 @@ def month_from(text, today):
         return today.replace(day=1)
 
 
-def plan_scope(request):
-    """The month and program type the planner is looking at, and its programs."""
-    from datetime import date
+MONTH_SPANS = (1, 2, 3)
 
+
+def months_shown(request):
+    """How many months the Program view shows at once: 1, 2 or 3."""
+    source = request.POST if request.method == "POST" else request.GET
+    wanted = source.get("months", "")
+    return int(wanted) if wanted.isdigit() and int(wanted) in MONTH_SPANS else 1
+
+
+def plan_scope(request):
+    """The months and program type the planner is looking at, and its programs."""
     today = timezone.localdate()
     source = request.POST if request.method == "POST" else request.GET
     first = month_from(source.get("month"), today)
-    after = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
+    after = yearview.add_months(first, months_shown(request))
     in_month = (
         access.programs_for(request.user)
         .filter(start_date__gte=first, start_date__lt=after)
@@ -1514,7 +1566,7 @@ def plan_scope(request):
         satsang = [t for t in types if t.name == "Monthly Satsang"]
         chosen = satsang[0] if satsang else types[0]
     programs = in_month.filter(program_type=chosen) if chosen else in_month.none()
-    return first, types, chosen, programs.select_related("program_type", "centre", "language")
+    return first, types, chosen, programs.select_related("program_type", "centre", "language", "part_of__program_type")
 
 
 SEAT_STATES = {
@@ -1595,6 +1647,7 @@ def plan(request):
     """
     today = timezone.localdate()
     first, types, chosen, programs = plan_scope(request)
+    span = months_shown(request)
     rows = []
     draft_total = 0
     for program in programs.order_by("start_date", "centre__name"):
@@ -1607,18 +1660,18 @@ def plan(request):
             {"program": program, "seats": seats, "state": state, "label": label,
              "drafts": drafts, "sent": sent, "editable": seats_can_change(program)}
         )
-    months = [
-        (first.replace(day=1) - timedelta(days=1)).replace(day=1),
-        (first.replace(day=28) + timedelta(days=4)).replace(day=1),
-    ]
+    last_month = yearview.add_months(first, span - 1)
     return render(
         request,
         "plan.html",
         {
             "nav": "plan",
             "month": first,
-            "previous": months[0],
-            "following": months[1],
+            "last_month": last_month,
+            "span": span,
+            "spans": MONTH_SPANS,
+            "previous": yearview.add_months(first, -span),
+            "following": yearview.add_months(first, span),
             "types": types,
             "chosen": chosen,
             "rows": rows,
@@ -1768,7 +1821,10 @@ def program_pick(request, pk):
     pop-up, so placing someone works exactly as it does on the Program view.
     """
     program = get_object_or_404(
-        access.programs_for(request.user).select_related("program_type", "centre", "language"), pk=pk
+        access.programs_for(request.user).select_related(
+            "program_type", "centre", "language", "part_of__program_type"
+        ),
+        pk=pk,
     )
     today = timezone.localdate()
     sent = inviting.is_sent(program)
@@ -1785,6 +1841,8 @@ def program_pick(request, pk):
             "label": label,
             "is_over": is_over,
             "can_staff": not is_over and access.can(request.user, STAFF, program),
+            "editable": seats_can_change(program) and access.can(request.user, STAFF, program),
+            "seat_roles": SEAT_ROLES,
             "drafts": sum(1 for seat in seats if seat["state"] == "draft"),
             "back": safe_next(request) or reverse("plan_centres"),
         },
@@ -1883,6 +1941,7 @@ def centre_add(request, pk):
 def plan_suggest(request):
     """Fill the month's empty required seats with the best free names, as drafts."""
     first, _types, chosen, programs = plan_scope(request)
+    span = months_shown(request)
     made = inviting.suggest_draft(list(programs), by=access.person_for(request.user))
     messages.success(
         request,
@@ -1892,7 +1951,7 @@ def plan_suggest(request):
         else "Nothing to draft: every required seat more than two weeks out is already "
         "filled, drafted or asked, or nobody free was found.",
     )
-    return redirect(f"{reverse('plan')}?month={first:%Y-%m}&type={chosen.pk if chosen else ''}")
+    return redirect(f"{reverse('plan')}?month={first:%Y-%m}&months={span}&type={chosen.pk if chosen else ''}")
 
 
 @access.requires(STAFF)
@@ -1905,8 +1964,10 @@ def plan_send(request):
     today = timezone.localdate()
     if request.GET.get("month"):
         first, _types, chosen, programs = plan_scope(request)
-        scope = f"{chosen.name if chosen else ''} · {first:%B %Y}"
-        back = f"{reverse('plan')}?month={first:%Y-%m}&type={chosen.pk if chosen else ''}"
+        span = months_shown(request)
+        upto = yearview.add_months(first, span - 1)
+        scope = f"{chosen.name if chosen else ''} · {first:%B %Y}" + (f" – {upto:%B %Y}" if span > 1 else "")
+        back = f"{reverse('plan')}?month={first:%Y-%m}&months={span}&type={chosen.pk if chosen else ''}"
     else:
         programs = access.programs_for(request.user).filter(start_date__gte=today)
         scope = "Everything still ahead"
@@ -1973,12 +2034,17 @@ def send_selected(request):
     return redirect(safe_next(request) or reverse("plan_send"))
 
 
+YEAR_PICK_SHOWN = 10
+
+
 @access.requires(STAFF)
 def year_pick(request, pk):
     """The Year view pop-up for one teacher and one month.
 
-    What they already have that month — drafts with a Send invite button — and the open
-    seats on programs that month that they are allowed to take, each with Place.
+    What they already have that month — drafts with a Send invite button — and the
+    programs that month they could be put on: one row per program, with a choice of
+    seat (Conducting, Supporting…) and Place. A program with no open seat for them can
+    have a Supporting seat added from the same row. Ten to a page, with a search box.
     """
     from datetime import date
 
@@ -1993,6 +2059,16 @@ def year_pick(request, pk):
     rows, _ = yearview.build([teacher], programs, first, today)
     cell = next((c for c in rows[0].cells if c.month == first), None)
     is_past = after <= today
+    query = request.GET.get("q", "").strip()[:60]
+    choices = [] if is_past else yearview.open_programs_for(teacher, programs, first, after, today)
+    total = len(choices)
+    if query:
+        words = query.lower().split()
+        choices = [
+            row for row in choices
+            if all(w in f"{row['what']} {row['where']} {row['date']:%a %d %b}".lower() for w in words)
+        ]
+    page = Paginator(choices, YEAR_PICK_SHOWN).get_page(request.GET.get("page"))
     return render(
         request,
         "_year_pick.html",
@@ -2001,11 +2077,60 @@ def year_pick(request, pk):
             "month": first,
             "items": cell.items if cell else [],
             "away": cell.away if cell else False,
-            "seats": [] if is_past else yearview.open_seats_for(teacher, programs, max(first, today), after),
+            "page": page,
+            "choices": list(page.object_list),
+            "total": total,
+            "query": query,
+            "prev_query": pick_query(request, page=page.previous_page_number()) if page.has_previous() else "",
+            "next_query": pick_query(request, page=page.next_page_number()) if page.has_next() else "",
             "is_past": is_past,
             "back": back,
         },
     )
+
+
+@access.requires(STAFF)
+@require_POST
+def year_place(request, pk):
+    """Place a teacher on one program from the Teacher view, in the seat chosen.
+
+    ``seat`` is ``slot:<id>`` for an open seat, or ``new:supporting`` to add a Supporting
+    seat and place them in it — in one step, and the seat is not left behind if placing
+    them fails. Either way it is a draft until somebody presses Send.
+    """
+    program = get_object_or_404(models.Program, pk=pk)
+    access.check_program(request.user, STAFF, program)
+    back = safe_next(request) or reverse("plan_year")
+    teacher = get_object_or_404(access.teachers_for(request.user), pk=request.POST.get("teacher"))
+    choice = request.POST.get("seat", "")
+    kind, _, value = choice.partition(":")
+    try:
+        with transaction.atomic():
+            if kind == "slot" and value.isdigit():
+                slot = get_object_or_404(program.teacher_slots, pk=int(value))
+            elif kind == "new" and value in dict(SEAT_ROLES):
+                if not seats_can_change(program):
+                    raise ValueError("This program is over or cancelled, so its seats stay as they are.")
+                slot = new_seat(program, value)
+            else:
+                raise ValueError("Pick which seat to put them in.")
+            invitation = inviting.place(
+                slot, teacher, by=access.person_for(request.user), override_reason=request.POST.get("reason", "")
+            )
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        added = " (a new seat)" if kind == "new" else ""
+        if invitation.is_draft:
+            messages.success(
+                request,
+                f"{teacher.person.full_name} placed as {slot.get_role_display().lower()}{added} on "
+                f"{program.program_type.name}, {program.start_date:%d %b} — a draft. They will not hear "
+                "about it until you press Send invite.",
+            )
+        else:
+            messages.success(request, f"{teacher.person.full_name} asked for {program.program_type.name}{added}.")
+    return redirect(back)
 
 
 # ------------------------------------------------------------------- a teacher pulling out

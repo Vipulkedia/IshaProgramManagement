@@ -116,49 +116,104 @@ class YearPickTests(ProgressFixture):
     def pick(self, teacher):
         return self.client.get(reverse("year_pick", args=[teacher.pk]), {"month": self.month, "next": "/plan/year/"})
 
-    def test_open_seats_the_teacher_is_allowed_to_take(self):
+    def choices(self, teacher, **extra):
+        return self.client.get(
+            reverse("year_pick", args=[teacher.pk]), {"month": self.month, "next": "/plan/year/", **extra}
+        ).context["choices"]
+
+    def seats(self, row):
+        """The choice of seats on one row, as role names; "+supporting" adds a seat."""
+        out = []
+        for option in row["options"]:
+            kind, _, value = option["value"].partition(":")
+            out.append(models.TeacherSlot.objects.get(pk=value).role if kind == "slot" else f"+{value}")
+        return out
+
+    def test_one_row_per_program_with_the_seats_the_teacher_may_take(self):
         program = self.satsang_on(self.noida, self.when)
-        seats = self.pick(self.rahul).context["seats"]
+        rows = self.choices(self.rahul)
         # Rahul is SPS: he may support, but conducting needs a Satsang Ishanga.
-        self.assertEqual([s["slot"].role for s in seats], ["supporting"])
-        self.assertEqual(seats[0]["slot"].program, program)
-        both = [s["slot"].role for s in self.pick(self.priya).context["seats"]]
-        self.assertEqual(sorted(both), ["conducting", "supporting"])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["program"], program)
+        self.assertEqual(self.seats(rows[0]), ["supporting"])
+        rows = self.choices(self.priya)
+        self.assertEqual(len(rows), 1, "one row, not one per seat")
+        self.assertEqual(self.seats(rows[0]), ["conducting", "supporting"])
 
     def test_placing_from_it_makes_a_draft_and_the_draft_can_be_sent_from_it(self):
         program = self.satsang_on(self.noida, self.when)
         seat = program.teacher_slots.get(role="supporting")
-        self.client.post(reverse("invite", args=[seat.pk]), {"teacher": self.rahul.pk, "next": "/plan/year/"})
+        self.client.post(
+            reverse("year_place", args=[program.pk]),
+            {"teacher": self.rahul.pk, "seat": f"slot:{seat.pk}", "next": "/plan/year/"},
+        )
         draft = seat.invitations.get()
         self.assertTrue(draft.is_draft)
         page = self.pick(self.rahul)
-        self.assertEqual(page.context["seats"], [], "already on that program")
+        self.assertEqual(page.context["choices"], [], "already on that program")
         self.assertEqual(page.context["items"][0]["state"], "draft")
         self.assertContains(page, reverse("send_invite", args=[draft.pk]))
         self.client.post(reverse("send_invite", args=[draft.pk]), {"next": "/plan/year/"})
         draft.refresh_from_db()
         self.assertEqual(draft.status, "pending")
 
-    def test_seats_already_asked_or_filled_are_not_offered(self):
+    def test_a_full_program_offers_to_add_a_supporting_seat(self):
         program = self.satsang_on(self.noida, self.when)
         inviting.place(program.teacher_slots.get(role="supporting"), self.rahul, ask_now=True)
-        self.assertEqual([s["slot"].role for s in self.pick(self.priya).context["seats"]], ["conducting"])
-        self.assertEqual(self.pick(self.neha).context["seats"], [], "newly trained: may not conduct")
+        self.assertEqual(self.seats(self.choices(self.priya)[0]), ["conducting", "+supporting"])
+        neha = self.choices(self.neha)
+        self.assertEqual(self.seats(neha[0]), ["+supporting"], "newly trained: may support, not conduct")
         models.Assignment.objects.create(teacher_slot=program.teacher_slots.get(role="conducting"), teacher=self.vikram)
-        self.assertEqual(self.pick(self.priya).context["seats"], [])
+        rows = self.choices(self.priya)
+        self.assertEqual(self.seats(rows[0]), ["+supporting"])
+        self.assertFalse(rows[0]["has_open"])
+
+    def test_adding_a_seat_and_placing_happen_together(self):
+        program = self.satsang_on(self.noida, self.when)
+        models.Assignment.objects.create(teacher_slot=program.teacher_slots.get(role="supporting"), teacher=self.rahul)
+        self.client.post(
+            reverse("year_place", args=[program.pk]),
+            {"teacher": self.priya.pk, "seat": "new:supporting", "next": "/plan/year/"},
+        )
+        seats = program.teacher_slots.filter(role="supporting")
+        self.assertEqual(seats.count(), 2)
+        added = seats.order_by("-pk").first()
+        self.assertTrue(added.is_required, "an added Supporting seat is wanted")
+        self.assertEqual(added.invitations.get().teacher, self.priya)
+
+    def test_a_seat_is_not_left_behind_when_placing_fails(self):
+        program = self.satsang_on(self.noida, self.when)
+        models.BlackoutDate.objects.create(teacher=self.priya, start_date=self.when, end_date=self.when)
+        self.client.post(
+            reverse("year_place", args=[program.pk]),
+            {"teacher": self.priya.pk, "seat": "new:supporting", "next": "/plan/year/"},
+        )
+        self.assertEqual(program.teacher_slots.filter(role="supporting").count(), 1, "no reason given")
 
     def test_somebody_elses_draft_can_be_replaced(self):
         program = self.satsang_on(self.noida, self.when)
         inviting.place(program.teacher_slots.get(role="conducting"), self.vikram)
-        seats = {s["slot"].role: s for s in self.pick(self.priya).context["seats"]}
-        self.assertEqual(seats["conducting"]["replaces"], "Vikram Singh")
+        labels = [o["label"] for o in self.choices(self.priya)[0]["options"]]
+        self.assertIn("Conducting — instead of the draft of Vikram Singh", labels)
 
     def test_a_day_away_asks_for_a_reason(self):
         self.satsang_on(self.noida, self.when)
         models.BlackoutDate.objects.create(teacher=self.rahul, start_date=self.when, end_date=self.when)
         page = self.pick(self.rahul)
-        self.assertTrue(page.context["seats"][0]["away"])
+        self.assertTrue(page.context["choices"][0]["away"])
         self.assertContains(page, 'name="reason" required')
+
+    def test_search_and_pages(self):
+        for day in range(12):
+            self.satsang_on(self.gurugram if day % 2 else self.noida, self.when + timedelta(days=day))
+        page = self.pick(self.priya)
+        self.assertEqual(len(page.context["choices"]), 10)
+        self.assertEqual(page.context["total"], 12)
+        self.assertIn("page=2", page.context["next_query"])
+        self.assertEqual(len(self.choices(self.priya, page=2)), 2)
+        found = self.choices(self.priya, q="gurugram")
+        self.assertEqual(len(found), 6)
+        self.assertTrue(all(row["where"] == "Gurugram" for row in found))
 
     def test_the_year_page_offers_the_drafts_to_send(self):
         program = self.satsang_on(self.noida, self.when)

@@ -30,6 +30,10 @@ _Avoid_: Stage, phase
 **Session**:
 A single day of a Program. A 3-day Program has 3 Sessions. Programs run 1–9 days; most are single-day, and 4–5 day programs are the common multi-day shape. Each Session's start and end time comes from its Program Type's **Session Timings** when the Program is added.
 
+**Linked Review**:
+A short review Program that comes with another Program, set on the Program Type (back office → Program types → "Comes with a review program"). Today: every **IE 4D** gets a **Shaktichalana Kriya (SCK) Review** on its second day, 7–10 AM, with one Conducting seat. It is added with the IE, moves with it, and is cancelled with it. Its Conducting seat follows the IE's Conducting teacher — on when they say yes, off when they come off — and nobody is asked separately; a coordinator may still place someone else by hand. It never clashes with its IE and does not count towards Yearly Targets. An SCK Review can still be added on its own, unlinked, like any Program.
+_Avoid_: calling it a support job (it is a real Program at the centre)
+
 **Session Timings**:
 A Program Type's default start and end time for each day, set by an Admin. The last day set carries on for longer runs. Whether a Centre Representative may change them for one run is a switch on the Program Type — on for most Hatha Yoga, where times vary by centre, off where they must not.
 _Avoid_: Day, class

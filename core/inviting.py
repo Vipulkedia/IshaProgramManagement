@@ -23,6 +23,7 @@ import logging
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from . import briefing, dates, notify, progress, support
@@ -60,6 +61,29 @@ def setup_day(teacher, program):
     return start if start != program.start_date else None
 
 
+def family(program):
+    """This program and the reviews that come with it (an IE 4D and its SCK Review):
+    being on one never clashes with the other."""
+    same = Q(teacher_slot__program_id=program.pk) | Q(teacher_slot__program__part_of_id=program.pk)
+    if program.part_of_id:
+        same |= Q(teacher_slot__program_id=program.part_of_id) | Q(
+            teacher_slot__program__part_of_id=program.part_of_id
+        )
+    return same
+
+
+def training_for_new_seat(program, role):
+    """The training a seat added by hand needs: the same as a seat of that role already
+    on the program. Failing that, a Conducting seat takes the program's highest
+    requirement and any other seat its lowest, so an SPS Ishanga can support."""
+    slots = program.teacher_slots.filter(support_job__isnull=True)
+    like = slots.filter(role=role).exclude(required_training=None).first()
+    if like is None:
+        ranked = slots.exclude(required_training=None).order_by("required_training__rank")
+        like = ranked.last() if role == TeacherSlot.Role.CONDUCTING else ranked.first()
+    return like.required_training if like else None
+
+
 def clashes(teacher, program):
     """Whether the teacher is already committed to an overlapping program."""
     start, end = date_range(teacher, program)
@@ -69,7 +93,7 @@ def clashes(teacher, program):
         teacher_slot__support_job__isnull=True,
         teacher_slot__program__start_date__lte=end,
         teacher_slot__program__end_date__gte=start,
-    ).exclude(teacher_slot__program_id=program.pk).exclude(
+    ).exclude(family(program)).exclude(
         teacher_slot__program__status="cancelled"
     ).exists()
 
@@ -87,7 +111,7 @@ def held_elsewhere(teacher, program):
         teacher_slot__support_job__isnull=True,
         teacher_slot__program__start_date__lte=end,
         teacher_slot__program__end_date__gte=start,
-    ).exclude(teacher_slot__program_id=program.pk).exists()
+    ).exclude(family(program)).exists()
 
 
 def is_blacked_out(teacher, program):
@@ -162,6 +186,7 @@ def this_year(teacher, day):
         withdrawn_at__isnull=True,
         teacher_slot__program__start_date__gte=first,
         teacher_slot__program__start_date__lte=last,
+        teacher_slot__program__part_of__isnull=True,
     ).exclude(teacher_slot__program__status="cancelled").count()
     asked = Invitation.objects.filter(
         teacher=teacher,
@@ -529,6 +554,8 @@ def suggest_draft(programs, *, by=None, today=None):
     made = []
     for program in sorted(programs, key=lambda p: (p.start_date, p.pk)):
         if program.status in {"cancelled", "completed"} or program.start_date < today:
+            continue
+        if program.part_of_id:  # its seat follows the program it belongs to
             continue
         for slot in program.teacher_slots.filter(is_required=True, support_job__isnull=True).order_by(
             "sort_order", "pk"

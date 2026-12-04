@@ -74,6 +74,18 @@ class Program(models.Model):
         help_text="The centre's email for participants' questions, printed on the brief.",
     )
     notes = models.TextField(blank=True)
+    part_of = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="linked_reviews",
+        help_text=(
+            "The program this review belongs to — an SCK Review on day 2 of an IE 4D. "
+            "It moves and is cancelled with that program, its Conducting seat follows "
+            "that program's Conducting teacher, and it does not count towards targets."
+        ),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

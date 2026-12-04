@@ -19,6 +19,7 @@ from datetime import date, timedelta
 from django.db import transaction
 
 from . import support
+from . import linked
 from .models import Program, Region, create_stage_statuses
 
 SPECIFIC = "specific"
@@ -164,5 +165,6 @@ def create(program_type, rows, language=None, region=None):
         support.create_jobs(program)
         program.create_sessions()
         create_stage_statuses(program)
+        linked.ensure_review(program)
         created.append(program)
     return created

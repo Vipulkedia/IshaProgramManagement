@@ -99,6 +99,24 @@ class ProgramType(models.Model):
             "invitation says so."
         ),
     )
+    review_type = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="reviewed_by",
+        verbose_name="Comes with a review program",
+        help_text=(
+            "A short review program added automatically with every program of this type "
+            "— the Shaktichalana Kriya Review on day 2 of an IE 4D. It moves and is "
+            "cancelled with its program, and its Conducting seat goes to the program's "
+            "Conducting teacher once they say yes."
+        ),
+    )
+    review_day = models.PositiveSmallIntegerField(
+        default=2,
+        help_text="Which day of the program the review falls on. Day 1 is the first day.",
+    )
     is_active = models.BooleanField(default=True)
 
     class Meta:

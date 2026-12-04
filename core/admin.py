@@ -11,7 +11,7 @@ from django.contrib import admin, messages
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from . import editing, lifecycle, models, notify
+from . import editing, lifecycle, linked, models, notify
 
 
 # --------------------------------------------------------------------------- logins
@@ -538,6 +538,12 @@ class ProgramAdmin(admin.ModelAdmin):
             slots = obj.create_slots_from_template()
             sessions = obj.create_sessions()
             stages = models.create_stage_statuses(obj)
+            review, _ = linked.ensure_review(obj)
+            if review is not None:
+                self.message_user(
+                    request,
+                    f"Its {review.program_type.name} on {review.start_date:%a %d %b} is set up too.",
+                )
             self.message_user(
                 request,
                 f"Set up {len(sessions)} day(s), {len(slots)} teacher slot(s) and "
@@ -575,6 +581,8 @@ class ProgramAdmin(admin.ModelAdmin):
             )
             for line in editing.dates_changed(program, before):
                 self.message_user(request, f"Dates changed: {line}")
+        if change:
+            linked.follow(program)
         if not (change and "status" in form.changed_data):
             lifecycle.sync(program)
             program.refresh_from_db(fields=["status"])

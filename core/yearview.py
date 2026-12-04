@@ -263,6 +263,8 @@ def open_seats_for(teacher, programs, first, after, limit=40):
     for slot in slots:
         if not slot.support_job_id and (slot.program_id in on_already or slot.program_id not in open_ids):
             continue
+        if slot.program.part_of_id and slot.role == TeacherSlot.Role.CONDUCTING:
+            continue  # a review's Conducting seat follows its program's teacher
         if inviting.closed(slot) or inviting.blocks(teacher, slot):
             continue
         draft = slot.invitations.filter(status=Inv.Status.DRAFT).select_related("teacher__person").first()
@@ -281,7 +283,91 @@ def open_seats_for(teacher, programs, first, after, limit=40):
             }
         )
     rows.sort(key=lambda r: (r["date"], r["extra"], r["what"]))
-    return rows[:limit]
+    return rows if limit is None else rows[:limit]
+
+
+ROLE_ORDER = {role: i for i, role in enumerate(TeacherSlot.Role.values)}
+ADD_ROLE = TeacherSlot.Role.SUPPORTING
+
+
+def _program_row(key, program, job, day, what, where, away, held):
+    return {
+        "key": key, "program": program, "job": job, "date": day, "what": what,
+        "where": where, "away": away, "held": held, "options": [], "roles": set(),
+    }
+
+
+def open_programs_for(teacher, programs, first, after, today):
+    """The programs starting in [first, after) this teacher could be put on, one row each.
+
+    Each row offers a choice of seat - Conducting, Supporting... - one per role that has
+    an open seat they may take. A program whose seats are all filled, or that has no open
+    Supporting seat, also offers "Supporting — add a seat" when they could support it,
+    so nobody has to add the seat somewhere else first. Programs with an open seat come
+    before those that would need one adding. A support job (a WhatsApp group) is a row of
+    its own and never grows a seat this way.
+    """
+    from . import inviting
+
+    groups = {}
+    for seat in open_seats_for(teacher, programs, first, after, limit=None):
+        slot = seat["slot"]
+        key = ("job", slot.support_job_id) if slot.support_job_id else ("program", slot.program_id)
+        row = groups.get(key)
+        if row is None:
+            row = groups[key] = _program_row(
+                f"{key[0]}-{key[1]}", slot.program, slot.support_job, seat["date"],
+                seat["what"], seat["where"], seat["away"], seat["held"],
+            )
+        if slot.role in row["roles"]:
+            continue  # one choice per role is enough; the best seat of it came first
+        row["roles"].add(slot.role)
+        label = slot.get_role_display()
+        if seat["extra"]:
+            label += " (extra seat)"
+        if seat["replaces"]:
+            label += " — instead of the draft of " + seat["replaces"]
+        row["options"].append({"value": f"slot:{slot.pk}", "label": label, "order": ROLE_ORDER.get(slot.role, 9)})
+
+    # Programs where a Supporting seat could be added for them.
+    on_already = set(
+        Assignment.objects.filter(teacher=teacher, withdrawn_at__isnull=True).values_list(
+            "teacher_slot__program_id", flat=True
+        )
+    ) | set(
+        Invitation.objects.filter(
+            teacher=teacher, status__in=[Invitation.Status.DRAFT, Invitation.Status.PENDING]
+        ).values_list("teacher_slot__program_id", flat=True)
+    )
+    candidates = (
+        programs.filter(start_date__gte=max(first, today), start_date__lt=after, part_of__isnull=True)
+        .exclude(status__in=["cancelled", "completed"])
+        .exclude(pk__in=on_already)
+        .select_related("program_type", "centre", "language")
+    )
+    for program in candidates:
+        row = groups.get(("program", program.pk))
+        if row is not None and ADD_ROLE in row["roles"]:
+            continue
+        seat = TeacherSlot(
+            program=program, role=ADD_ROLE, required_training=inviting.training_for_new_seat(program, ADD_ROLE)
+        )
+        if inviting.blocks(teacher, seat):
+            continue
+        if row is None:
+            row = groups[("program", program.pk)] = _program_row(
+                f"program-{program.pk}", program, None, program.start_date, program.program_type.name,
+                program.centre.name if program.centre_id else "Online",
+                inviting.is_blacked_out(teacher, program), inviting.held_elsewhere(teacher, program),
+            )
+        row["options"].append({"value": f"new:{ADD_ROLE}", "label": "Supporting — add a seat", "order": 50})
+
+    rows = list(groups.values())
+    for row in rows:
+        row["options"].sort(key=lambda o: o["order"])
+        row["has_open"] = any(o["value"].startswith("slot:") for o in row["options"])
+    rows.sort(key=lambda r: (not r["has_open"], r["date"], r["what"], r["where"]))
+    return rows
 
 
 # ------------------------------------------------------------------- the Centre view

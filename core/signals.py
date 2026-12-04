@@ -25,6 +25,22 @@ def _sync(program_id):
         lifecycle.sync_safely(program)
 
 
+def _mirror(program_id):
+    """The Conducting teacher changed: their program's reviews follow (see core.linked)."""
+    import logging
+
+    from . import linked
+    from .models import Program
+
+    program = Program.objects.filter(pk=program_id).first()
+    if program is None or not program.linked_reviews.exists():
+        return
+    try:
+        linked.mirror_teacher(program)
+    except Exception:  # noqa: BLE001 — the answer that triggered it must still be recorded
+        logging.getLogger(__name__).exception("could not update the reviews of program %s", program_id)
+
+
 @receiver(post_save, sender=Assignment)
 @receiver(post_delete, sender=Assignment)
 @receiver(post_save, sender=Invitation)
@@ -32,9 +48,11 @@ def _sync(program_id):
 def staffing_changed(sender, instance, raw=False, **kwargs):
     if raw:
         return
-    slot = TeacherSlot.objects.filter(pk=instance.teacher_slot_id).only("program_id").first()
+    slot = TeacherSlot.objects.filter(pk=instance.teacher_slot_id).only("program_id", "role").first()
     if slot is not None:
         _sync(slot.program_id)
+        if sender is Assignment and slot.role == TeacherSlot.Role.CONDUCTING:
+            _mirror(slot.program_id)
 
 
 @receiver(post_save, sender=TeacherSlot)

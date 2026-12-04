@@ -18,7 +18,7 @@ import re
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from . import lifecycle, notify
+from . import lifecycle, linked, notify
 from .models import Assignment, Person, ProgramCoordinator, Venue
 
 
@@ -137,6 +137,7 @@ def dates_changed(program, before):
     from .support import follow_dates
 
     follow_dates(program)
+    linked.follow(program)
     for assignment in Assignment.objects.filter(
         teacher_slot__program=program, teacher_slot__support_job__isnull=True, withdrawn_at__isnull=True
     ).select_related("teacher__person", "teacher_slot__program"):

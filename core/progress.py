@@ -45,7 +45,7 @@ WATCHING_ROLES = {"observing", "monitoring"}
 def counts_as(program):
     """Which target a program counts towards: in person, online, or none."""
     kind = program.program_type.counts_towards
-    if kind == NONE:
+    if kind == NONE or program.part_of_id:  # a linked review is part of its program
         return NONE
     if program.centre_id is None or program.centre.region_id is None:
         return ONLINE

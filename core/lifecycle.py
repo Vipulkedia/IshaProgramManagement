@@ -42,6 +42,7 @@ from .models import (
 
 logger = logging.getLogger(__name__)
 
+DATES_FIXED = "dates_fixed"
 VENUE = "venue_confirmation"
 INVITED = "teachers_invited"
 CONFIRMED = "teachers_confirmed"
@@ -84,10 +85,17 @@ def slot_facts(program):
 
 
 def facts(program):
-    """What the system can see for itself, before any milestone ticked by hand."""
+    """What the system can see for itself, before any milestone ticked by hand.
+
+    The dates are fixed with the centre once there is anything that could only follow
+    from that: a hall booked for those days, or the program weblisted. (An online or
+    region-wide run has no centre to agree dates with.)
+    """
     slots, filled, invited = slot_facts(program)
+    venue = bool(program.venue_id) or needs_no_venue(program)
     return {
-        VENUE: bool(program.venue_id) or needs_no_venue(program),
+        DATES_FIXED: venue or program.weblisted_at is not None,
+        VENUE: venue,
         INVITED: slots > 0 and invited == slots,
         CONFIRMED: slots > 0 and filled == slots,
         WEBLISTING: program.weblisted_at is not None,
@@ -164,6 +172,11 @@ def sync(program, today=None):
 
     seen = facts(program)
     stages = milestones(program)
+    # A person ticking the hall as booked is saying the dates are agreed, too.
+    seen[DATES_FIXED] = seen[DATES_FIXED] or any(
+        (row := stages.get(code)) is not None and row.status == ProgramStageStatus.Status.DONE
+        for code in (VENUE, WEBLISTING)
+    )
     changed = []
     now = timezone.now()
 
@@ -274,4 +287,7 @@ def free_everyone(program):
             told.add(person.pk)
             notify.queue_cancellation(program, person)
 
+    from . import linked
+
+    linked.cancel_reviews(program)
     return {"teachers": len(told), "invitations": invitations, "messages": called_off}

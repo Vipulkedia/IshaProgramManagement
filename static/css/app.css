@@ -951,6 +951,15 @@ td .sub {
 .picker-place input[type=text] { width: 170px; }
 .picker-foot { margin: 12px 0 0; font-size: 13px; }
 @media (max-width: 560px) { .picker-list li { flex-direction: column; align-items: stretch; } }
+.picker-search { display: flex; gap: 6px; align-items: center; margin: 4px 0 6px; }
+.picker-search input[type=search] { flex: 1; min-width: 0; }
+.picker-pager { display: flex; gap: 10px; align-items: center; justify-content: center; margin: 10px 0 0; }
+.picker-list li.is-busy .picker-who > a, .picker-list li.is-busy .picker-who > strong { color: var(--ink-faint); }
+.picker-role { display: flex; gap: 6px; align-items: center; }
+.picker-seats-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; }
+.link-button { border: none; background: none; padding: 0; color: var(--danger); cursor: pointer; font: inherit; text-decoration: underline; }
+.plan-month-row td { background: var(--sand); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-quiet); }
+.months-pick { display: inline-flex; gap: 4px; align-items: center; margin-left: 8px; }
 
 /* Plan: the Month / Year switch, and the Year view grid */
 .view-switch { display: inline-flex; border: 1px solid var(--stone); border-radius: 999px; overflow: hidden; margin: 0 0 8px; }

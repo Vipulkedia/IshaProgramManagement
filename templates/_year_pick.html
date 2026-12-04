@@ -38,32 +38,57 @@
 {% if is_past %}
   {% if not items %}<p class="muted">This month is over, and they had nothing in it.</p>{% endif %}
 {% else %}
-  <h3 class="picker-section">Open seats {{ teacher.person.full_name }} could take</h3>
-  {% if seats %}
-    <p class="sub">Only seats they are allowed to take — training, language, region — on days they are not already on something. Placing makes a <strong>draft</strong>; nobody is told until you press Send invite.</p>
+  <h3 class="picker-section">Programs {{ teacher.person.full_name }} could be put on</h3>
+  {% if total %}
+    <form class="picker-search" method="get" action="{% url 'year_pick' teacher.pk %}" data-load role="search">
+      <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+      <input type="search" name="q" value="{{ query }}" placeholder="Search {{ total }} by program, centre or day" aria-label="Search by program, centre or day" data-live{% if query %} data-focus{% endif %}>
+      <button class="btn btn-small" type="submit">Search</button>
+      {% if query %}<a class="btn btn-small" href="{% url 'plan_year' %}" data-pick="{% url 'year_pick' teacher.pk %}?month={{ month|date:'Y-m' }}">Clear</a>{% endif %}
+    </form>
+    <p class="sub">
+      {% if query %}{{ page.paginator.count }} of {{ total }} match &ldquo;{{ query }}&rdquo;.{% endif %}
+      Only programs they are allowed on — training, language, region — on days they are not already on something. Pick the seat, then Place: it makes a <strong>draft</strong>, and nobody is told until you press Send invite.
+    </p>
+    {% if choices %}
     <ul class="picker-list">
-      {% for seat in seats %}
+      {% for row in choices %}
         <li>
           <div class="picker-who">
-            <strong>{{ seat.date|date:"D j M" }}</strong> — {{ seat.what }}, {{ seat.where }}
-            <span class="sub">
-              {{ seat.slot.get_role_display }}{% if seat.extra %} (extra seat){% endif %}
-              {% if seat.replaces %} &middot; replaces the draft of {{ seat.replaces }}{% endif %}
-            </span>
-            {% if seat.away %}<span class="pill pill-warn">marked this day away</span>{% endif %}
-            {% if seat.held %}<span class="pill pill-warn">drafted or asked elsewhere that day</span>{% endif %}
+            <strong>{{ row.date|date:"D j M" }}</strong> — {{ row.what }}, {{ row.where }}
+            {% if not row.has_open %}<span class="sub">Every seat they could take is filled — adding a Supporting seat places them.</span>{% endif %}
+            {% if row.away %}<span class="pill pill-warn">marked this day away</span>{% endif %}
+            {% if row.held %}<span class="pill pill-warn">drafted or asked elsewhere that day</span>{% endif %}
           </div>
-          <form method="post" action="{% url 'invite' seat.slot.pk %}" class="picker-place">
+          <form method="post" action="{% url 'year_place' row.program.pk %}" class="picker-place">
             {% csrf_token %}
             <input type="hidden" name="teacher" value="{{ teacher.pk }}">
             <input type="hidden" name="next" value="{{ back }}">
-            {% if seat.away %}<input type="text" name="reason" required maxlength="300" placeholder="Away — why place them?">{% endif %}
+            {% if row.options|length == 1 %}
+              <input type="hidden" name="seat" value="{{ row.options.0.value }}">
+              <span class="sub">{{ row.options.0.label }}</span>
+            {% else %}
+              <select name="seat" aria-label="Which seat">
+                {% for option in row.options %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
+              </select>
+            {% endif %}
+            {% if row.away %}<input type="text" name="reason" required maxlength="300" placeholder="Away — why place them?">{% endif %}
             <button class="btn btn-small btn-primary" type="submit">Place</button>
           </form>
         </li>
       {% endfor %}
     </ul>
+    {% else %}
+      <p class="muted">Nothing matches &ldquo;{{ query }}&rdquo;.</p>
+    {% endif %}
+    {% if page.paginator.num_pages > 1 %}
+      <nav class="picker-pager" aria-label="Pages">
+        {% if prev_query %}<a class="btn btn-small" href="{% url 'plan_year' %}" data-pick="{% url 'year_pick' teacher.pk %}?{{ prev_query }}">&larr; Previous</a>{% endif %}
+        <span class="sub">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+        {% if next_query %}<a class="btn btn-small" href="{% url 'plan_year' %}" data-pick="{% url 'year_pick' teacher.pk %}?{{ next_query }}">Next &rarr;</a>{% endif %}
+      </nav>
+    {% endif %}
   {% else %}
-    <p class="muted">No open seat this month that they could take.</p>
+    <p class="muted">No program this month that they could be put on.</p>
   {% endif %}
 {% endif %}

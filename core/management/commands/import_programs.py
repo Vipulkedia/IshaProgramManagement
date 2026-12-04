@@ -335,6 +335,7 @@ class Command(BaseCommand):
                     self.import_row(row)
                 self.add_festival_twins()
                 self.settle_statuses()
+                self.link_reviews()
                 if options["dry_run"]:
                     raise _RollBack()
         except _RollBack:
@@ -638,6 +639,19 @@ class Command(BaseCommand):
             ).update(status=models.ProgramStageStatus.Status.DONE, completed_at=self.now)
 
     # ---------------------------------------------------------------- after the rows
+
+    def link_reviews(self):
+        """Pair each IE 4D with the SCK Review the sheet lists on its second day.
+
+        A future IE 4D the sheet gave no review gets one; a past one is left as it was.
+        """
+        from core import linked
+
+        found, made = linked.link_all([p for p, _row, _w in self.loaded], create_from=self.today)
+        if found:
+            self.counts["reviews linked to their program"] += found
+        if made:
+            self.counts["reviews added (the sheet had none)"] += made
 
     def add_festival_twins(self):
         # Only this run's festivals: another year's already have their twin.

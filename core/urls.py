@@ -35,6 +35,7 @@ urlpatterns = [
     path("plan/send/chosen/", views.send_selected, name="send_selected"),
     path("invitations/<int:pk>/send/", views.send_invite, name="send_invite"),
     path("plan/year/<int:pk>/pick/", views.year_pick, name="year_pick"),
+    path("plan/programs/<int:pk>/place/", views.year_place, name="year_place"),
     path("sign-in/", views.request_sign_in, name="request_sign_in"),
     path("sign-in/<str:uid>/<str:token>/", views.sign_in, name="sign_in"),
     path("programs/", views.program_list, name="program_list"),

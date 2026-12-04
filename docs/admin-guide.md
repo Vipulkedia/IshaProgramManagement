@@ -128,7 +128,7 @@ Each item has a fill-in worksheet so the job can be handed to someone who knows 
 region:
 
 ```bash
-python manage.py make_worksheets            # writes migration-worksheets/*.csv
+python manage.py make_worksheets            # writes data/migration-worksheets/*.csv
 # open in Excel, fill in, save as CSV
 python manage.py load_worksheets --dry-run  # validates, changes nothing
 python manage.py load_worksheets            # applies

@@ -5,7 +5,7 @@ Largely done its job: the region answered these questions in *Final mappings.xls
 that workbook does not settle — hired venue details, and any centre or program that
 turns up without a home later on.
 
-Writes CSVs to migration-worksheets/. Open them in Excel or Google Sheets, fill in the
+Writes CSVs to data/migration-worksheets/. Open them in Excel or Google Sheets, fill in the
 blanks, save as CSV, then load them back with `manage.py load_worksheets`.
 
 Sheets are numbered in the order they should be done — centres are cleaned up before
@@ -24,7 +24,7 @@ from django.db.models import Count
 
 from core import models
 
-OUTPUT_DIR = "migration-worksheets"
+OUTPUT_DIR = "data/migration-worksheets"
 
 # Days the whole region marks together — no centre owns them, and nobody is
 # scheduled to conduct one.

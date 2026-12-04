@@ -9,7 +9,7 @@ database as it stands now, run `manage.py check_import "<workbook>.xlsx"` and re
 to someone else and sent back:
 
 ```bash
-python manage.py make_worksheets            # writes migration-worksheets/*.csv
+python manage.py make_worksheets            # writes data/migration-worksheets/*.csv
 python manage.py load_worksheets --dry-run  # check the answers, change nothing
 python manage.py load_worksheets            # apply them
 ```
@@ -23,7 +23,7 @@ python manage.py load_worksheets            # apply them
 | `5-teacher-requirements.csv` | 7 (slot requirements per program type) |
 | `6-languages.csv` | 5 (language per program type) |
 
-`migration-worksheets/README.md` explains every column in plain language.
+`data/migration-worksheets/README.md` explains every column in plain language.
 
 ## 1. Merge duplicate centres (5 minutes, do this first)
 

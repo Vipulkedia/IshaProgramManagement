@@ -16,7 +16,7 @@ from django.db import transaction
 
 from core import models
 
-OUTPUT_DIR = "migration-worksheets"
+OUTPUT_DIR = "data/migration-worksheets"
 
 
 class _Rollback(Exception):

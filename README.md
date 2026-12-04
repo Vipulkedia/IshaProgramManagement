@@ -112,7 +112,7 @@ rather than by fighting its stylesheet. Dark mode is recoloured warm rather than
 ## Loading the region's workbook
 
 ```bash
-python manage.py import_sheet "Program Schedule - Delhi-UP Apr'26-Apr'27.xlsx" --dry-run
+python manage.py import_sheet "data/program-schedules/Program Schedule - Delhi-UP Apr'26-Apr'27.xlsx" --dry-run
 ```
 
 Always dry-run first. It imports nothing and prints two lists: what it *would* import,
@@ -126,7 +126,7 @@ has "Akash Kumar", it reports the mismatch rather than assigning the wrong perso
 ## Checking the import landed
 
 ```bash
-python manage.py check_import "Program Schedule - Delhi-UP Apr'26-Apr'27.xlsx"
+python manage.py check_import "data/program-schedules/Program Schedule - Delhi-UP Apr'26-Apr'27.xlsx"
 python manage.py check_import "...xlsx" --sample 10   # print records beside their source row
 ```
 
@@ -166,7 +166,7 @@ Venue details, and any centre or program that turns up without a home later on, 
 through fill-in worksheets:
 
 ```bash
-python manage.py make_worksheets      # writes migration-worksheets/*.csv
+python manage.py make_worksheets      # writes data/migration-worksheets/*.csv
 # open them in Excel or Google Sheets, fill in, save as CSV
 python manage.py load_worksheets --dry-run
 python manage.py load_worksheets
@@ -261,6 +261,9 @@ the program types still missing a template.
 | [docs/roadmap.md](docs/roadmap.md) | The seven build phases |
 | [docs/interview-notes.md](docs/interview-notes.md) | Every requirement decision and why it was made |
 | [docs/adr/](docs/adr/) | The two decisions that would be expensive to reverse |
+| [data/](data/) | The region's workbooks — `Final mappings.xlsx`, the program schedules in `program-schedules/`, and the sheets sent out to fill. Input to the import commands; not deployed |
+| `backups/` | The newest database copy and the test sandbox. In git, not deployed |
+| `delete/` | Old database copies and leftover files, safe to throw away. Not in git |
 | `core/models/` | The domain, split by area: people, places, catalog, programs, workflow, process, notifications, access |
 | `core/access.py` | Who may see and do what — every screen asks here |
 | `core/signin.py` | Signing in with a one-tap link |

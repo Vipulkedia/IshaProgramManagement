@@ -24,14 +24,16 @@ brand/reference/
 # that reads them. Worth knowing what that means: once pushed, a copy sits on
 # GitHub's servers, and deleting a file later does not remove it from history.
 #
-# What still stays out is machine-generated, not private: the database itself
-# and its backups are rebuilt by the commands in README.md, and a binary blob
-# in version control churns the history for no gain.
+# The database is committed too (2026-12-04, at go-live), along with the
+# newest backup and the test sandbox in backups/. Same reasoning: the repository
+# is private, and the data took months of hand-correcting to get right. Older
+# backups go in delete/ and stay out.
 # ---------------------------------------------------------------------------
-db.sqlite3
-db.sqlite3.*
 
 # Intermediate saves made while the mappings were being corrected by hand. The
 # corrected workbooks are committed; these half-way copies are not worth it.
 *(backup before*.xlsx
-migration-worksheets/*.csv
+data/migration-worksheets/*.csv
+
+# Old copies and leftovers waiting to be thrown away.
+delete/

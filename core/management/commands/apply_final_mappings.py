@@ -28,7 +28,7 @@ from django.db.models import Q
 
 from core import models
 
-WORKBOOK = "Final mappings.xlsx"
+WORKBOOK = "data/Final mappings.xlsx"
 
 DELHI_UP = "Delhi/UP"
 IYC = "IYC Coimbatore"
@@ -201,7 +201,7 @@ FESTIVAL_TWINS = [("Guru Purnima", "2026-07-29"), ("Mahashivratri", "2027-03-06"
 # tab of the region's schedule workbook, and their city has to be read from there —
 # reading it back off their home centre would return the tidied centre name, not the
 # city they actually wrote.
-HY_WORKBOOK = "CLEAN_Program Schedule - Delhi-UP Apr'26-Apr'27.xlsx"
+HY_WORKBOOK = "data/CLEAN_Program Schedule - Delhi-UP Apr'26-Apr'27.xlsx"
 HY_SHEET = "Clean_Hatha Yoga Teacher "
 
 # Region-wide days: every centre marks them, so no single centre owns the entry.

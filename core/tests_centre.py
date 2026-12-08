@@ -250,8 +250,8 @@ class VenueReminderTests(CentreFixture):
 
     def test_then_weekly_while_the_deadline_is_far(self):
         today = timezone.localdate()
-        self.program.start_date = today + timedelta(days=120)
-        self.program.end_date = today + timedelta(days=121)
+        self.program.start_date = today + timedelta(days=50)
+        self.program.end_date = today + timedelta(days=51)
         self.program.save()
         notify.queue_venue_reminders(today)
         notify.queue_venue_reminders(today + timedelta(days=3))

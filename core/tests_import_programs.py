@@ -185,6 +185,30 @@ class ImportProgramsTests(TestCase):
         loaded = models.Program.objects.filter(program_type=self.ie_4d, start_date__gte=date(2027, 4, 1))
         self.assertEqual(list(loaded.values_list("start_date", flat=True)), [date(2027, 4, 8)])
 
+    def test_other_regions_programs_are_never_replaced(self):
+        punjab = models.Region.objects.create(name="Punjab")
+        ludhiana = models.Centre.objects.create(region=punjab, name="Ludhiana")
+        theirs = models.Program.objects.create(
+            program_type=self.ie_4d, centre=ludhiana,
+            start_date=date(2027, 4, 22), end_date=date(2027, 4, 25),
+        )
+        # Isha Yoga Center's own IE is not this sheet's to replace either; only what the
+        # sheet itself puts there (a festival's twin, a training) is.
+        iyc_own = models.Program.objects.create(
+            program_type=self.ie_4d, region=self.iyc,
+            start_date=date(2027, 4, 22), end_date=date(2027, 4, 25),
+        )
+        rows = [row("IE", "IE 4D - Hindi", date(2027, 4, 8), "Noida"),
+                row("Holiday", "Gurupurnima", date(2027, 7, 18), "Delhi/UP Region")]
+        self.load(rows, first="2027-04-01", last="2028-03-31")
+        self.load(rows, first="2027-04-01", last="2028-03-31")
+
+        self.assertTrue(models.Program.objects.filter(pk=theirs.pk).exists())
+        self.assertTrue(models.Program.objects.filter(pk=iyc_own.pk).exists())
+        # Loading twice replaces the twin rather than adding a second one.
+        twins = models.Program.objects.filter(program_type__name="Guru Purnima", region=self.iyc)
+        self.assertEqual(twins.count(), 1)
+
     def test_a_category_can_be_left_out(self):
         self.load(
             [row("HY", "", date(2027, 4, 7), "Noida"),

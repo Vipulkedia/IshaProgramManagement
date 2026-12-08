@@ -429,9 +429,13 @@ A new hall typed there is added to the centre's halls, with its address and map 
 the next program can simply pick it. Coordinators are matched on their phone number, so
 typing the same person twice does not make two of them.
 
-Until a program has a venue, its representative is reminded by Telegram and email —
-every 7 days, then every 2 days once the venue milestone is within 14 days or late. The
-three numbers are the `venue-reminder-…` settings.
+Until a program has a venue, its representative is reminded by Telegram and email. Only
+programs starting in the next **60 days** count; further out, there is no reminder yet.
+Each representative gets **one summary** listing all their programs with no venue,
+soonest first — not one message per program. It goes every 7 days, or every 2 days while
+any of them is within 14 days of its venue milestone, and at once when a program is
+added or comes within the 60 days. The four numbers are the `venue-reminder-…` settings,
+on the Settings screen.
 
 If the dates change after teachers have said yes, each teacher gets a message asking
 whether they can still come, with Yes and No buttons. The staffing coordinators are
@@ -558,6 +562,59 @@ you to send them privately; never paste it into a group.
 To take a login away, untick **Active** on their user, or delete the login. Changing
 somebody's role to Admin, or away from it, also gives or takes the back office.
 
+Asking for a sign-in link has two limits, so nobody can flood an inbox or use up the
+day's emails: **one link per person every 5 minutes**, and **10 requests an hour from
+one internet address**. Past either, the page says the same as always but sends nothing.
+Somebody who says "I asked and nothing came" should wait five minutes and look in spam
+before asking again.
+
+A sign-in link works once, for **4 hours**. A sign-in lasts **3 days**; after that,
+the person signs in again.
+
+**Wrong passwords.** Five wrong passwords for one username, or twenty from one internet
+address, lock password sign-in for **15 minutes** — on the sign-in page and the back
+office alike. The page says so. Somebody locked out can:
+
+- wait 15 minutes, or
+- sign in with a link instead (the link is never locked).
+
+On a laptop, restarting the app also clears every lock.
+
+### 6.11 The daily email limit
+
+The mail account allows only so many emails a day — Gmail about 500, Google Workspace
+about 2,000. The **`daily-email-cap`** setting (back office → **Settings**, 450 to start)
+keeps the system under it. Set it a little below the account's real limit; 0 means no
+limit.
+
+When the day's emails reach the limit, the rest **wait until 6 the next morning** — they
+are not lost. Sign-in links, invitations, re-confirm requests and cancellations go first,
+and the last tenth of the day's limit is kept for them, so a teacher can still sign in
+after a busy morning of reminders. Telegram messages have no limit and are never held.
+A held message shows in **Settings → Message log** as *Scheduled*, with "Waiting:
+today's email limit is used up".
+
+### 6.12 The first time messages go out
+
+On the real server, the first run of the scheduler works out every message that is due
+at once. Before letting it send, look at what it would send:
+
+1. Run `python manage.py send_due_notifications --queue-only`. It fills the queue and
+   sends nothing.
+2. Open **Settings → Message log**, under *Scheduled*, with Praful. Check who gets what,
+   and how many. Expect, for Delhi/UP: one venue summary per centre representative,
+   program reminders for programs at 28, 14, 7, 3 and 1 days, and milestone warnings.
+   There should be no "now weblisted" notices: programs that came in by the import
+   were already weblisted when they were added.
+3. If something is wrong, stop. Cancel the rows in the back office (Notifications) or
+   fix the setting, and run step 1 again — it never queues the same message twice.
+4. When it looks right, turn on the scheduled run (every 5 minutes). The first one sends
+   what is queued.
+
+The first run makes up no missed days: there are none yet. From then on, if the
+scheduler is down for a day or two, the next run sends the reminders it missed — up to
+three days late — so nobody loses a "starts tomorrow".
+
 ## 7. What the system will not let you do
 
 These are enforced, not advisory. If you hit one, the system is telling you something
@@ -643,13 +700,14 @@ If you genuinely must delete a program, note what it was somewhere first.
 
 - Do not share your login
 - Do not export the teacher roster to somewhere it does not need to be
-- Do not commit `db.sqlite3`, the workbook, or the filled worksheets to version control.
-  `.gitignore` already blocks these, and the reason is written into that file. Leave it
+- `db.sqlite3` and the region's workbooks **are** committed to the private GitHub
+  repository, on purpose (decided December 2026). `.gitignore` explains why. Anyone who
+  can see the repository can see this data, so keep the list of people with access short
 - If you copy the database somewhere for safe keeping, that copy holds the same data
 
-**Backups are somebody's job and currently manual.** The code is on GitHub; the database
-and the workbook are not, and cannot be. Confirm with Praful where the data copies live
-and how often they are taken before you rely on there being any.
+**Backups are somebody's job and currently manual.** Before any change to the data, copy
+`db.sqlite3` into `backups/`. Automatic daily backups come with the move to a server;
+confirm with Praful where they live before you rely on there being any.
 
 ---
 
@@ -663,9 +721,9 @@ and how often they are taken before you rely on there being any.
 4. **Do not edit `db.sqlite3` directly** with a SQLite tool. The validation rules in §7
    live in the application, not the database, and a direct edit walks straight past them
 
-Everything the system does to your data is covered by tests: `python manage.py test`
-should report **48 tests, OK**. If it does not, something is broken — that is worth
-raising before you trust the data.
+Everything the system does to your data is covered by tests: `python manage.py test core`
+should end with **OK** (about 665 tests, around 8 minutes). If it does not, something is
+broken — that is worth raising before you trust the data.
 
 ---
 

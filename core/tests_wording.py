@@ -37,6 +37,8 @@ class BuiltInWordingTests(ChannelFixture):
 
     def test_weblisting_with_no_link_leaves_the_line_out(self):
         models.Assignment.objects.create(teacher_slot=self.slot, teacher=self.teacher)
+        # Added yesterday: a program added already weblisted is not announced.
+        self.program.created_at = timezone.now() - timedelta(days=1)
         self.program.weblisted_at = timezone.now()
         self.program.save()
         notify.queue_weblisted()
@@ -114,6 +116,7 @@ class SettingsScreenTests(ChannelFixture):
             "invitation_response_days": "7",
             "invitation_min_lead_days": "2",
             "stage_alert_lead_days": "7",
+            "venue_reminder_within_days": "60",
             "venue_reminder_every_days": "7",
             "venue_reminder_urgent_every_days": "2",
             "venue_reminder_urgent_within_days": "14",

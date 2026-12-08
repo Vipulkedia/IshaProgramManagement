@@ -37,6 +37,7 @@ from datetime import date, datetime
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.db.models import Q
 from django.db.models.signals import post_delete, post_save
 from django.utils import timezone
 
@@ -374,18 +375,36 @@ class Command(BaseCommand):
     def delete_what_the_sheet_covers(self, rows):
         """The programs this sheet replaces, and everything hanging off them.
 
-        That is every program, in any region, that starts inside the sheet's dates and
-        is of a kind the sheet lists. A kind the sheet leaves out stays as it is: the
-        2027-28 sheet plans IE and advanced programs only, so the satsangs and practice
+        That is every Delhi/UP program that starts inside the sheet's dates and is of a
+        kind the sheet lists. A kind the sheet leaves out stays as it is: the 2027-28
+        sheet plans IE and advanced programs only, so the satsangs and practice
         corrections already planned for April 2027 must survive it.
+
+        Another region's programs are never touched, with one exception: the programs
+        this sheet itself puts in another region (a training at Isha Yoga Center, a
+        festival's twin there) are replaced too, by exact program type, so loading the
+        sheet twice does not make two of them. Anything else that region has planned on
+        those dates survives.
         """
         codes = set()
         for row in rows:
             known = self.types.get(row.type_name)
             codes.add(known.category.code if known else CATEGORY_BY_LABEL.get(row.category, "EVENTS"))
+        elsewhere = defaultdict(set)  # region id -> program type ids this sheet puts there
+        for row in rows:
+            known = self.types.get(row.type_name)
+            if known is None:
+                continue  # a new type has no programs yet
+            region = self.place_for(row, quiet=True)[0]
+            if region != self.delhi_up:
+                elsewhere[region.id].add(known.id)
+            if known.name in FESTIVAL_TWINS and region == self.delhi_up:
+                elsewhere[self.iyc.id].add(known.id)
+        scope = Q(region=self.delhi_up, program_type__category__code__in=codes)
+        for region_id, type_ids in elsewhere.items():
+            scope |= Q(region_id=region_id, program_type_id__in=type_ids)
         doomed = models.Program.objects.filter(
-            start_date__gte=self.first, start_date__lte=self.last,
-            program_type__category__code__in=codes,
+            scope, start_date__gte=self.first, start_date__lte=self.last,
         )
         self.counts["programs deleted"] = doomed.count()
         names = sorted(self.categories[code].name for code in codes if code in self.categories)
@@ -458,8 +477,8 @@ class Command(BaseCommand):
         )
         return program_type
 
-    def place_for(self, row):
-        """(region, centre, hall, note) for a row."""
+    def place_for(self, row, quiet=False):
+        """(region, centre, hall, note) for a row. ``quiet`` adds nothing to the report."""
         if row.type_name in ONLINE_TYPES:
             return self.delhi_up, self.centres[ONLINE], self.venues[(ONLINE, ONLINE)], ""
 
@@ -476,13 +495,15 @@ class Command(BaseCommand):
         elif not location or location == REGION_WIDE_LOCATION:
             centre_name, hall_name = None, None
         else:
-            self.notes["Locations not recognised (program has no centre)"].append(row.label())
+            if not quiet:
+                self.notes["Locations not recognised (program has no centre)"].append(row.label())
             centre_name, hall_name = None, None
 
         centre = self.centres.get(centre_name) if centre_name else None
         hall = self.venues.get((centre_name, hall_name)) if hall_name else None
         if hall_name and hall is None:
-            self.notes["Halls not found (program has no hall)"].append(row.label())
+            if not quiet:
+                self.notes["Halls not found (program has no hall)"].append(row.label())
 
         if row.type_name in IYC_TYPES:
             region = self.iyc

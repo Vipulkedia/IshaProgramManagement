@@ -7,6 +7,7 @@ Milestones are only shown for programs that have not yet happened. A venue confi
 that fell due for a program which ran three months ago is history, not work.
 """
 
+import hmac
 import json
 import logging
 import re
@@ -1111,7 +1112,7 @@ def slot_pick(request, pk):
 def invite(request, pk):
     slot = get_object_or_404(models.TeacherSlot.objects.select_related("program"), pk=pk)
     access.check_program(request.user, STAFF, slot.program)
-    teacher = get_object_or_404(models.Teacher, pk=request.POST.get("teacher"))
+    teacher = get_object_or_404(access.teachers_for(request.user), pk=request.POST.get("teacher"))
     try:
         invitation = inviting.place(
             slot,
@@ -2769,15 +2770,26 @@ def request_sign_in(request):
     """Email or Telegram a one-tap sign-in link to whoever owns this address.
 
     The reply is the same whether or not the address is known, so the page cannot be
-    used to find out who is on the roster.
+    used to find out who is on the roster. One link per person every five minutes, and
+    ten requests an hour from one place (see ``core/signin.py``); past either, the page
+    says the same and nothing more is sent.
+
+    The email goes once the page has answered. Sending takes a mail server a second or
+    two; if the reply waited for it, a slow reply would mean "this address is ours".
     """
     if request.method == "POST":
         from . import signin
 
-        person = signin.person_for_email(request.POST.get("email"))
-        if person is not None:
-            signin.send_link(person)
-        return render(request, "sign_in_link.html", {"sent": True})
+        row = None
+        if not signin.too_many_from(signin.client_ip(request)):
+            person = signin.person_for_email(request.POST.get("email"))
+            if person is not None:
+                row = signin.queue_link(person)
+        response = render(request, "sign_in_link.html", {"sent": True})
+        if row is not None:
+            # Run by Django when the response is closed — after it has gone out.
+            response._resource_closers.append(lambda: signin.send_queued(row.pk))
+        return response
     return render(request, "sign_in_link.html", {"sent": False})
 
 
@@ -3078,7 +3090,9 @@ def connect_telegram(request, pk):
     coordinator to paste into WhatsApp by hand. Anyone holding the link can tie their own
     Telegram to this person, so it is never shown when it could simply be emailed.
     """
-    teacher = get_object_or_404(models.Teacher.objects.select_related("person"), pk=pk)
+    teacher = get_object_or_404(
+        access.teachers_for(request.user).select_related("person"), pk=pk
+    )
     if not channels.telegram.is_configured():
         messages.error(
             request, "No Telegram bot is configured yet — set TELEGRAM_BOT_TOKEN first."
@@ -3112,13 +3126,14 @@ def telegram_webhook(request, secret):
 
     CSRF exemption is safe and necessary here — Telegram is not a browser and holds no
     cookie. The secret in the path plus the header Telegram echoes back are what prove
-    the request came from Telegram; both are checked before the body is even read.
+    the request came from Telegram; both are checked before the body is even read. The
+    header is required: set_telegram_webhook always asks Telegram to send it.
     """
     expected = getattr(settings, "TELEGRAM_WEBHOOK_SECRET", "")
     if not expected or secret != expected:
         return HttpResponseForbidden("no")
     header = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
-    if header and header != expected:
+    if not hmac.compare_digest(header, expected):
         return HttpResponseForbidden("no")
     if request.method != "POST":
         return HttpResponse(status=405)

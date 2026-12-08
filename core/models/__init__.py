@@ -13,6 +13,7 @@ from .catalog import (
 )
 from .notifications import (
     ChatAccount,
+    DailyTally,
     HandMessage,
     MessageTemplate,
     Notification,
@@ -59,6 +60,7 @@ __all__ = [
     "Centre",
     "CentreCoordinator",
     "ChatAccount",
+    "DailyTally",
     "Facility",
     "Feedback",
     "HandMessage",

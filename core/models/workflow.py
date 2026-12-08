@@ -113,12 +113,21 @@ class Invitation(models.Model):
 
     @staticmethod
     def compute_deadline(program_start_date, sent_at=None, response_days=7, min_lead_days=2):
-        """Seven days to respond, but never later than two days before the program starts."""
+        """Seven days to respond, but never later than two days before the program starts.
+
+        A last-minute ask — inside those two days, as an emergency replacement is — would
+        otherwise be expired the moment it went out. So it always gets at least twelve
+        hours, but never past the end of the program's first day.
+        """
         sent_at = sent_at or timezone.now()
         cutoff = datetime.combine(program_start_date - timedelta(days=min_lead_days), time.min)
+        first_day_ends = datetime.combine(program_start_date, time.max)
         if timezone.is_aware(sent_at):
             cutoff = timezone.make_aware(cutoff)
-        return min(sent_at + timedelta(days=response_days), cutoff)
+            first_day_ends = timezone.make_aware(first_day_ends)
+        deadline = min(sent_at + timedelta(days=response_days), cutoff)
+        floor = min(sent_at + timedelta(hours=12), first_day_ends)
+        return max(deadline, floor)
 
     @property
     def program(self):

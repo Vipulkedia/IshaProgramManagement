@@ -129,6 +129,8 @@ SETTINGS = [
     ("venue-reminder-every-days", "7", "Remind the centre representative this often, in days, while a program has no venue"),
     ("venue-reminder-urgent-every-days", "2", "Remind this often instead once the venue milestone is close or late"),
     ("venue-reminder-urgent-within-days", "14", "How many days before the venue milestone is due counts as close"),
+    ("venue-reminder-within-days", "60", "Remind about a missing venue only for programs starting within this many days"),
+    ("daily-email-cap", "450", "Most emails to send in one day. Keep it a little under the mail account's own limit (Gmail about 500, Google Workspace about 2,000). 0 means no limit"),
     ("draft-or-ask-days", "14", "Placing somebody on a program this many days away or closer asks them at once; further out it is a draft until Send"),
     ("no-reply-alert-days", "5", "Tell staffing when a request has had no answer for this many days"),
     ("emergency-window-days", "7", "A teacher pulling out this many days before a program, or closer, is an emergency"),

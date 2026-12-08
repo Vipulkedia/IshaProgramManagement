@@ -14,6 +14,23 @@ class Undeliverable(Exception):
     """No channel could carry the message. Carries every channel's reason."""
 
 
+class DeliveryFailed(Undeliverable):
+    """A channel that could reach the person was tried, and the send broke.
+
+    Not the same as having no address: a mail server that is down, a daily quota used
+    up or a network hiccup will very likely work later, so the sender tries again
+    rather than writing the message off as unreachable.
+    """
+
+
+class DailyLimitReached(DeliveryFailed):
+    """Today's email limit is used up. Not broken: it will go tomorrow.
+
+    The mail account allows only so many emails a day. Past that the provider refuses
+    them anyway, so the app stops first and keeps the rest for the next day.
+    """
+
+
 @dataclass(frozen=True)
 class Action:
     """Something the recipient can do about the message.
@@ -33,6 +50,9 @@ class Message:
     subject: str = ""
     body: str = ""
     actions: list = field(default_factory=list)
+    #: Sign-in links, invitations and the like: they may use the part of the day's
+    #: email limit that is kept back for them.
+    urgent: bool = False
 
     def as_text(self):
         """The whole message as plain text, links written out — the email form."""

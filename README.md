@@ -40,7 +40,6 @@ Then open http://127.0.0.1:8000/ and sign in. The admin back office is at `/admi
 | `/notifications/` | **Settings → Message log** — everything the system has queued, sent, or could not deliver, with the reason |
 | `/settings/` | **Settings** (admins) — every reminder and timing in plain words, and **Message templates**: each message's wording for email and for Telegram |
 | `/my/` | **My programs** — a teacher's own page: invitations waiting on them, what is coming up and who else is on it, what they have taught |
-| `/my/open-call/` | **Open call** — SPS and Satsang Ishangas pick Sadhana Support dates for themselves. First to pick gets it; taken dates show as taken |
 | `/my/dates/` | **My dates** — a teacher taps days on a calendar, or types a range. Full-time teachers mark days **away**; part-time teachers mark days they are **free** |
 | `/programs/<id>/details/` | **Venue & details** — the centre representative's screen: hall, address, map link, capacity, dates, language, enrolment meeting, two coordinators, support email, and session timings where the program type allows |
 | `/sign-in/` | Ask for a one-tap sign-in link by email or Telegram. No password needed |
@@ -68,7 +67,7 @@ link gets a teacher login on the spot.
 
 Most volunteers sign in with a **link** rather than a password: they type their email at
 `/sign-in/`, or send `/signin` to the Telegram bot, and tap what arrives. A link works
-once and lapses after three days. **Only teachers can be signed in by Telegram.** A chat
+once and lapses after 4 hours. A sign-in lasts 3 days. **Only teachers can be signed in by Telegram.** A chat
 is tied to a person by a connection link that a coordinator may have passed on by hand,
 which is proof enough to see one teacher's own programs and not enough for a login that
 changes other people's; everyone else's link goes by email. The rules are in [core/models/access.py](core/models/access.py)
@@ -189,10 +188,25 @@ python manage.py send_due_notifications --dry-run    # what is queued and due, s
 It does three things. First it brings every program's status up to date — that is how a
 weblisted program becomes Completed the morning after its last day. Then it sweeps the
 whole database working out which messages *ought* to exist — stage-due alerts to their owners, program reminders at 28/14/7/3/1 days,
-nudges on unanswered invitations, invitations past their deadline. Then it sends whatever
-has come due. Both halves are safe to repeat: every queued message carries a key
-describing what it is *about*, so a second sweep queues nothing twice, and a cron that
-missed two days catches up on the next tick. No message queue, no worker, no Redis.
+nudges on unanswered invitations, invitations past their deadline. If the command did not
+run for a day or two, this sweep also sends the reminders those days missed, up to three
+days late; the very first run makes up nothing. Then it sends whatever has come due,
+urgent messages (sign-in links, invitations) first. Both halves are safe to repeat: every queued message carries a key
+describing what it is *about*, so a second sweep queues nothing twice, and every message
+is claimed before it is sent, so two runs that overlap send it once. No message queue,
+no worker, no Redis.
+
+When a send breaks — the mail server is down, the day's quota is used up — the message is
+tried again after 5 minutes, then 15, 45, 135 and 405, and marked **Failed** after the
+sixth try. "No email and no Telegram" is different: that is **Skipped** at once, because
+trying again cannot help. A message that has gone out of date by the time it can go — a
+reminder more than a day late, a nudge for an invitation already answered, anything
+about a cancelled program — is **called off** with the reason rather than sent. Admins
+get one email a day listing anything that failed, and `HEALTHCHECK_URL` (see
+`.env.example`) lets an outside monitor notice if the sending run stops altogether.
+
+Email stops at the `daily-email-cap` setting (450 to start). The rest wait until the next
+morning rather than failing; the last tenth of the day is kept for urgent messages.
 
 Every offset is a row in the `Setting` table. Admins change them on the **Settings**
 screen (`/settings/`), in plain words, including switching pre-program reminders off.
@@ -219,14 +233,12 @@ the email. Both land in the same place. A teacher can also send the bot `/schedu
 what they have coming up, or `/away 12 Aug 2026 to 20 Aug 2026` to take themselves out of
 consideration for some dates.
 
-**Sadhana Support is staffed the other way round.** When those programs are added, and
-on the 1st of every month, SPS and Satsang Ishangas are sent the next three months of
-them. Each picks what they can do — on the open-call page, or with a Take button in
-Telegram — and the first to pick a date gets it, with the staffing side emailed. It is
-the one place a teacher is assigned without a coordinator choosing them, which is fine
-because the teacher chose. A coordinator can still **Take off** anyone, and the date
-opens again. Who receives the list (`open-call-rungs`) and how far ahead it looks
-(`open-call-months`) are settings.
+**Ishangas are placed on the Plan screen** (`/plan/`): one month and one program type
+at a time, a row of seats per program. Placing somebody is a **draft** — nobody hears
+anything until a coordinator presses **Send invite**, for one seat, for the ones they
+tick, or for the whole month. Then it is an ordinary invitation with Accept and Decline.
+Sadhana Support is staffed the same way. (The old first-to-pick "open call" was switched
+off in November 2026.)
 
 Choosing a teacher on the slot page **is** the invitation — there is no separate send
 step. When a teacher declines or lets an invitation expire, the system **proposes** the
@@ -267,7 +279,6 @@ the program types still missing a template.
 | `core/models/` | The domain, split by area: people, places, catalog, programs, workflow, process, notifications, access |
 | `core/access.py` | Who may see and do what — every screen asks here |
 | `core/signin.py` | Signing in with a one-tap link |
-| `core/open_call.py` | The Sadhana Support open call — who gets the list, and first-to-pick claiming |
 | `core/channels/` | The only code that knows what a Telegram chat id or an SMTP server is. One file per channel |
 | `core/notify.py` | Who to tell, and when — the queueing sweeps and the sender |
 | `core/wording.py` | What every message says, per channel — the built-in templates and the fill-in words |
@@ -300,3 +311,17 @@ are lower still. Missing data never hides anybody.
 
 Set `DATABASE_URL` and Django switches from SQLite to Postgres with no code change.
 See [.env.example](.env.example) for every setting the server needs.
+
+`DEBUG` is off unless `.env` turns it on, and with it off the app **refuses to start**
+until the server settings are real: a long random `SECRET_KEY`, the server's name in
+`ALLOWED_HOSTS`, a real `DEFAULT_FROM_EMAIL`, an https `SITE_BASE_URL` and an
+`EMAIL_HOST`. The message names what is missing ([config/safety.py](config/safety.py)).
+A laptop's `.env` says `DEBUG=True` and needs none of them. Before going live, run
+`python manage.py check --deploy` with the server's settings; it should find nothing.
+
+Missing pages and crashes show the app's own pages ([templates/404.html](templates/404.html),
+[templates/500.html](templates/500.html)). With `DEBUG=True` you see Django's detailed
+pages instead.
+
+The Telegram webhook accepts a post only with the secret in its address **and** in the
+header Telegram sends. Wrong passwords are limited: see [core/lockout.py](core/lockout.py).

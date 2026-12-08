@@ -342,16 +342,18 @@ def queue_reminders(today=None):
         "assignment__teacher_slot__program__region",
     )
     late = {}
+    window = notify.catch_up_window(today)
     for feedback in rows:
         program = feedback.assignment.teacher_slot.program
         days = (today - program.end_date).days
         days_list = reminder_days(program.region_id)
-        if days in days_list:
+        mark = notify.counting_up(days, days_list, window)
+        if mark is not None:
             sent = queue_request(
                 feedback,
                 scheduled_for=notify.at_local_hour(today, region=program.region),
-                key=f"feedback:{feedback.pk}:{days}",
-                reminder=days != min(days_list),
+                key=f"feedback:{feedback.pk}:{mark}",
+                reminder=mark != min(days_list),
             )
             queued += bool(sent)
         if days >= escalate_day(program.region_id):

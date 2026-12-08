@@ -13,6 +13,7 @@ returns nothing until the person has pressed Start.
 
 import json
 import logging
+import time
 
 import requests
 from django.conf import settings
@@ -32,7 +33,21 @@ MAX_TEXT = 4000
 
 
 class TelegramError(RuntimeError):
-    pass
+    """A Bot API call that did not succeed.
+
+    ``code`` is Telegram's error code where it gave one: 403 means the person blocked the
+    bot or closed their account, 429 means slow down, for ``retry_after`` seconds.
+    """
+
+    def __init__(self, message, code=None, retry_after=None):
+        super().__init__(message)
+        self.code = code
+        self.retry_after = retry_after
+
+
+# How long a "slow down" is worth waiting for inside one send. Anything longer is left
+# to the sender, which tries the whole message again later.
+LONGEST_WAIT_SECONDS = 10
 
 
 class NotConfigured(TelegramError):
@@ -89,9 +104,11 @@ def call(method, _http_timeout=TIMEOUT_SECONDS, **params):
         raise TelegramError(f"Telegram returned non-JSON ({response.status_code})") from exc
 
     if not payload.get("ok"):
+        code = payload.get("error_code", response.status_code)
         raise TelegramError(
-            f"{method} failed: {payload.get('description', 'unknown error')} "
-            f"({payload.get('error_code', response.status_code)})"
+            f"{method} failed: {payload.get('description', 'unknown error')} ({code})",
+            code=code,
+            retry_after=(payload.get("parameters") or {}).get("retry_after"),
         )
     return payload.get("result")
 
@@ -243,8 +260,30 @@ class TelegramChannel(BaseChannel):
 
     def send(self, message, address):
         text, buttons = self.render(message)
-        sent = send_message(address, text, actions=buttons)
+        try:
+            sent = send_message(address, text, actions=buttons)
+        except TelegramError as exc:
+            if exc.code == 429 and exc.retry_after and exc.retry_after <= LONGEST_WAIT_SECONDS:
+                time.sleep(exc.retry_after)
+                sent = send_message(address, text, actions=buttons)
+            else:
+                if exc.code == 403 or "chat not found" in str(exc).lower():
+                    self.forget(address, exc)
+                raise
         return str((sent or {}).get("message_id", ""))
+
+    @staticmethod
+    def forget(address, reason):
+        """They blocked the bot, or the chat is gone: stop trying them on Telegram.
+
+        The account is unlinked, not deleted, so connecting again later just works. Until
+        then everything reaches them by email, and the message log says why.
+        """
+        for account in ChatAccount.objects.filter(
+            provider=ChatAccount.Provider.TELEGRAM, address=str(address), is_active=True
+        ):
+            logger.info("Telegram: unlinking %s — %s", account.person, reason)
+            account.unlink()
 
     def update(self, message, address, reference):
         """Bring an already-sent message up to date, buttons and all.

@@ -60,6 +60,8 @@
               <td>
                 {% if row.status == 'sent' %}<span class="pill pill-ok">Sent</span>
                 {% elif row.status == 'scheduled' %}<span class="pill pill-warn">Queued</span>
+                {% elif row.status == 'sending' %}<span class="pill pill-warn">Sending</span>
+                {% elif row.status == 'cancelled' %}<span class="pill">Called off</span>
                 {% elif row.status == 'skipped' %}<span class="pill pill-warn">Nobody to send to</span>
                 {% elif row.status == 'failed' %}<span class="pill pill-danger">Failed</span>
                 {% else %}<span class="pill">{{ row.get_status_display }}</span>{% endif %}

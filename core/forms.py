@@ -4,8 +4,11 @@ import re
 from datetime import datetime
 
 from django import forms
+from django.contrib.admin.forms import AdminAuthenticationForm
+from django.contrib.auth.forms import AuthenticationForm
+from django.core.exceptions import ValidationError
 
-from . import scheduling, wording
+from . import lockout, scheduling, wording
 from .progress import PERIOD_CHOICES
 from .models import Centre, Language, ProgramType, Region, RegionSetting, Setting, Venue
 
@@ -269,6 +272,11 @@ class SettingsForm(forms.Form):
         label="Warn a milestone's owner this many days before it is due",
         help_text="Then on the day, and weekly while it is late.",
     )
+    venue_reminder_within_days = forms.IntegerField(
+        min_value=1, max_value=365,
+        label="Remind the centre about a missing venue for programs in the next (days)",
+        help_text="Further out, no reminder yet. One summary per person lists them all.",
+    )
     venue_reminder_every_days = forms.IntegerField(
         min_value=1, max_value=60, label="Remind the centre about a missing venue every (days)"
     )
@@ -313,6 +321,7 @@ class SettingsForm(forms.Form):
         "invitation_response_days": "invitation-response-days",
         "invitation_min_lead_days": "invitation-min-lead-days",
         "stage_alert_lead_days": "stage-alert-lead-days",
+        "venue_reminder_within_days": "venue-reminder-within-days",
         "venue_reminder_every_days": "venue-reminder-every-days",
         "venue_reminder_urgent_every_days": "venue-reminder-urgent-every-days",
         "venue_reminder_urgent_within_days": "venue-reminder-urgent-within-days",
@@ -405,3 +414,38 @@ class MessageTemplateForm(forms.Form):
                 f"It can use: {known}.",
             )
         return cleaned
+
+
+class LockoutMixin:
+    """Password sign-in that stops after too many wrong tries (see lockout.py).
+
+    Used by the sign-in page and the back office's, so wrong tries on either add up.
+    A locked try never reaches the password check, so it cannot be used to guess.
+    """
+
+    locked = False
+
+    def clean(self):
+        from .signin import client_ip
+
+        username = self.cleaned_data.get("username") or ""
+        ip = client_ip(self.request) if self.request is not None else ""
+        if lockout.is_locked(username, ip):
+            self.locked = True
+            raise ValidationError(lockout.MESSAGE, code="locked")
+        try:
+            cleaned = super().clean()
+        except ValidationError as error:
+            if any(e.code == "invalid_login" for e in error.error_list):
+                lockout.failed(username, ip)
+            raise
+        lockout.succeeded(username)
+        return cleaned
+
+
+class SignInForm(LockoutMixin, AuthenticationForm):
+    pass
+
+
+class BackOfficeSignInForm(LockoutMixin, AdminAuthenticationForm):
+    pass

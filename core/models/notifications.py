@@ -36,6 +36,7 @@ class Notification(models.Model):
         FEEDBACK = "feedback", "Feedback request"
         FEEDBACK_MISSING = "feedback_missing", "Feedback not shared"
         MONTHLY_SCHEDULE = "monthly_schedule", "Monthly schedule for a centre"
+        SEND_FAILURES = "send_failures", "Messages that could not be sent"
 
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"
@@ -44,6 +45,7 @@ class Notification(models.Model):
 
     class Status(models.TextChoices):
         SCHEDULED = "scheduled", "Scheduled"
+        SENDING = "sending", "Sending"
         SENT = "sent", "Sent"
         FAILED = "failed", "Failed"
         CANCELLED = "cancelled", "Cancelled"
@@ -83,9 +85,26 @@ class Notification(models.Model):
         ),
     )
     scheduled_for = models.DateTimeField()
+    queued_at = models.DateTimeField(
+        default=timezone.now, editable=False, help_text="When the system wrote this message."
+    )
     sent_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.SCHEDULED)
     error = models.TextField(blank=True)
+    attempts = models.PositiveSmallIntegerField(
+        default=0, help_text="How many times sending broke. Tried again until it reaches six."
+    )
+    retry_at = models.DateTimeField(
+        null=True, blank=True, help_text="After a send broke: not to be tried again before this."
+    )
+    last_tried_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "When a run last took this message to send. A message left 'Sending' for half "
+            "an hour was interrupted, and is picked up again."
+        ),
+    )
     dedupe_key = models.CharField(
         max_length=160,
         blank=True,
@@ -114,16 +133,45 @@ class Notification(models.Model):
     def is_due(self):
         return self.status == self.Status.SCHEDULED and self.scheduled_for <= timezone.now()
 
+    def claim(self, now=None):
+        """Take this message to send it. False if another run already has it.
+
+        One conditional UPDATE, so the database settles which of two overlapping runs
+        gets it — on SQLite and Postgres alike, with no lock held while sending.
+        """
+        now = now or timezone.now()
+        taken = type(self).objects.filter(pk=self.pk, status=self.Status.SCHEDULED).update(
+            status=self.Status.SENDING, last_tried_at=now
+        )
+        if taken:
+            self.status, self.last_tried_at = self.Status.SENDING, now
+        return bool(taken)
+
     def mark_sent(self, channel):
         self.status = self.Status.SENT
         self.channel = channel
         self.sent_at = timezone.now()
         self.error = ""
-        self.save(update_fields=["status", "channel", "sent_at", "error"])
+        self.retry_at = None
+        self.save(update_fields=["status", "channel", "sent_at", "error", "retry_at"])
 
     def mark_failed(self, error):
         self.status = self.Status.FAILED
         self.error = str(error)[:2000]
+        self.retry_at = None
+        self.save(update_fields=["status", "error", "retry_at", "attempts"])
+
+    def try_again_at(self, when, error):
+        """Sending broke; put it back in the queue, not to be tried before ``when``."""
+        self.status = self.Status.SCHEDULED
+        self.retry_at = when
+        self.error = str(error)[:2000]
+        self.save(update_fields=["status", "retry_at", "error", "attempts"])
+
+    def call_off(self, reason):
+        """Out of date by the time it came to be sent — kept in the log, never sent."""
+        self.status = self.Status.CANCELLED
+        self.error = reason
         self.save(update_fields=["status", "error"])
 
     def mark_skipped(self, reason):
@@ -319,6 +367,44 @@ class Setting(models.Model):
         if not raw:
             return default or []
         return [int(part.strip()) for part in raw.split(",") if part.strip()]
+
+
+class DailyTally(models.Model):
+    """A count kept per day: emails sent, and whether the scheduler ran.
+
+    Emails are counted to stay under the mail account's daily limit. The scheduler's
+    runs are counted so that, after it was down, it knows which days it missed and can
+    send what they owed.
+    """
+
+    EMAILS = "emails"
+    SWEEP = "sweep"
+
+    what = models.CharField(max_length=20)
+    day = models.DateField()
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-day", "what"]
+        constraints = [models.UniqueConstraint(fields=["what", "day"], name="one_tally_per_day")]
+
+    def __str__(self):
+        return f"{self.what} on {self.day}: {self.count}"
+
+    @classmethod
+    def add(cls, what, day, n=1):
+        row, _ = cls.objects.get_or_create(what=what, day=day)
+        cls.objects.filter(pk=row.pk).update(count=models.F("count") + n)
+
+    @classmethod
+    def total(cls, what, day):
+        return cls.objects.filter(what=what, day=day).values_list("count", flat=True).first() or 0
+
+    @classmethod
+    def last_day_before(cls, what, day):
+        return (
+            cls.objects.filter(what=what, day__lt=day).order_by("-day").values_list("day", flat=True).first()
+        )
 
 
 class HandMessage(models.Model):

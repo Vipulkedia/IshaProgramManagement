@@ -128,7 +128,7 @@ def reply_sign_in(account):
             [],
         )
     return (
-        "Tap below to sign in. The link works once, for the next few days.",
+        "Tap below to sign in. The link works once, for the next 4 hours.",
         [Action("Sign in", url=signin.link_for(login.user))],
     )
 

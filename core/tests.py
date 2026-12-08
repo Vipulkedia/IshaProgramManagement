@@ -17,7 +17,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from core import models
+from core import inviting, models
 
 
 class TrainingEligibilityTests(TestCase):
@@ -201,6 +201,31 @@ class InvitationTests(TestCase):
         deadline = models.Invitation.compute_deadline(date(2026, 12, 1), sent_at=sent)
         self.assertEqual(deadline.date(), date(2026, 11, 29))
         self.assertLess(deadline, sent + timedelta(days=7))
+
+    def test_a_last_minute_ask_still_gets_twelve_hours(self):
+        # The day before: the two-day cutoff has already gone by. Without a floor the
+        # invitation would expire the moment it was sent.
+        sent = timezone.make_aware(datetime(2026, 11, 30, 9, 0))
+        deadline = models.Invitation.compute_deadline(date(2026, 12, 1), sent_at=sent)
+        self.assertEqual(deadline, sent + timedelta(hours=12))
+
+    def test_a_same_day_ask_runs_to_the_end_of_the_first_day_at_most(self):
+        sent = timezone.make_aware(datetime(2026, 12, 1, 18, 0))
+        deadline = models.Invitation.compute_deadline(date(2026, 12, 1), sent_at=sent)
+        self.assertGreater(deadline, sent)
+        self.assertEqual(timezone.localtime(deadline).date(), date(2026, 12, 1))
+
+    def test_an_invitation_for_tomorrow_is_open_when_sent(self):
+        program = self.slot.program
+        program.start_date = program.end_date = timezone.localdate() + timedelta(days=1)
+        program.save()
+        invitation = models.Invitation.objects.create(
+            teacher_slot=self.slot, teacher=self.teacher_a, status=models.Invitation.Status.DRAFT
+        )
+        inviting.send(invitation)
+        invitation.refresh_from_db()
+        self.assertTrue(invitation.is_open)
+        self.assertGreater(invitation.deadline_at, timezone.now())
 
     def test_only_one_invitation_may_be_pending_per_slot(self):
         models.Invitation.objects.create(teacher_slot=self.slot, teacher=self.teacher_a)

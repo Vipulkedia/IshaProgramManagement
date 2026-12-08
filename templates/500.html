@@ -1,0 +1,27 @@
+{% load static %}<!doctype html>
+{# Shown when a page crashes. Stands alone on purpose: it gets no login, no region and #}
+{# no database, because any of those may be what broke. #}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Something went wrong — Isha Program Management</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="{% static 'img/isha-logo.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <main>
+    <div class="page-head">
+      <h1>Something went wrong</h1>
+      <p>This page broke on our side. It is not your fault.</p>
+      <p>Please try again in a few minutes. If it keeps happening, tell your coordinator what you were doing.</p>
+    </div>
+    <div class="card">
+      <div class="card-body">
+        <a class="btn" href="/">Back to the start</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

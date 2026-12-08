@@ -1,19 +1,28 @@
 """Top up the message queue and send whatever has come due.
 
 The whole scheduled side of the system is this one command on a cron every few minutes.
-No message queue, no worker, no Redis — the database is the queue, and both halves are
-idempotent, so running it twice does nothing twice and missing a run for two days is
-caught up on the next one.
+No message queue, no worker, no Redis — the database is the queue. Both halves are safe
+to repeat: queueing never writes the same message twice, and every message is claimed
+before it is sent, so two runs that overlap send it once.
+
+If ``HEALTHCHECK_URL`` is set, each run ends by calling it — point it at a free "still
+alive" monitor (healthchecks.io, for one), which raises the alarm when the calls stop.
 
     python manage.py send_due_notifications              # queue, then send
     python manage.py send_due_notifications --dry-run    # queue nothing, send nothing
     python manage.py send_due_notifications --queue-only # fill the queue, send later
 """
 
+import logging
+
+import requests
+from django.conf import settings
 from django.core.management.base import BaseCommand
 
 from core import briefing, notify
 from core.models import Notification
+
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
@@ -50,6 +59,7 @@ class Command(BaseCommand):
                 status=Notification.Status.SCHEDULED
             ).count()
             self.stdout.write(f"{waiting} waiting to go out. Nothing sent (--queue-only).")
+            self.still_alive()
             return
 
         # Briefs are not queued rows — they are live cards that get edited in place —
@@ -64,6 +74,9 @@ class Command(BaseCommand):
                 f"{'' if people == 1 else 's'} sent."
             )
 
+        if notify.queue_failure_alert():
+            self.stdout.write(self.style.WARNING("Some messages failed — the admins are being told."))
+
         tally = notify.send_due(limit=options["limit"])
         routes = ", ".join(f"{n} by {name}" for name, n in tally["by_channel"].items())
         self.stdout.write(
@@ -76,12 +89,39 @@ class Command(BaseCommand):
                     "account. See the Messages screen."
                 )
             )
+        if tally["retrying"]:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{tally['retrying']} did not go through and will be tried again later."
+                )
+            )
+        if tally["held"]:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{tally['held']} held until tomorrow morning: today's email limit is used up."
+                )
+            )
+        if tally["out_of_date"]:
+            self.stdout.write(
+                f"{tally['out_of_date']} had gone out of date and were called off, not sent."
+            )
         if tally["failed"]:
             self.stdout.write(
                 self.style.ERROR(
                     f"{tally['failed']} failed. The reason is on each row in Messages."
                 )
             )
+        self.still_alive()
+
+    def still_alive(self):
+        """Tell the outside monitor this run happened. Never lets a failure stop the run."""
+        url = getattr(settings, "HEALTHCHECK_URL", "")
+        if not url:
+            return
+        try:
+            requests.get(url, timeout=10)
+        except requests.RequestException as exc:
+            logger.warning("Could not reach the still-alive monitor: %s", exc)
 
     def dry_run(self):
         """Report the state without touching anything.

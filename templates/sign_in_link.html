@@ -20,7 +20,7 @@
       <p><a class="btn" href="{% url 'request_sign_in' %}">Send me a fresh one</a></p>
     {% elif sent %}
       <p>If that address is on our list, a link is on its way — by Telegram if you have connected it, otherwise by email.</p>
-      <p class="muted">It works once, for the next few days. Nothing came? Check the address with your coordinator.</p>
+      <p class="muted">It works once, for the next 4 hours. Nothing came? Check the address with your coordinator.</p>
     {% else %}
       <form method="post">
         {% csrf_token %}

@@ -1031,12 +1031,16 @@ class TelegramWebhookTests(ChannelFixture):
                 "/telegram/s3cret/",
                 data='{"update_id": 1}',
                 content_type="application/json",
+                headers={"x-telegram-bot-api-secret-token": "s3cret"},
             )
         self.assertEqual(response.status_code, 200)
 
     def test_a_body_that_is_not_json_is_rejected_cleanly(self):
         response = self.client.post(
-            "/telegram/s3cret/", data="not json", content_type="application/json"
+            "/telegram/s3cret/",
+            data="not json",
+            content_type="application/json",
+            headers={"x-telegram-bot-api-secret-token": "s3cret"},
         )
         self.assertEqual(response.status_code, 400)
 

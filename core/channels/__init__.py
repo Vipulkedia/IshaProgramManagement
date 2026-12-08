@@ -16,7 +16,7 @@ from django.conf import settings
 
 from core.models import Notification, Setting
 
-from .base import Action, Message, Undeliverable
+from .base import Action, DailyLimitReached, DeliveryFailed, Message, Undeliverable
 from .email import EmailChannel
 from .telegram import TelegramChannel
 from .whatsapp import WhatsAppChannel
@@ -35,6 +35,8 @@ __all__ = [
     "Action",
     "Message",
     "Undeliverable",
+    "DeliveryFailed",
+    "DailyLimitReached",
     "CHANNELS",
     "channel_order",
     "reachable_on",
@@ -63,12 +65,16 @@ def deliver_tracked(message, person, order=None):
     and it is what lets the program brief keep an already-sent card up to date.
 
     Raises :class:`Undeliverable` if every channel refused, with all the reasons — a
-    message nobody could deliver must never look like one nobody tried to.
+    message nobody could deliver must never look like one nobody tried to. If at least
+    one channel had an address and broke while sending, it is :class:`DeliveryFailed`,
+    which is worth trying again later. If the only thing in the way was today's email
+    limit, it is :class:`DailyLimitReached`, which waits for tomorrow.
 
     ``message`` may also be a function of the channel's name, for a message whose words
     differ by channel — a short Telegram version beside a fuller email.
     """
     problems = []
+    broke = held = False
     for name in order or channel_order():
         channel = CHANNELS[name]
         address = channel.address_for(person)
@@ -78,9 +84,18 @@ def deliver_tracked(message, person, order=None):
         try:
             reference = channel.send(message(name) if callable(message) else message, address)
             return name, str(reference or "")
-        except Exception as exc:  # noqa: BLE001 — the reason is reported, not swallowed
+        except DailyLimitReached as exc:
+            held = True
             problems.append(f"{name}: {exc}")
-    raise Undeliverable("; ".join(problems) or "no channels configured")
+        except Exception as exc:  # noqa: BLE001 — the reason is reported, not swallowed
+            broke = True
+            problems.append(f"{name}: {exc}")
+    reason = "; ".join(problems) or "no channels configured"
+    if broke:
+        raise DeliveryFailed(reason)
+    if held:
+        raise DailyLimitReached(reason)
+    raise Undeliverable(reason)
 
 
 def deliver(message, person, order=None):

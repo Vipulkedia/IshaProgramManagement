@@ -12,6 +12,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from . import editing, lifecycle, linked, models, notify
+from .forms import BackOfficeSignInForm
 
 
 # --------------------------------------------------------------------------- logins
@@ -799,3 +800,5 @@ class RegionSettingAdmin(admin.ModelAdmin):
 admin.site.site_header = "Isha Program Management"
 admin.site.site_title = "Program Management"
 admin.site.index_title = "All regions"
+# Wrong passwords here count with those on the sign-in page (lockout.py).
+admin.site.login_form = BackOfficeSignInForm

@@ -7,20 +7,36 @@ instead, sent to the email or Telegram already on file — the same places their
 invitations go, which is what makes it safe.
 
 The link is single use: it is signed against the moment they last signed in, so using it
-spends it. It also lapses after ``PASSWORD_RESET_TIMEOUT`` (three days by default).
+spends it. It also lapses after ``PASSWORD_RESET_TIMEOUT``: 4 hours (settings.py).
 
 Teachers do not wait for an admin to make them a login. Anybody on the teacher roster
 who asks for a link gets a teacher login made on the spot, because the link can only
 reach them anyway, and seeing their own programs needs nobody's permission.
 """
 
+import logging
+from datetime import timedelta
+
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
+from django.core.cache import cache
+from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 
 from . import channels
-from .models import Login, Person
+from .models import Login, Notification, Person
+
+logger = logging.getLogger(__name__)
+
+# One link per person this often. Asking again sooner sends nothing more: the first is
+# still on its way, and a script cannot fill somebody's inbox.
+LINK_EVERY = timedelta(minutes=5)
+
+# Requests from one place (one internet address) in an hour, known addresses or not.
+# More than that is somebody trying addresses, or a script using up the day's emails.
+REQUESTS_PER_HOUR = 10
 
 
 def link_for(user, next_path=""):
@@ -85,20 +101,67 @@ def person_for_email(email):
     return Person.objects.filter(email__iexact=email, is_active=True).first()
 
 
-def send_link(person):
-    """Send ``person`` a sign-in link, now. Returns whether it went anywhere.
+def client_ip(request):
+    """The internet address a request came from.
 
-    Sent straight away rather than left for the next sweep: somebody is standing at the
-    sign-in page waiting for it. The stored message never holds the link itself — that
-    is added as the message is sent — so the message log cannot be used to sign in as
-    anybody.
+    On the server, requests arrive through the host's proxy, which adds the address it
+    saw to the end of ``X-Forwarded-For``. Only the last entry is the proxy's own; the
+    rest could be typed by anybody. Set ``BEHIND_PROXY`` there, and nowhere else.
+    """
+    if getattr(settings, "BEHIND_PROXY", False):
+        hops = [hop.strip() for hop in request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")]
+        hops = [hop for hop in hops if hop]
+        if hops:
+            return hops[-1]
+    return request.META.get("REMOTE_ADDR", "")
+
+
+def too_many_from(ip):
+    """Count one request from ``ip``. True once it has asked too often this hour."""
+    key = f"sign-in-requests:{ip}"
+    cache.add(key, 0, timeout=3600)
+    try:
+        count = cache.incr(key)
+    except ValueError:  # it lapsed between the two lines
+        cache.set(key, 1, timeout=3600)
+        count = 1
+    return count > REQUESTS_PER_HOUR
+
+
+def asked_recently(person):
+    return Notification.objects.filter(
+        person=person,
+        kind=Notification.Kind.SIGN_IN,
+        scheduled_for__gte=timezone.now() - LINK_EVERY,
+    ).exists()
+
+
+def queue_link(person):
+    """Queue a sign-in link for ``person``. Returns the message, or None if none is due.
+
+    None for somebody with no login (and no place on the teacher roster), and for
+    somebody who was sent one in the last five minutes. The stored message never holds
+    the link itself — that is added as the message is sent — so the message log cannot
+    be used to sign in as anybody.
     """
     from . import notify
 
     login = login_for_person(person)
-    if login is None:
-        return False
-    notification = notify.queue_sign_in(person, chat_allowed=may_sign_in_by_chat(login))
-    if notification is None:
-        return False
-    return bool(notify.send_one(notification))
+    if login is None or asked_recently(person):
+        return None
+    return notify.queue_sign_in(person, chat_allowed=may_sign_in_by_chat(login))
+
+
+def send_queued(pk):
+    """Send a queued sign-in link now, if no scheduler run has taken it already.
+
+    Called once the page has answered. If it never runs, the next scheduler run sends it.
+    """
+    from . import notify
+
+    try:
+        row = Notification.objects.filter(pk=pk, status=Notification.Status.SCHEDULED).first()
+        if row is not None:
+            notify.send_one(row)
+    except Exception:  # noqa: BLE001 — the page has answered; the scheduler will try again
+        logger.exception("sign-in link %s could not be sent at once", pk)

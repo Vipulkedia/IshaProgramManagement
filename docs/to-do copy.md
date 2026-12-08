@@ -206,8 +206,8 @@ Teachers can also send `/schedule` to the Telegram bot to see what is coming up.
 ## Still to decide or build
 
 
-- **Warning when weblisting a program with empty slots.** It was planned but it is not
-  built yet.
+- ~~**Warning when weblisting a program with empty slots.**~~ Built: ticking the
+  weblisting milestone with seats still empty shows a "Heads up" warning.
 - **Suggesting a suitable hall.** The rule exists, but there are no venue records yet.
 - **WhatsApp.** Indefinitely postponed
 - **Data still to fill in:** slot templates, default languages, stage owners, venues,

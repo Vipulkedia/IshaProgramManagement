@@ -15,6 +15,7 @@ from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -121,6 +122,30 @@ class WhoSeesWhichRegionTests(TwoRegionFixture):
         self.client.force_login(staffer.user)
         self.assertEqual(self.client.get(reverse("teacher_detail", args=[far.pk])).status_code, 404)
 
+    @override_settings(TELEGRAM_BOT_TOKEN="123456:test-token", TELEGRAM_BOT_USERNAME="test_bot")
+    def test_no_telegram_link_for_another_regions_teacher(self):
+        # A connection link signs its holder in as the teacher, so a coordinator must
+        # never be handed one for somebody outside their region.
+        far = models.Teacher.objects.create(
+            person=models.Person.objects.create(full_name="Far Away"), serving_region=self.karnataka
+        )
+        staffer = self.login("Sita Staff", models.Login.Role.STAFFING, self.region)
+        self.client.force_login(staffer.user)
+        response = self.client.post(reverse("connect_telegram", args=[far.pk]))
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(far.person.chat_accounts.exists())
+
+    def test_another_regions_teacher_cannot_be_invited(self):
+        far = models.Teacher.objects.create(
+            person=models.Person.objects.create(full_name="Far Away"), serving_region=self.karnataka
+        )
+        slot = models.TeacherSlot.objects.create(program=self.noida_ie, role="conducting")
+        staffer = self.login("Sita Staff", models.Login.Role.STAFFING, self.region)
+        self.client.force_login(staffer.user)
+        response = self.client.post(reverse("invite", args=[slot.pk]), {"teacher": far.pk})
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(models.Invitation.objects.filter(teacher=far).exists())
+
     def test_the_program_list_can_be_narrowed_to_one_region(self):
         staffer = self.login("Sita Staff", models.Login.Role.STAFFING, self.region, self.karnataka)
         self.client.force_login(staffer.user)
@@ -181,6 +206,7 @@ class RegionSettingTests(TwoRegionFixture):
             "invitation_response_days": "7",
             "invitation_min_lead_days": "2",
             "stage_alert_lead_days": "7",
+            "venue_reminder_within_days": "60",
             "venue_reminder_every_days": "7",
             "venue_reminder_urgent_every_days": "2",
             "venue_reminder_urgent_within_days": "14",

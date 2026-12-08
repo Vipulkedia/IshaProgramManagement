@@ -8,11 +8,13 @@ and can be rerun as often as anyone likes — every row carries a ``dedupe_key``
 describing what it is about ("the 7-day reminder to person 12 about program 340"), and
 a unique index makes a second attempt to queue the same thing a no-op. That means the
 system recovers by itself: a cron that did not run for two days catches up on the next
-tick, and a program whose dates move gets new reminders without anyone cancelling the
-old ones by hand.
+tick (up to three days back — see "missed days" below), and a program whose dates move
+gets new reminders without anyone cancelling the old ones by hand.
 
 **Sending** takes rows that have come due and hands them to the channel layer, which
-decides between Telegram and email. Nothing here knows which it will be.
+decides between Telegram and email. Nothing here knows which it will be. Each row is
+claimed before it is sent, so two runs that overlap send it once; a send that breaks is
+tried again later, and one that has gone out of date by then is called off instead.
 
 Every offset — reminder days, nudge days, how long an invitation lives — comes from the
 ``Setting`` table, so the region tunes its own timings in the admin.
@@ -23,14 +25,15 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 
 from . import access, channels, wording
-from .channels import Action, Message, Undeliverable
+from .channels import Action, DailyLimitReached, DeliveryFailed, Message, Undeliverable
 from .models import (
     Assignment,
     ChatAccount,
+    DailyTally,
     Invitation,
     Notification,
     Program,
@@ -90,6 +93,41 @@ def widest(key, default):
     for raw in RegionSetting.objects.filter(key=key).values_list("value", flat=True):
         values += [int(part) for part in raw.split(",") if part.strip().isdigit()]
     return max(values) if values else 0
+
+
+# ------------------------------------------------------------------------ missed days
+#
+# Reminders fall on particular days: 7 days before a program, 3 days after an invitation
+# went. If the scheduler is down on that day, the next run would find the day passed and
+# send nothing. So each run looks back over the days it missed, up to three, and sends
+# the latest reminder it owes. It knows what it missed from the days it ran (DailyTally).
+# The very first run has missed nothing: on day one, nothing old is made up.
+
+CATCH_UP_DAYS = 3
+
+
+def catch_up_window(today):
+    """How many missed days to make up for today: 0 to :data:`CATCH_UP_DAYS`."""
+    last = DailyTally.last_day_before(DailyTally.SWEEP, today)
+    if last is None:
+        return 0
+    return max(0, min((today - last).days - 1, CATCH_UP_DAYS))
+
+
+def counting_down(days_left, marks, window):
+    """The reminder day a countdown hits today, or hit in the ``window`` days missed.
+
+    ``days_left`` was one more on each day before today, so the missed days covered
+    ``days_left`` to ``days_left + window``. The nearest to today wins. None if none.
+    """
+    hits = [mark for mark in marks if days_left <= mark <= days_left + window]
+    return min(hits) if hits else None
+
+
+def counting_up(days_since, marks, window):
+    """The same for a count that grows: days since an invitation went, since a program ended."""
+    hits = [mark for mark in marks if days_since - window <= mark <= days_since]
+    return max(hits) if hits else None
 
 
 # --------------------------------------------------------------------------- wording
@@ -186,7 +224,8 @@ def queue(
 
     Returns the row, or ``None`` if it was already queued. The race between checking
     and inserting is settled by the database's unique index rather than by a lock, so
-    two crons running at once cannot double-send.
+    two crons running at once cannot queue the same thing twice. (Sending is kept to
+    once by :meth:`Notification.claim`.)
 
     ``send_by`` pins the message to one channel. Left empty, it goes the first way that
     reaches the person. ``chat_subject`` and ``chat_body`` are the Telegram wording, used
@@ -273,30 +312,30 @@ def queue_stage_alerts(today=None):
         )
     )
 
+    window = catch_up_window(today)
     for status in pending:
         region = status.program.region
         lead_days = Setting.get_int("stage-alert-lead-days", 7, region=region)
         days_left = (status.due_date - today).days
-        if days_left == lead_days:
-            moment, tag, urgency = (
-                at_local_hour(today, region=region),
-                "lead",
-                f"is due in {days_left} days",
-            )
+        moment = at_local_hour(today, region=region)
+        if days_left > 0:
+            if counting_down(days_left, [lead_days], window) is None:
+                continue
+            tag, urgency = "lead", f"is due in {days_left} day{'' if days_left == 1 else 's'}"
         elif days_left == 0:
-            moment, tag, urgency = at_local_hour(today, region=region), "due", "is due today"
-        elif days_left < 0:
+            tag, urgency = "due", "is due today"
+        else:
+            late = -days_left
             # One chase per week once late, not one a day — a daily alert about the
             # same overdue milestone trains people to ignore the whole channel.
-            if abs(days_left) % 7 != 0:
+            week = counting_up(late, range(7, late + 1, 7), window)
+            if week is not None:
+                tag = f"late{week}"
+            elif counting_down(days_left, [0], window) is not None:
+                tag = "due"  # its due day was missed
+            else:
                 continue
-            moment, tag, urgency = (
-                at_local_hour(today, region=region),
-                f"late{abs(days_left)}",
-                f"is {abs(days_left)} days late",
-            )
-        else:
-            continue
+            urgency = f"is {late} day{'' if late == 1 else 's'} late"
 
         for person in stage_audience(status):
             words = worded(
@@ -339,15 +378,17 @@ def queue_program_reminders(today=None):
         .select_related("program_type", "centre", "venue", "language", "region")
     )
 
+    window = catch_up_window(today)
     for program in programs:
         region = program.region
         if not Setting.get_bool("program-reminders-on", True, region=region):
             continue
         offsets = Setting.get_int_list("program-reminder-days", [28, 14, 7, 3, 1], region=region)
         days_away = (program.start_date - today).days
-        if days_away not in offsets:
+        mark = counting_down(days_away, offsets, window)
+        if mark is None:
             continue
-        counted = "tomorrow" if days_away == 1 else f"in {days_away} days"
+        counted = {0: "today", 1: "tomorrow"}.get(days_away, f"in {days_away} days")
         for person in program_audience(program):
             words = worded("program_reminder", wording.context_for(program, person, starts_in=counted))
             row = queue(
@@ -356,20 +397,34 @@ def queue_program_reminders(today=None):
                 **words,
                 scheduled_for=at_local_hour(today, region=region),
                 program=program,
-                dedupe_key=f"reminder:{program.pk}:{person.pk}:{days_away}",
+                dedupe_key=f"reminder:{program.pk}:{person.pk}:{mark}",
             )
             queued += bool(row)
     return queued
 
 
+# A program marked weblisted within this long of being added was added already weblisted.
+ADDED_WEBLISTED = timedelta(minutes=1)
+
+
 def queue_weblisted(today=None):
-    """Tell the program's people once it appears publicly on isha.co."""
+    """Tell the program's people once it appears publicly on isha.co.
+
+    Only when somebody marked it weblisted after it was added. A program that came in
+    already weblisted — every program the schedule import brings, which stamps the
+    import's own moment just before it adds each one — is not news to anybody.
+    """
+    from django.db.models import F
+
     today = today or timezone.localdate()
     since = timezone.now() - timedelta(days=7)
     queued = 0
 
     programs = Program.objects.filter(
-        weblisted_at__isnull=False, weblisted_at__gte=since, start_date__gte=today
+        weblisted_at__isnull=False,
+        weblisted_at__gte=since,
+        weblisted_at__gt=F("created_at") + ADDED_WEBLISTED,
+        start_date__gte=today,
     ).select_related("program_type", "centre", "venue", "language")
 
     for program in programs:
@@ -463,10 +518,13 @@ def queue_invitation_nudges(now=None):
         "teacher_slot__program__language",
     )
 
+    window = catch_up_window(timezone.localdate(now))
     for invitation in pending:
         days_since = (now - invitation.sent_at).days
         region = invitation.teacher_slot.program.region_id
-        if days_since not in Setting.get_int_list("invitation-nudge-days", [3, 6], region=region):
+        nudge_days = Setting.get_int_list("invitation-nudge-days", [3, 6], region=region)
+        mark = counting_up(days_since, nudge_days, window)
+        if mark is None:
             continue
         if invitation.deadline_at and invitation.deadline_at <= now:
             continue
@@ -477,7 +535,7 @@ def queue_invitation_nudges(now=None):
             scheduled_for=now,
             program=invitation.program,
             invitation=invitation,
-            dedupe_key=f"nudge:{invitation.pk}:{days_since}",
+            dedupe_key=f"nudge:{invitation.pk}:{mark}",
         )
         queued += bool(rows)
     return queued
@@ -738,47 +796,92 @@ def venue_reminder_interval(program, today):
     return urgent_every if (due - today).days <= urgent_within else every
 
 
-def queue_venue_reminders(today=None):
-    """Remind each centre representative of upcoming programs that still have no venue.
+def venue_reminder_within(region=None):
+    """How many days ahead a missing venue is worth a reminder."""
+    return Setting.get_int("venue-reminder-within-days", 60, region=region)
 
-    A program with no venue is the representative's top job, so the first reminder goes
-    the day the program is added, then at the gap from :func:`venue_reminder_interval`.
-    By Telegram and email both.
+
+def venue_lines(programs, today):
+    """One line per program, soonest first: '• IEW at Noida — Sat 14 Nov 2026, in 30 days'."""
+    lines = []
+    for program in programs:
+        days_left = (program.start_date - today).days
+        counted = {0: "today", 1: "tomorrow"}.get(days_left, f"in {days_left} days")
+        lines.append(f"• {describe(program)} — {wording.day(program.start_date)}, {counted}")
+    return "\n".join(lines)
+
+
+def queue_venue_reminders(today=None):
+    """Remind each centre representative, in one summary, of programs still with no venue.
+
+    Only programs starting in the next ``venue-reminder-within-days`` (60): further out,
+    the hall is not yet urgent, and the whole schedule at once would bury the near ones.
+
+    One message per person lists them all, soonest first. It goes as soon as there is
+    something new in it — a program just added, or just come within range — and
+    otherwise at the gap from :func:`venue_reminder_interval`: weekly, or more often
+    while any of them is close to its venue milestone. By Telegram and email both.
     """
     from . import lifecycle
+    from .models.places import team_name
 
     today = today or timezone.localdate()
-    queued = 0
+    reach = widest("venue-reminder-within-days", 60)
     programs = (
-        Program.objects.filter(start_date__gte=today, venue__isnull=True, centre__isnull=False)
+        Program.objects.filter(
+            start_date__gte=today,
+            start_date__lte=today + timedelta(days=reach),
+            venue__isnull=True,
+            centre__isnull=False,
+        )
         .exclude(status__in=[Program.Status.COMPLETED, Program.Status.CANCELLED])
         .select_related("program_type", "centre", "language", "region")
+        .order_by("start_date", "pk")
     )
+    owed, people = {}, {}
     for program in programs:
-        if lifecycle.ticks(program)["venue"]:
+        within = venue_reminder_within(program.region_id)
+        if (program.start_date - today).days > within or lifecycle.ticks(program)["venue"]:
             continue
-        gap = venue_reminder_interval(program, today)
-        days_left = (program.start_date - today).days
+        in_range_from = program.start_date - timedelta(days=within)
         for person in centre_representatives(program):
-            last = (
-                Notification.objects.filter(
-                    kind=Notification.Kind.VENUE_REMINDER, program=program, person=person
-                )
-                .order_by("-scheduled_for")
-                .values_list("scheduled_for", flat=True)
-                .first()
+            people[person.pk] = person
+            owed.setdefault(person.pk, []).append((program, in_range_from))
+
+    queued = 0
+    for person_pk, rows in owed.items():
+        person = people[person_pk]
+        last = (
+            Notification.objects.filter(kind=Notification.Kind.VENUE_REMINDER, person=person)
+            .order_by("-scheduled_for")
+            .only("scheduled_for", "queued_at")
+            .first()
+        )
+        if last is not None:
+            last_day = timezone.localdate(last.scheduled_for)
+            gap = min(venue_reminder_interval(program, today) for program, _ in rows)
+            news = any(
+                program.created_at > last.queued_at or in_range_from > last_day
+                for program, in_range_from in rows
             )
-            if last and (today - timezone.localtime(last).date()).days < gap:
+            if (today - last_day).days < gap and not news:
                 continue
-            rows = queue_everywhere(
-                Notification.Kind.VENUE_REMINDER,
-                person,
-                **worded("venue_reminder", wording.context_for(program, person, days_left=days_left)),
-                scheduled_for=at_local_hour(today, region=program.region),
-                program=program,
-                dedupe_key=f"venue:{program.pk}:{person.pk}:{today.isoformat()}",
-            )
-            queued += bool(rows)
+        listed = [program for program, _ in rows]
+        soonest = listed[0]
+        context = {
+            **wording.person_context(person),
+            "team": team_name(soonest.region if soonest.region_id else None),
+            "count": f"{len(listed)} program{'' if len(listed) == 1 else 's'}",
+            "programs": venue_lines(listed, today),
+        }
+        sent = queue_everywhere(
+            Notification.Kind.VENUE_REMINDER,
+            person,
+            **worded("venue_reminder", context),
+            scheduled_for=at_local_hour(today, region=soonest.region),
+            dedupe_key=f"venue:{person.pk}:{today.isoformat()}",
+        )
+        queued += bool(sent)
     return queued
 
 
@@ -845,7 +948,7 @@ def queue_sign_in(person, chat_allowed=False):
     body = (
         f"Namaskaram {person.full_name},\n\n"
         "Here is your link to sign in to Isha program scheduling. It works once, and "
-        "only for the next few days. If you did not ask for it, you can ignore this."
+        "only for the next 4 hours. If you did not ask for it, you can ignore this."
     ) + signoff(region_of(person))
     return queue(
         Notification.Kind.SIGN_IN,
@@ -866,7 +969,8 @@ def queue_all(today=None):
     """
     from . import feedback, lifecycle
 
-    return {
+    today = today or timezone.localdate()
+    done = {
         "statuses brought up to date": lifecycle.sync_all(today),
         "venue reminders": queue_venue_reminders(today),
         "stage alerts": queue_stage_alerts(today),
@@ -877,9 +981,25 @@ def queue_all(today=None):
         "no-reply alerts": queue_no_reply_alerts(),
         "feedback requests and reminders": feedback.queue_reminders(today),
     }
+    # Last, so that a run which broke part-way is not counted as a day that ran.
+    DailyTally.add(DailyTally.SWEEP, today)
+    return done
 
 
 # ----------------------------------------------------------------------------- sending
+
+# Messages somebody is waiting on, or that cannot wait a day. They go first, and may use
+# the tenth of the day's email limit that is kept back (see core/channels/email.py).
+URGENT = {
+    Notification.Kind.SIGN_IN,
+    Notification.Kind.INVITATION,
+    Notification.Kind.RECONFIRM,
+    Notification.Kind.CANCELLED,
+    Notification.Kind.CHAT_LINK,
+}
+
+# Held for the email limit until this hour the next morning: early, but not at midnight.
+HELD_UNTIL_HOUR = 6
 
 
 def render(notification):
@@ -920,6 +1040,8 @@ def render(notification):
         if feedback is not None:
             label = "Change my feedback" if feedback.is_shared else "Share feedback"
             actions = [Action(label, url=channels.site_url(f"/feedback/{feedback.token}/"))]
+    elif notification.kind == Notification.Kind.VENUE_REMINDER and not notification.program_id:
+        actions = [Action("Add the venues", url=channels.site_url("/"))]
     elif notification.kind == Notification.Kind.FEEDBACK_MISSING and notification.program_id:
         actions = [
             Action(
@@ -934,7 +1056,12 @@ def render(notification):
                 url=channels.site_url(f"/programs/{notification.program_id}/"),
             )
         ]
-    return Message(subject=notification.subject, body=notification.body, actions=actions)
+    return Message(
+        subject=notification.subject,
+        body=notification.body,
+        actions=actions,
+        urgent=notification.kind in URGENT,
+    )
 
 
 def render_for(notification):
@@ -949,49 +1076,210 @@ def render_for(notification):
 
     def message_for(channel_name):
         if channel_name == Notification.Channel.EMAIL:
-            return Message(subject=base.subject, body=base.body, actions=email_actions)
+            return Message(subject=base.subject, body=base.body, actions=email_actions, urgent=base.urgent)
         if not notification.chat_body:
             return base
-        return Message(subject=notification.chat_subject, body=notification.chat_body, actions=base.actions)
+        return Message(
+            subject=notification.chat_subject,
+            body=notification.chat_body,
+            actions=base.actions,
+            urgent=base.urgent,
+        )
 
     return message_for
 
 
-def send_one(notification):
-    """Deliver a single queued row and record what happened to it."""
-    message = render_for(notification)
+# A send that breaks is tried again: after 5 minutes, then 15, 45, 135 and 405 — about
+# ten hours in all, long enough to ride out a mail server outage or a day's quota
+# running out overnight. After the sixth try it is marked Failed and the admins are told.
+MAX_TRIES = 6
+FIRST_WAIT = timedelta(minutes=5)
+
+# A run that took a message and then died never marks it. Half an hour is far longer
+# than any one send takes, so a message still "Sending" after that is picked up again.
+INTERRUPTED_AFTER = timedelta(minutes=30)
+
+# Messages about a particular day. More than a day late they would say something
+# untrue — "starts in 3 days", "is due in 7 days" — so they are called off instead.
+DAY_BOUND = {
+    Notification.Kind.PROGRAM_REMINDER,
+    Notification.Kind.STAGE_DUE,
+    Notification.Kind.VENUE_REMINDER,
+    Notification.Kind.NUDGE,
+    Notification.Kind.SIGN_IN,
+    Notification.Kind.OPEN_CALL,
+}
+LATE_BY = timedelta(hours=24)
+
+# Messages that only make sense before the program begins.
+BEFORE_START = {
+    Notification.Kind.PROGRAM_REMINDER,
+    Notification.Kind.VENUE_REMINDER,
+    Notification.Kind.WEBLISTED,
+}
+
+
+def out_of_date(notification, now):
+    """Why this message should no longer go, or "" if it still should."""
+    kind = notification.kind
+    invitation = notification.invitation if notification.invitation_id else None
+    if invitation is not None and kind in {Notification.Kind.INVITATION, Notification.Kind.NUDGE}:
+        if not invitation.is_open or (invitation.deadline_at and invitation.deadline_at <= now):
+            return "Not sent: the invitation had already closed."
+    program = notification.program if notification.program_id else None
+    if program is not None and program.status == Program.Status.CANCELLED \
+            and kind != Notification.Kind.CANCELLED:
+        return "Not sent: the program was cancelled."
+    if program is not None and kind in BEFORE_START \
+            and program.start_date < timezone.localdate(now):
+        return "Not sent: the program had already started."
+    if kind in DAY_BOUND and now - notification.scheduled_for > LATE_BY:
+        due = timezone.localtime(notification.scheduled_for).strftime("%d %b")
+        return f"Not sent: it was due on {due} and was more than a day late."
+    return ""
+
+
+def attempt(notification, now=None):
+    """Try to deliver one row. Returns ``(outcome, channel)``.
+
+    The outcome is one of ``sent``, ``skipped`` (nobody to send to), ``retrying``,
+    ``failed``, ``out_of_date``, ``held`` (today's email limit is used up), or
+    ``taken`` (another run already has it).
+    """
+    now = now or timezone.now()
+    if not notification.claim(now):
+        return "taken", None
+    reason = out_of_date(notification, now)
+    if reason:
+        notification.call_off(reason)
+        return "out_of_date", None
     try:
+        message = render_for(notification)
         used = channels.deliver(
             message,
             notification.person,
             order=[notification.send_by] if notification.send_by else None,
         )
+    except DailyLimitReached:
+        # Not a failed try: nothing broke. It waits for tomorrow's allowance.
+        tomorrow = timezone.localdate(now) + timedelta(days=1)
+        notification.try_again_at(
+            at_local_hour(tomorrow, hour=HELD_UNTIL_HOUR),
+            "Waiting: today's email limit is used up. It goes tomorrow morning.",
+        )
+        return "held", None
+    except DeliveryFailed as exc:
+        notification.attempts += 1
+        if notification.attempts >= MAX_TRIES:
+            notification.mark_failed(f"Gave up after {MAX_TRIES} tries. Last time: {exc}")
+            return "failed", None
+        when = now + FIRST_WAIT * 3 ** (notification.attempts - 1)
+        notification.try_again_at(
+            when,
+            f"Try {notification.attempts} of {MAX_TRIES} did not go through: {exc}. "
+            f"Trying again at {timezone.localtime(when):%d %b, %I:%M %p}.",
+        )
+        return "retrying", None
     except Undeliverable as exc:
         notification.mark_skipped(str(exc))
-        return None
+        return "skipped", None
     except Exception as exc:  # noqa: BLE001 — recorded on the row, not raised at cron
+        # Not a channel problem — a template or a bug. Trying again would only repeat it.
         logger.exception("notification %s failed", notification.pk)
         notification.mark_failed(exc)
-        return None
+        return "failed", None
     notification.mark_sent(used)
+    return "sent", used
+
+
+def send_one(notification):
+    """Deliver a single queued row and record what happened to it.
+
+    Returns the channel it went by, or ``None`` if it did not go now.
+    """
+    _outcome, used = attempt(notification)
     return used
 
 
-def send_due(limit=200, now=None):
-    """Send everything that has come due. Returns a count per outcome."""
-    now = now or timezone.now()
-    due = Notification.objects.filter(
-        status=Notification.Status.SCHEDULED, scheduled_for__lte=now
-    ).select_related("person", "program", "invitation")[:limit]
+def pick_up_interrupted(now):
+    """Put back in the queue anything a run took and never finished."""
+    return Notification.objects.filter(
+        status=Notification.Status.SENDING, last_tried_at__lt=now - INTERRUPTED_AFTER
+    ).update(status=Notification.Status.SCHEDULED)
 
-    tally = {"sent": 0, "skipped": 0, "failed": 0, "by_channel": {}}
+
+def send_due(limit=200, now=None):
+    """Send everything that has come due, urgent messages first. Returns a count per outcome."""
+    now = now or timezone.now()
+    pick_up_interrupted(now)
+    due = (
+        Notification.objects.filter(status=Notification.Status.SCHEDULED, scheduled_for__lte=now)
+        .filter(Q(retry_at__isnull=True) | Q(retry_at__lte=now))
+        .annotate(
+            urgency=Case(
+                When(kind__in=URGENT, then=Value(0)), default=Value(1), output_field=IntegerField()
+            )
+        )
+        .order_by("urgency", "scheduled_for", "pk")
+        .select_related("person", "program", "invitation")[:limit]
+    )
+
+    tally = {
+        "sent": 0, "skipped": 0, "failed": 0, "retrying": 0, "out_of_date": 0, "held": 0,
+        "by_channel": {},
+    }
     for notification in due:
-        used = send_one(notification)
-        if used:
+        outcome, used = attempt(notification, now)
+        if outcome == "sent":
             tally["sent"] += 1
             tally["by_channel"][used] = tally["by_channel"].get(used, 0) + 1
-        elif notification.status == Notification.Status.SKIPPED:
-            tally["skipped"] += 1
-        else:
-            tally["failed"] += 1
+        elif outcome in tally:
+            tally[outcome] += 1
     return tally
+
+
+def queue_failure_alert(now=None):
+    """Tell the admins, by email and at most once a day, that messages failed.
+
+    Counts what was given up on in the last day. Skipped messages are not counted: those
+    are people with no contact details, which the message log already shows.
+    """
+    from .models import Login
+
+    now = now or timezone.now()
+    failed = Notification.objects.filter(
+        status=Notification.Status.FAILED, last_tried_at__gte=now - timedelta(days=1)
+    ).exclude(kind=Notification.Kind.SEND_FAILURES)
+    count = failed.count()
+    if not count:
+        return 0
+    kinds = {}
+    for row in failed:
+        label = row.get_kind_display()
+        kinds[label] = kinds.get(label, 0) + 1
+    latest = failed.order_by("-last_tried_at").first()
+    lines = "\n".join(f"• {label}: {n}" for label, n in sorted(kinds.items()))
+    body = (
+        f"{count} message{'' if count == 1 else 's'} could not be sent in the last day, "
+        "even after trying again for several hours.\n\n"
+        f"{lines}\n\n"
+        f"The latest reason: {latest.error[:300]}\n\n"
+        "Each one and its reason is in Settings → Message log, under Failed:\n"
+        f"{channels.site_url('/notifications/?status=failed')}"
+    ) + signoff()
+    queued = 0
+    admins = Login.objects.filter(
+        role=Login.Role.ADMIN, person__is_active=True, user__is_active=True
+    ).exclude(person__email="").select_related("person")
+    for login in admins:
+        row = queue(
+            Notification.Kind.SEND_FAILURES,
+            login.person,
+            subject=f"{count} message{'' if count == 1 else 's'} could not be sent",
+            body=body,
+            scheduled_for=now,
+            dedupe_key=f"send-failures:{timezone.localdate(now)}:{login.person_id}",
+            send_by=Notification.Channel.EMAIL,
+        )
+        queued += bool(row)
+    return queued

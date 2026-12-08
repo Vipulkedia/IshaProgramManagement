@@ -20,7 +20,10 @@
       <h1>Sign in</h1>
       <p class="lead">Program management for the Delhi&nbsp;/&nbsp;UP region.</p>
 
-      {% if form.errors %}
+      {% if form.locked %}
+        <p class="login-error">Too many wrong tries. Wait 15 minutes and try again, or
+          <a href="{% url 'request_sign_in' %}">sign in with a link</a> instead.</p>
+      {% elif form.errors %}
         <p class="login-error">That username and password did not match. Please try again.</p>
       {% endif %}
 

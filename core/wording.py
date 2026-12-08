@@ -120,7 +120,7 @@ MESSAGES = {
         "words": {
             **PERSON_WORDS,
             **PROGRAM_WORDS,
-            "starts_in": "'tomorrow' or 'in 7 days'",
+            "starts_in": "'today', 'tomorrow' or 'in 7 days'",
         },
         EMAIL: (
             "{program} starts {starts_in}",
@@ -151,20 +151,24 @@ MESSAGES = {
     },
     "venue_reminder": {
         "label": "Venue still needed",
-        "audience": "The centre representative, while a program has no hall",
-        "words": {**PERSON_WORDS, **PROGRAM_WORDS, "days_left": "Days until the program starts"},
+        "audience": "A centre representative, one summary of their programs with no hall",
+        "words": {
+            "name": "The representative's name",
+            "count": "How many programs, with the word: '1 program', '3 programs'",
+            "programs": "Each program with no venue, soonest first, with its date and how far off it is",
+        },
         EMAIL: (
-            "Venue needed: {program}, {dates}",
+            "Venue needed for {count}",
             "Namaskaram {name},\n\n"
-            "{program} at {centre} has no venue yet, and it starts in {days_left} days. "
-            "Please add the hall, its address and its map link, so the teachers know "
-            "where to go.\n\n{details}\n\n" + SIGNATURE,
+            "Still no venue for {count}. Please add the hall, its address and its map "
+            "link for each, so the teachers know where to go.\n\n"
+            "{programs}\n\n" + SIGNATURE,
         ),
         CHAT: (
             "",
             "🏛️ Namaskaram {name},\n\n"
-            "{program} at {centre} still needs a venue.\n"
-            "📅 {dates} — in {days_left} days\n\n"
+            "Still no venue for {count}:\n\n"
+            "{programs}\n\n"
             "Please add the hall, its address and its map link.",
         ),
     },
@@ -599,4 +603,10 @@ def sample_context(kind):
         "schedule": "• Sun 13 Dec 2026 — Monthly Satsang · Sector 62 Community Hall\n    Conducting: Anita Sharma\n    Supporting: Bhavesh Rao",
         "job": "This is the 40-day WhatsApp group, from Mon 16 Nov 2026 to Fri 25 Dec 2026. It is online.",
     }
+    if kind == "venue_reminder":
+        sample["count"] = "2 programs"
+        sample["programs"] = (
+            "• IEW at Noida — Sat 14 Nov 2026, in 12 days\n"
+            "• Monthly Satsang at Noida — Sun 13 Dec 2026, in 41 days"
+        )
     return {name: sample.get(name, "") for name in MESSAGES[kind]["words"]}

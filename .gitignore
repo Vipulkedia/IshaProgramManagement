@@ -37,3 +37,7 @@ data/migration-worksheets/*.csv
 
 # Old copies and leftovers waiting to be thrown away.
 delete/
+
+# Backups taken before each go-live session (Dec 2026). They still hold the test
+# logins and the old sign-in sessions that Session E removed, so they stay local.
+backups/db.sqlite3.backup-before-session-*

@@ -202,7 +202,7 @@ Committed and pushed in Session E (tag `v1.0`).
 
 ---
 
-## Session E — Clean the database, merge the branch ✅ done 2026-12-08
+## Session E — Clean the database, merge the branch ✅ done 2026-12-08 (commit e4feba0, tag v1.0)
 
 Backup: `backups/db.sqlite3.backup-before-session-e`. The session backups (B, C, E) are
 kept out of git in `.gitignore`: they still hold the test logins and old sessions.

@@ -13,7 +13,7 @@ to a short note under **Done** at the bottom.
 
 ## Where we are
 
-Sessions A to E are done and released as **`v1.0`** on `main` (8 Dec 2026). The "good to
+Sessions A to E are done and released as **`v1.0`** (8 Dec 2026). The "good to
 have" list was done on 9 Dec 2026. From now on, work on `main`.
 
 | Session | What | State |
@@ -33,16 +33,19 @@ Data gaps are **not** on this list. The *Data to fill – Nov 2026* workbook cov
 - **Back up first.** Copy `db.sqlite3` into `backups/` before any change to the data.
   Name it `db.sqlite3.backup-before-session-X`. Those backups stay out of git (`.gitignore`).
 - **Test first.** Write a test that shows the problem, watch it fail, then fix it. Run the whole
-  suite at the end: `.venv/Scripts/python.exe manage.py test core` (about 690 tests,
-  about 15 minutes). Save the output to a file and read the `Ran … / OK` lines: piping it into
+  suite at the end: `.venv/Scripts/python.exe manage.py test core` (693 tests on 9 Dec
+  2026, 5 to 15 minutes). Save the output to a file and read the `Ran … / OK` lines: piping it into
   `tail` hides them and hides a failure.
 - **Never send real messages from the laptop.** Don't run `send_due_notifications` (without
   `--dry-run` or `--queue-only`) or `circulate_brief` on the real database.
+- **Commit and push when Praful says so**, then write the commit next to the session's note
+  under **Done**.
 - **`.env` holds the real Telegram bot token.** Most tests swap in a fake token, but check
   that any new test that touches Telegram uses `override_settings(TELEGRAM_BOT_TOKEN=...)`.
 - **The laptop's `.env` keeps `DEBUG=True`**, so Praful can keep testing there. The server
   must have `DEBUG=False`; the app refuses to start there with unsafe settings (D1).
-- **Line numbers below were right on 8 Dec 2026.** Search for the function name if they have moved.
+- **Code is named by function, not line number**, because line numbers go stale. Search for
+  the name.
 - Talk to Praful in plain words. Ask one question at a time.
 
 ---
@@ -82,7 +85,8 @@ Then:
   - Use a new, long `SECRET_KEY` on the server, never the laptop's (D1 checks this).
 - [ ] **F5. Telegram on the server.** Run `set_telegram_webhook` once, with the webhook secret
   set (D4 makes it required). **Never run `run_telegram_bot` on the laptop after that.** The
-  poller deletes the webhook when it starts (`run_telegram_bot.py:59`) and silently breaks the
+  poller deletes the webhook when it starts (`telegram.delete_webhook()` in
+  `run_telegram_bot.py`) and silently breaks the
   server bot. Add this warning to `docs/telegram-setup.md`.
 - [ ] **F6. First run and pilot.**
   - Follow `docs/admin-guide.md` §6.12 "The first time messages go out" (C6).
@@ -117,21 +121,24 @@ Not needed for a Delhi/UP-only start. This is probably two or three sessions.
 
   - With 23 regions, the admin's pages would grow about 20 times.
   - Main causes:
-    - `Setting.get` (`models/notifications.py:273`) makes 2 queries per call, about 329 times a
+    - `Setting.get` (`models/notifications.py`) makes 2 queries per call, about 329 times a
       page. Cache settings once per request.
-    - Per-teacher queries in `progress.py:165,181,293,301` and `reports.py:160-162`.
-    - Per-program queries in `lifecycle.slot_facts` (`lifecycle.py:69-79`) and
-      `Program.filled_slot_count` (`models/programs.py:134,140`).
-    - Per-slot queries in `views.py:933`.
-  - `plan_year` (`views.py:1728`) has no region filter for admins. Add one, defaulting to the
+    - Per-teacher queries in `progress.py` (`_live`, `_asked`, `for_teacher`) and in
+      `reports.build` (the pull-outs, declined and feedback counts per Ishanga).
+    - Per-program queries in `lifecycle.slot_facts` and `Program.filled_slot_count` /
+      `is_fully_staffed` (`models/programs.py`).
+    - Per-slot queries in the `staffing` view (`draft_in`, `inviting.best_free`, and the
+      pending-invitation lookup for each slot).
+  - `plan_year` (`views.py`) has no region filter for admins. Add one, defaulting to the
     admin's own region.
-  - `/staffing/` quietly stops at 200 seats (`views.py:926`). Add pages, or say "showing 200 of N".
+  - `/staffing/` quietly stops at 200 seats (the `[:200]` in the `staffing` view). Add pages,
+    or say "showing 200 of N".
   - Add `assertNumQueries` tests so it stays fast.
 - [ ] **G2. Onboarding a region without a developer.**
   - There are no screens for regions, centres, venues, people, teachers, trainings or logins;
     it is all back office.
-  - Every import tool is hard-coded to Delhi/UP (`import_programs.py:355`,
-    `apply_final_mappings.py:33`).
+  - Every import tool is hard-coded to Delhi/UP (`DELHI_UP` and `REGION_WIDE_LOCATION` in
+    `import_programs.py`, `DELHI_UP` in `apply_final_mappings.py`).
   - *Fix:* a region Excel template (centres, people, teachers and their trainings), plus an
     importer that takes `--region` and works like `import_sheet` (dry run first, refuse to guess).
   - Make `import_programs` take a `--region` too.
@@ -168,10 +175,15 @@ Not needed for a Delhi/UP-only start. This is probably two or three sessions.
   weekly program-by-program view on Plan (Praful: drop altogether — `Venue.suits` removed).
 - **Moved:** personal data out of git → F7; Google sign-in → F8; WhatsApp → later.
 - **Tidy:** nothing to do. `.claude/skills/*` are links to `.agents/skills/*`, not copies.
+- The real database is migrated to `0033`. Its backup from before is
+  `backups/db.sqlite3.backup-before-session-good-to-have`.
 
-All five sessions were built on 8 Dec 2026 and released together as commit `e4feba0`,
-tag **`v1.0`**. The full detail of each is in that commit and in the earlier copy of this
-file in git history.
+**Sessions A–E — 8 Dec 2026, tag `v1.0`.** All five were built on 8 Dec 2026 and released
+together as commit `e4feba0`. On 9 Dec the repository was restarted with one commit,
+`2924fc5` ("Starting point"), so `e4feba0` and the earlier copy of this file are no longer
+on `origin`. They are kept on the local branch `old-history` (never push it to `origin`)
+and in the old GitHub repository (`old-origin`). The `v1.0` tag points there too, and is
+not on `origin`.
 
 **Still true from these sessions:**
 

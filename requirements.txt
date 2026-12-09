@@ -1,0 +1,9 @@
+Django>=5.2,<6.0
+openpyxl>=3.1
+python-dotenv>=1.0
+requests>=2.31
+whitenoise>=6.0
+
+# Production only — the server sets DATABASE_URL and Django switches to Postgres.
+psycopg[binary]>=3.1
+gunicorn>=22.0

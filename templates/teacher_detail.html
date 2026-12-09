@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+{% block title %}{{ teacher.person.full_name }} — Isha Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>{{ teacher.person.full_name }}</h1>
+  <p>
+    {{ teacher.base }}
+    {% if teacher.commitment == 'full_time' %} &middot; <span class="pill pill-teal">Full time</span>{% endif %}
+    {% if not teacher.is_active %} &middot; <span class="pill pill-quiet">Inactive</span>{% endif %}
+    &middot; <a href="{% url 'teacher_list' %}">Back to the roster</a>
+  </p>
+</div>
+
+{% if year %}
+  <div class="card">
+    <div class="card-head">
+      <h2>This year</h2>
+      <span class="note">
+        last volunteered {{ year.last_volunteered|date:"j M Y"|default:"never" }}
+        {% if year.newly_trained %}&middot; <span class="pill pill-teal">newly trained</span>{% endif %}
+        {% if teacher.experienced_override %}&middot; <span class="pill pill-ok">marked experienced</span>{% endif %}
+      </span>
+    </div>
+    <div class="card-body">
+      {% include "_year.html" with year=year %}
+      {% if year.pulled_out %}
+        <p class="sub">Lately:
+          {% for p in year.pulled_out|slice:":3" %}{{ p.kind }} {{ p.program.program_type.name }} ({{ p.when|date:"j M" }}){% if p.reason %} — “{{ p.reason }}”{% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}
+        </p>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+
+{% if can_nurture or notes %}
+  <div class="card">
+    <div class="card-head"><h2>Notes</h2><span class="note">calls, conversations, changes</span></div>
+    <div class="card-body">
+      {% if can_nurture %}
+        <form method="post" action="{% url 'add_note' teacher.pk %}" class="seat-add">
+          {% csrf_token %}
+          <input type="text" name="text" required maxlength="2000" placeholder="Add a note" style="flex:1">
+          <button class="btn btn-small" type="submit">Save note</button>
+        </form>
+      {% endif %}
+      {% for note in notes %}
+        <p><span class="sub">{{ note.at|date:"j M Y" }}{% if note.by %} · {{ note.by.full_name }}{% endif %}</span><br>{{ note.text|linebreaksbr }}</p>
+      {% empty %}
+        <p class="muted">No notes yet.</p>
+      {% endfor %}
+      {% if can_nurture %}
+        <div class="seat-add">
+          <details class="inline-form">
+            <summary class="btn btn-small">{% if teacher.is_active %}Make inactive{% else %}Make active again{% endif %}</summary>
+            <form method="post" action="{% url 'set_active' teacher.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="active" value="{% if teacher.is_active %}no{% else %}yes{% endif %}">
+              <input type="text" name="note" required maxlength="500" placeholder="Why? Kept with the notes">
+              <button class="btn btn-small" type="submit">Save</button>
+            </form>
+          </details>
+          <form method="post" action="{% url 'toggle_experienced' teacher.pk %}" style="display:inline">
+            {% csrf_token %}
+            <button class="btn btn-small" type="submit" title="Lets somebody trained this year conduct and monitor">{% if teacher.experienced_override %}Unmark experienced{% else %}Mark experienced{% endif %}</button>
+          </form>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+
+<div class="stats">
+  <div class="stat {% if upcoming %}is-warn{% endif %}">
+    <div class="n">{{ upcoming|length }}</div>
+    <div class="k">Upcoming programs</div>
+  </div>
+  <div class="stat is-ok">
+    <div class="n">{{ past_total }}</div>
+    <div class="k">Already taught</div>
+  </div>
+  <div class="stat is-teal">
+    <div class="n">{{ teacher.trainings.all|length }}</div>
+    <div class="k">Trainings held</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>Details</h2>
+    <span class="note">
+      {% if me.is_admin %}<a class="btn btn-small" href="/admin/core/teacher/{{ teacher.pk }}/change/">Edit</a>{% endif %}
+    </span>
+  </div>
+  <div class="card-body">
+    <div class="two-col">
+      <dl class="definition">
+        <dt>Lives in</dt>
+        <dd>{{ teacher.current_city|default:"Not recorded" }}</dd>
+        <dt>Home centre</dt>
+        <dd>
+          {% if teacher.home_centre %}{{ teacher.home_centre.name }}
+          {% elif teacher.commitment == 'full_time' %}<span class="muted">Full time — no fixed centre</span>
+          {% else %}<span class="muted">No centre within reach</span>{% endif %}
+        </dd>
+        <dt>Serving</dt>
+        <dd>{{ teacher.serving_region.name|default:"Not recorded" }}</dd>
+        <dt>Languages</dt>
+        <dd>
+          {% for language in teacher.languages.all %}{{ language.name }}{% if not forloop.last %}, {% endif %}
+          {% empty %}<span class="muted">None recorded</span>{% endfor %}
+        </dd>
+        <dt>Trainings</dt>
+        <dd class="inline">
+          {% for training in teacher.trainings.all %}
+            <span class="pill {% if training.kind == 'hy' %}pill-teal{% elif training.kind == 'ladder' %}pill-quiet{% else %}pill-warn{% endif %}">{{ training.name }}</span>
+          {% empty %}<span class="muted">None recorded</span>{% endfor %}
+        </dd>
+      </dl>
+      <dl class="definition">
+        <dt>Email</dt>
+        <dd>
+          {% if teacher.person.email %}<a href="mailto:{{ teacher.person.email }}">{{ teacher.person.email }}</a>
+          {% else %}<span class="pill pill-warn">No email — cannot be invited</span>{% endif %}
+        </dd>
+        <dt>WhatsApp</dt>
+        <dd>{{ teacher.person.whatsapp_number|default:"Not recorded" }}</dd>
+        <dt>Telegram</dt>
+        <dd>
+          {% if chat and chat.is_linked %}
+            <span class="pill pill-ok">Connected</span>
+            {% if chat.handle %}<span class="sub">@{{ chat.handle }}, since {{ chat.linked_at|date:"j M Y" }}</span>{% endif %}
+          {% elif not telegram_ready %}
+            <span class="muted">No bot set up yet</span>
+          {% else %}
+            <form method="post" action="{% url 'connect_telegram' teacher.pk %}">
+              {% csrf_token %}
+              <button class="btn btn-small" type="submit">
+                {% if chat and chat.link_token %}Send a fresh link{% else %}Send a connection link{% endif %}
+              </button>
+            </form>
+            <span class="sub">they press Start once; invitations then arrive in Telegram</span>
+          {% endif %}
+        </dd>
+        <dt>Status</dt>
+        <dd>{% if teacher.is_active %}Active{% else %}Inactive — not offered for new programs{% endif %}</dd>
+      </dl>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>Upcoming programs</h2>
+    <span class="note">from {{ today|date:"j M Y" }} onwards</span>
+  </div>
+  {% if upcoming %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="nowrap">Dates</th>
+            <th>Program</th>
+            <th>Centre</th>
+            <th>Venue</th>
+            <th>Role</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for assignment in upcoming %}
+            {% with program=assignment.teacher_slot.program %}
+              <tr>
+                <td class="nowrap">
+                  {{ program.start_date|date:"j M Y" }}
+                  {% if program.end_date != program.start_date %}
+                    <span class="sub">to {{ program.end_date|date:"j M Y" }}</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a>
+                  <span class="sub">{{ program.program_type.category.name }}</span>
+                </td>
+                <td>{{ program.centre.name|default:"&mdash;" }}</td>
+                <td>{{ program.venue.name|default:"&mdash;" }}</td>
+                <td>{{ assignment.teacher_slot.get_role_display }}</td>
+                <td><span class="pill status-{{ program.status }}">{{ program.get_status_display }}</span></td>
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">Nothing coming up for {{ teacher.person.full_name }}.</div>
+  {% endif %}
+</div>
+
+{% if blackouts %}
+  <div class="card">
+    <div class="card-head">
+      <h2>Unavailable</h2>
+      <span class="note">dates they have declared they cannot teach</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="nowrap">From</th><th class="nowrap">To</th><th>Reason</th></tr></thead>
+        <tbody>
+          {% for blackout in blackouts %}
+            <tr>
+              <td class="nowrap">{{ blackout.start_date|date:"j M Y" }}</td>
+              <td class="nowrap">{{ blackout.end_date|date:"j M Y" }}</td>
+              <td>{{ blackout.note|default:"—" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}
+
+<div class="card">
+  <div class="card-head">
+    <h2>Days they say they are free</h2>
+    <span class="note">{% if teacher.commitment == 'part_time' %}part-time teachers mark the days they can do{% else %}full-time teachers usually mark days away instead{% endif %}</span>
+  </div>
+  {% if free_dates %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="nowrap">From</th><th class="nowrap">To</th><th class="num">Days</th></tr></thead>
+        <tbody>
+          {% for row in free_dates %}
+            <tr>
+              <td class="nowrap">{{ row.start_date|date:"j M Y" }}</td>
+              <td class="nowrap">{{ row.end_date|date:"j M Y" }}</td>
+              <td class="num">{{ row.day_count }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">{% if teacher.commitment == 'part_time' %}No dates given yet — they are still offered for programs, lower down.{% else %}None marked.{% endif %}</div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>Already taught</h2>
+    <span class="note">
+      {% if past_total > past|length %}most recent {{ past|length }} of {{ past_total }}
+      {% else %}{{ past_total }} in total{% endif %}
+    </span>
+  </div>
+  {% if past %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="nowrap">Dates</th>
+            <th>Program</th>
+            <th>Centre</th>
+            <th>Role</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for assignment in past %}
+            {% with program=assignment.teacher_slot.program %}
+              <tr>
+                <td class="nowrap">{{ program.start_date|date:"j M Y" }}</td>
+                <td>
+                  <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a>
+                  <span class="sub">{{ program.program_type.category.name }}</span>
+                </td>
+                <td>{{ program.centre.name|default:"&mdash;" }}</td>
+                <td>{{ assignment.teacher_slot.get_role_display }}</td>
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">No past programs recorded.</div>
+  {% endif %}
+</div>
+{% endblock %}

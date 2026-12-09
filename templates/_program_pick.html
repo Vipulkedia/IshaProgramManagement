@@ -1,0 +1,74 @@
+{% comment %} The Centre view pop-up for one program. A fragment, loaded into _seat_picker.html's dialog.
+   Each seat opens the usual seat pop-up in the same box. Empty seats can be taken away
+   with ×, and "+ seat" adds one; the pop-up opens again afterwards. {% endcomment %}
+<div data-reopen="{% url 'program_pick' program.pk %}">
+<div class="picker-head">
+  <div>
+    <h2>{{ program.program_type.name }} <span class="plan-state plan-state-{{ state }}">{{ label }}</span></h2>
+    <p class="sub">
+      {{ program.start_date|date:"D j M Y" }}{% if program.end_date != program.start_date %} – {{ program.end_date|date:"D j M" }}{% endif %}
+      &middot; {{ program.centre.name|default:"Online" }}{% if program.language %} &middot; {{ program.language.name }}{% endif %}
+    </p>
+  </div>
+  <button type="button" class="btn btn-small" data-close aria-label="Close">&times;</button>
+</div>
+
+{% if program.part_of %}
+  <p class="sub">Part of the <a href="{% url 'program_detail' program.part_of.pk %}">{{ program.part_of.program_type.name }} on {{ program.part_of.start_date|date:"D j M" }}</a>: it moves with it, and its Conducting teacher is put here by themselves once they say yes.</p>
+{% endif %}
+{% if seats %}
+  {% if can_staff %}<p class="sub">Tap a seat to see who is in it, or everyone who could take it.{% if editable %} Use &times; and &ldquo;+ seat&rdquo; to staff it with fewer or more people.{% endif %}</p>{% endif %}
+  <div class="seats picker-seats">
+    {% for seat in seats %}
+      <span class="seat-wrap">
+      {% if can_staff %}
+        <a class="seat seat-{{ seat.state }}" href="{% url 'slot_detail' seat.slot.pk %}" data-pick="{% url 'slot_pick' seat.slot.pk %}?from=program"
+           title="{{ seat.slot.get_role_display }}: {% if seat.who %}{{ seat.who.person.full_name }} — {% endif %}{{ seat.label }}">
+      {% else %}
+        <span class="seat seat-{{ seat.state }}">
+      {% endif %}
+          <span class="seat-dot">{% if seat.who %}{{ seat.who.person.full_name|slice:":1" }}{% endif %}</span>
+          <span class="seat-text">
+            <span class="seat-role">{{ seat.slot.get_role_display }}</span>
+            <span class="seat-who">{% if seat.who %}{{ seat.who.person.full_name }}{% else %}{{ seat.label }}{% endif %}</span>
+          </span>
+      {% if can_staff %}</a>{% else %}</span>{% endif %}
+      {% if editable and not seat.who %}
+        <form method="post" action="{% url 'remove_seat' seat.slot.pk %}" class="seat-remove">
+          {% csrf_token %}<input type="hidden" name="next" value="{{ back }}">
+          <button type="submit" title="Remove this {{ seat.slot.get_role_display|lower }} seat" aria-label="Remove this {{ seat.slot.get_role_display|lower }} seat">&times;</button>
+        </form>
+      {% endif %}
+      </span>
+    {% endfor %}
+  </div>
+{% else %}
+  <p class="muted">This program has no seats set up.</p>
+{% endif %}
+{% if editable %}
+  <form method="post" action="{% url 'add_seat' program.pk %}" class="picker-seats-edit">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ back }}">
+    <label for="add-seat-{{ program.pk }}" class="sub">Add a seat:</label>
+    <select id="add-seat-{{ program.pk }}" name="role">
+      {% for value, label in seat_roles %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-small" type="submit">+ seat</button>
+  </form>
+{% endif %}
+
+{% if drafts and can_staff %}
+  <div class="picker-draft">
+    {{ drafts }} draft{{ drafts|pluralize }} not sent yet — nobody has been asked.
+    <form method="post" action="{% url 'send_program' program.pk %}" style="display:inline">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ back }}">
+      <button class="btn btn-small btn-primary" type="submit">Send {% if drafts == 1 %}it{% else %}all {{ drafts }}{% endif %}</button>
+    </form>
+  </div>
+{% endif %}
+
+<p class="picker-foot">
+  <a href="{% url 'program_detail' program.pk %}">Open the full program page &rarr;</a>
+  {% if can_staff %} &middot; <a href="{% url 'plan' %}?month={{ program.start_date|date:'Y-m' }}&amp;type={{ program.program_type_id }}">Plan this month&rsquo;s {{ program.program_type.name }} &rarr;</a>{% endif %}
+</p>
+</div>

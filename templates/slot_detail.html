@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}Find a teacher — {{ program.program_type.name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>{{ slot.get_role_display }} teacher</h1>
+  <p>
+    <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a> &middot;
+    {{ program.start_date|date:"j F Y" }}{% if program.end_date != program.start_date %} to {{ program.end_date|date:"j F Y" }}{% endif %}
+    {% if program.centre %} &middot; {{ program.centre.name }}{% endif %}
+    {% if program.language %} &middot; {{ program.language.name }}{% endif %}
+    {% if slot.support_job %}<br><strong>{{ slot.support_job.label }}</strong>, {{ slot.support_job.start_date|date:"j M" }}{% if slot.support_job.end_date != slot.support_job.start_date %} – {{ slot.support_job.end_date|date:"j M Y" }}{% endif %} · online{% endif %}
+  </p>
+</div>
+
+{% if assigned %}
+  <div class="card">
+    <div class="card-head"><h2>Filled</h2></div>
+    <div class="card-body">
+      <p><a class="row-link" href="{% url 'teacher_detail' assigned.pk %}">{{ assigned.person.full_name }}</a> is confirmed for this slot.</p>
+    </div>
+  </div>
+{% endif %}
+
+{% if draft %}
+  <div class="card">
+    <div class="card-head"><h2>Drafted</h2><span class="note">not sent — they do not know yet</span></div>
+    <div class="card-body">
+      <p>
+        <a class="row-link" href="{% url 'teacher_detail' draft.teacher.pk %}">{{ draft.teacher.person.full_name }}</a>
+        is drafted for this seat. They are not told until you press <strong>Send invite</strong>.
+        Placing somebody else below replaces them.
+      </p>
+      {% include "_send_invite.html" with inv=draft next=request.get_full_path %}
+      <form method="post" action="{% url 'withdraw_invitation' draft.pk %}" style="display:inline">
+        {% csrf_token %}
+        <button class="btn btn-small" type="submit">Take off the draft</button>
+      </form>
+    </div>
+  </div>
+{% endif %}
+
+{% if pending %}
+  <div class="card">
+    <div class="card-head">
+      <h2>Waiting on a reply</h2>
+      <span class="note">sent {{ pending.sent_at|date:"j M, g:i a" }}</span>
+    </div>
+    <div class="card-body">
+      <p>
+        <a class="row-link" href="{% url 'teacher_detail' pending.teacher.pk %}">{{ pending.teacher.person.full_name }}</a>
+        was invited and has until <strong>{{ pending.deadline_at|date:"j M Y, g:i a" }}</strong>.
+        If they answer by phone instead, record it here.
+      </p>
+      <p>
+        <form method="post" action="{% url 'record_reply' pending.pk %}" style="display:inline">
+          {% csrf_token %}
+          <input type="hidden" name="decision" value="accept">
+          <button class="btn btn-small" type="submit">They accepted</button>
+        </form>
+        <form method="post" action="{% url 'record_reply' pending.pk %}" style="display:inline">
+          {% csrf_token %}
+          <input type="hidden" name="decision" value="decline">
+          <input type="text" name="reason" required maxlength="300" placeholder="Their reason">
+          <button class="btn btn-small" type="submit">They declined</button>
+        </form>
+        <form method="post" action="{% url 'withdraw_invitation' pending.pk %}" style="display:inline">
+          {% csrf_token %}
+          <button class="btn btn-small" type="submit">Withdraw</button>
+        </form>
+      </p>
+    </div>
+  </div>
+{% endif %}
+
+<div class="card">
+  <div class="card-head">
+    <h2>Who can take this seat</h2>
+    <span class="note">
+      {{ candidate_total }} qualified &middot; best first &middot;
+      placing somebody makes a <strong>draft</strong>
+      <form method="post" action="{% url 'build_shortlist' slot.pk %}" style="display:inline">
+        {% csrf_token %}
+        <button class="btn btn-small" type="submit">Save shortlist</button>
+      </form>
+    </span>
+  </div>
+  {% if candidates %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Teacher</th>
+            <th>Home centre</th>
+            <th>Availability</th>
+            <th class="num">This year</th>
+            <th>Last program</th>
+            <th>Reachable by</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in candidates %}
+            <tr>
+              <td><a class="row-link" href="{% url 'teacher_detail' row.teacher.pk %}">{{ row.teacher.person.full_name }}</a></td>
+              <td>
+                {{ row.teacher.base }}
+                {% if row.is_local %}<span class="pill pill-ok">home centre</span>
+                {% elif row.is_extra_centre %}<span class="pill pill-teal">will travel here</span>{% endif %}
+              </td>
+              <td>
+                <span class="pill pill-{{ row.tone }}">{{ row.note }}</span>
+              </td>
+              <td class="num">{{ row.this_year }}</td>
+              <td class="nowrap">{% if row.last %}{{ row.last.teacher_slot.program.end_date|date:"j M Y" }}<span class="sub">{{ row.last.teacher_slot.program.centre.name|default:"Online" }} &middot; {{ row.last.teacher_slot.get_role_display|lower }}</span>{% else %}<span class="muted">none yet</span>{% endif %}</td>
+              <td>
+                {% if row.reachable %}{{ row.reachable|join:", " }}
+                {% else %}<span class="pill pill-danger">no contact details</span>{% endif %}
+              </td>
+              <td class="num">
+                {% if not assigned and not pending and row.can_invite and row.reachable %}
+                  <form method="post" action="{% url 'invite' slot.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="teacher" value="{{ row.teacher.pk }}">
+                    {% if row.needs_reason %}
+                      <input type="text" name="reason" required maxlength="300" placeholder="They are away — why place them?">
+                    {% endif %}
+                    <button class="btn btn-small" type="submit"
+                            title="A draft: they hear nothing until you press Send">
+                      Place as draft
+                    </button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">
+      Nobody passes both gates for this slot. Check that the slot has a required training set,
+      that the program has a language, and that teachers have their languages recorded.
+    </div>
+  {% endif %}
+</div>
+
+{% if history %}
+  <div class="card">
+    <div class="card-head"><h2>Who has been asked</h2></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Teacher</th><th>Sent</th><th>Outcome</th><th>Answered on</th><th>Reason</th></tr></thead>
+        <tbody>
+          {% for invitation in history %}
+            <tr>
+              <td>{{ invitation.teacher.person.full_name }}</td>
+              <td class="nowrap">{{ invitation.sent_at|date:"j M Y"|default:"—" }}</td>
+              <td>
+                {% if invitation.status == 'accepted' %}<span class="pill pill-ok">Accepted</span>
+                {% elif invitation.status == 'pending' %}<span class="pill pill-warn">Pending</span>
+                {% else %}<span class="pill">{{ invitation.get_status_display }}</span>{% endif %}
+              </td>
+              <td>{{ invitation.get_response_channel_display|default:"—" }}</td>
+              <td>{{ invitation.reason }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

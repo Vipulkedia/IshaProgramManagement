@@ -1,0 +1,28 @@
+{% extends "admin/base.html" %}
+{% load static %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | Isha Program Management{% endblock %}
+
+{# Loaded after Django's base.css and dark_mode.css, so the Isha palette wins. #}
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="icon" href="{% static 'img/isha-logo.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'css/admin.css' %}">
+{% endblock %}
+
+{% block branding %}
+  <div id="site-name">
+    <a class="brand-lockup" href="{% url 'admin:index' %}">
+      <img src="{% static 'img/isha-logo-light.svg' %}" alt="Isha Foundation">
+      <span class="brand-words">
+        <span class="brand-title">Program Management</span>
+        <span class="brand-sub">All regions &middot; Back office</span>
+      </span>
+    </a>
+  </div>
+  {% if user.is_anonymous %}
+    {% include "admin/color_theme_toggle.html" %}
+  {% endif %}
+{% endblock %}
+
+{% block nav-global %}{% endblock %}

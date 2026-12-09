@@ -1,0 +1,16 @@
+{% comment %}
+  One Ishanga's year against the region's targets. Needs: year (a progress.Progress).
+  compact=True for a table row.
+{% endcomment %}
+<div class="year{% if compact %} year-compact{% endif %}">
+  <div class="year-bar" title="{{ year.done }} done, {{ year.coming }} coming up, of {{ year.target }}">
+    <span class="year-done" style="width: {{ year.done_percent }}%"></span>
+    <span class="year-coming" style="width: {{ year.percent|add:0 }}%"></span>
+  </div>
+  <span class="year-count{% if year.behind %} is-behind{% endif %}">
+    {{ year.done }}{% if year.coming %} + {{ year.coming }}{% endif %} of {{ year.target }} in person
+  </span>
+  <span class="months" title="Online, one box a month: filled when that month's target is met">
+    {% for month in year.months %}<span class="month{% if month.met %} is-met{% elif month.ahead %} is-ahead{% endif %}" title="{{ month.label }}: {{ month.count }} online">{% if not compact %}{{ month.label|slice:":1" }}{% endif %}</span>{% endfor %}
+  </span>
+</div>

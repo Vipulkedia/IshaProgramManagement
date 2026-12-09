@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}My details — Isha Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>My details</h1>
+  <p>Your phone number, and the other centres you are happy to go to.</p>
+</div>
+
+<form method="post" class="card">
+  {% csrf_token %}
+  <div class="card-body">
+    <p>
+      <label for="phone"><strong>Phone (WhatsApp)</strong></label><br>
+      <input id="phone" name="phone" value="{{ teacher.person.whatsapp_number }}" placeholder="+91 98765 43210">
+    </p>
+    <p><strong>Home centre:</strong> {{ teacher.home_centre.name|default:"not set — ask your coordinator" }}</p>
+    {% if centres %}
+      <fieldset>
+        <legend><strong>I will also go to</strong> <span class="sub">— the team asks you for these too, after your home centre</span></legend>
+        <div class="centre-ticks">
+          {% for centre in centres %}
+            <label><input type="checkbox" name="centre" value="{{ centre.pk }}" {% if centre.pk in extra %}checked{% endif %}> {{ centre.name }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+    {% endif %}
+    <p class="sub">To change your email or home centre, please ask your coordinator.</p>
+    <p><button class="btn btn-primary" type="submit">Save</button> <a class="btn" href="{% url 'my_programs' %}">Back</a></p>
+  </div>
+</form>
+{% endblock %}

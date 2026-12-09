@@ -1,0 +1,62 @@
+/* Isha brand colours, as CSS variables.
+ *
+ * Every hex here appears in isha.sadhguru.org's own stylesheets (the Inner
+ * Engineering page), except where a comment says it was adjusted. The palette is
+ * entirely warm: saffron, gold, sand, stone and a warm near-black ink. There is no
+ * cool grey anywhere in it. Keep it that way.
+ *
+ * The same values, in machine-readable form, are in colours.json next to this file.
+ *
+ * Usage:  <link rel="stylesheet" href="brand/tokens/colours.css">
+ *         then  color: var(--ink);  background: var(--paper);
+ */
+
+:root {
+  /* --- brand ------------------------------------------------------------ */
+  --saffron: #cf4520;          /* primary accent: buttons, links, highlights */
+  --saffron-mid: #d04723;
+  --saffron-deep: #892a16;     /* hover and pressed */
+  --saffron-tint: #fbeee8;     /* soft saffron background */
+  --gold: #cca146;             /* secondary accent; the icons are drawn in this */
+  --gold-deep: #8a6212;        /* gold that is dark enough for text */
+  --gold-tint: #fbf2dd;
+
+  /* --- surfaces --------------------------------------------------------- */
+  --paper: #faf7f0;            /* the page background */
+  --surface: #ffffff;          /* cards sitting on the paper */
+  --sand: #f5f1e9;             /* quiet fills, table heads, hovers */
+  --stone: #e4ded4;            /* hairlines */
+  --stone-strong: #d4c9b4;     /* control borders */
+
+  /* --- ink (text) ------------------------------------------------------- */
+  --ink: #28231e;              /* body text; never use pure black */
+  --ink-soft: #464038;
+  --ink-quiet: #676055;        /* secondary text */
+  --ink-faint: #8a806f;        /* hints, placeholders */
+
+  /* --- state ------------------------------------------------------------ */
+  --ok: #3d7a5a;
+  --ok-tint: #e9f2ec;
+  --ok-line: #c3ddcd;
+  --warn: #8a6212;
+  --warn-tint: #fbf2dd;
+  --warn-line: #ecdcb4;
+  --danger: #a3291a;
+  --danger-tint: #f9e9e4;
+  --danger-line: #eecabf;
+  --teal: #3f8891;             /* #4a9ca6 on the Isha page, darkened for text contrast */
+  --teal-tint: #e8f1f2;
+  --teal-line: #c8dee1;
+
+  /* --- shape ------------------------------------------------------------ */
+  --radius: 4px;
+  --radius-lg: 10px;
+  --shadow: 0 1px 2px rgba(40, 35, 30, 0.05), 0 4px 14px rgba(40, 35, 30, 0.045);
+  --shadow-lift: 0 2px 6px rgba(40, 35, 30, 0.07), 0 12px 28px rgba(40, 35, 30, 0.07);
+
+  /* --- type ------------------------------------------------------------- */
+  /* Load ../fonts/fonts.css to make these faces available. Isha's real font is
+   * Fedra (paid, not included); these are the free stand-ins. */
+  --sans: "Mukta", "Mukta Malar", "Open Sans", system-ui, "Segoe UI", Arial, sans-serif;
+  --serif: "Merriweather", Georgia, "Times New Roman", serif;
+}

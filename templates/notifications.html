@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Messages — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Message log</h1>
+  <p>
+    {{ counts.scheduled|default:0 }} queued &middot;
+    {{ counts.sent|default:0 }} sent &middot;
+    {{ counts.skipped|default:0 }} with nobody to send to &middot;
+    {{ counts.failed|default:0 }} failed
+  </p>
+</div>
+
+{% include "_settings_tabs.html" %}
+
+<div class="card">
+  <form class="filters" method="get">
+    <div class="field">
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        <option value="">Any</option>
+        {% for value, label in statuses %}
+          <option value="{{ value }}" {% if selected.status == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="kind">Kind</label>
+      <select id="kind" name="kind">
+        <option value="">Any</option>
+        {% for value, label in kinds %}
+          <option value="{{ value }}" {% if selected.kind == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="btn btn-primary" type="submit">Filter</button>
+    <a class="btn" href="{% url 'notification_log' %}">Clear</a>
+  </form>
+
+  {% if page.object_list %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th class="nowrap">When</th><th>To</th><th>What</th><th>Channel</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          {% for row in page.object_list %}
+            <tr>
+              <td class="nowrap">
+                {{ row.scheduled_for|date:"j M Y, g:i a" }}
+                {% if row.sent_at %}<span class="sub">sent {{ row.sent_at|date:"j M, g:i a" }}</span>{% endif %}
+              </td>
+              <td>{{ row.person.full_name }}</td>
+              <td>
+                {{ row.get_kind_display }}
+                {% if row.subject %}<span class="sub">{{ row.subject }}</span>{% endif %}
+              </td>
+              <td>{{ row.get_channel_display }}</td>
+              <td>
+                {% if row.status == 'sent' %}<span class="pill pill-ok">Sent</span>
+                {% elif row.status == 'scheduled' %}<span class="pill pill-warn">Queued</span>
+                {% elif row.status == 'sending' %}<span class="pill pill-warn">Sending</span>
+                {% elif row.status == 'cancelled' %}<span class="pill">Called off</span>
+                {% elif row.status == 'skipped' %}<span class="pill pill-warn">Nobody to send to</span>
+                {% elif row.status == 'failed' %}<span class="pill pill-danger">Failed</span>
+                {% else %}<span class="pill">{{ row.get_status_display }}</span>{% endif %}
+                {% if row.error %}<span class="sub">{{ row.error|truncatechars:120 }}</span>{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page.has_other_pages %}
+      <div class="card-foot">
+        <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+        <span class="right inline">
+          {% if page.has_previous %}
+            <a class="btn btn-small" href="?{{ request.GET.urlencode }}&page={{ page.previous_page_number }}">Previous</a>
+          {% endif %}
+          {% if page.has_next %}
+            <a class="btn btn-small" href="?{{ request.GET.urlencode }}&page={{ page.next_page_number }}">Next</a>
+          {% endif %}
+        </span>
+      </div>
+    {% endif %}
+  {% else %}
+    <div class="empty">Nothing here yet. Messages appear once <code>send_due_notifications</code> has run.</div>
+  {% endif %}
+</div>
+{% endblock %}

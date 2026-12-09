@@ -1,0 +1,243 @@
+/* Isha theme for the Django admin.
+ *
+ * Django 5.x publishes its entire palette as CSS custom properties, so the back
+ * office can be rebranded by redefining them rather than by fighting its stylesheet.
+ * This file is loaded from templates/admin/base_site.html, after Django's own
+ * base.css and dark_mode.css, so these definitions win.
+ *
+ * Dark mode is kept, not disabled — but recoloured warm, so a coordinator who runs
+ * their machine dark still gets an Isha-looking back office rather than a blue-grey one.
+ */
+
+:root {
+  --primary: #4a4038;              /* breadcrumb band, module headers */
+  --secondary: #28231e;            /* the top header */
+  --accent: #cca146;               /* Isha gold, used on the branding line */
+  --primary-fg: #ffffff;
+
+  --body-fg: #28231e;
+  --body-bg: #faf7f0;
+  --body-quiet-color: #8a806f;
+  --body-medium-color: #676055;
+  --body-loud-color: #28231e;
+
+  --header-color: #e4ded4;
+  --header-branding-color: #cca146;
+  --header-bg: #28231e;
+  --header-link-color: #ffffff;
+
+  --breadcrumbs-fg: #d4c9b4;
+  --breadcrumbs-link-fg: #faf7f0;
+  --breadcrumbs-bg: #4a4038;
+
+  --link-fg: #cf4520;
+  --link-hover-color: #892a16;
+  --link-selected-fg: #892a16;
+
+  --hairline-color: #e4ded4;
+  --border-color: #d4c9b4;
+
+  --error-fg: #a3291a;
+  --message-success-bg: #e9f2ec;
+  --message-warning-bg: #fbf2dd;
+  --message-error-bg: #f9e9e4;
+
+  --darkened-bg: #f5f1e9;
+  --selected-bg: #f5f1e9;
+  --selected-row: #fbf2dd;
+
+  --button-fg: #ffffff;
+  --button-bg: #6b5f52;
+  --button-hover-bg: #4a4038;
+  --default-button-bg: #cf4520;      /* Save — the saffron is the commit action */
+  --default-button-hover-bg: #892a16;
+  --close-button-bg: #8a806f;
+  --close-button-hover-bg: #4a4038;
+  --delete-button-bg: #a3291a;
+  --delete-button-hover-bg: #7d1f14;
+
+  --object-tools-fg: #ffffff;
+  --object-tools-bg: #4a4038;
+  --object-tools-hover-bg: #cf4520;
+}
+
+/* Warm dark, for `data-theme="dark"` and for `auto` on a dark machine. */
+html[data-theme="dark"],
+html[data-theme="auto"] {
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] {
+    --body-bg: #1c1815;
+    --body-fg: #ece6dc;
+    --body-quiet-color: #a89d8d;
+    --body-medium-color: #c4b8a6;
+    --body-loud-color: #ffffff;
+
+    --primary: #3a3129;
+    --secondary: #14110f;
+    --header-bg: #14110f;
+    --breadcrumbs-bg: #3a3129;
+    --breadcrumbs-fg: #a89d8d;
+    --breadcrumbs-link-fg: #ece6dc;
+
+    --link-fg: #e8814f;
+    --link-hover-color: #f0a17b;
+    --link-selected-fg: #f0a17b;
+
+    --hairline-color: #2f2823;
+    --border-color: #3d342b;
+
+    --darkened-bg: #262019;
+    --selected-bg: #322a22;
+    --selected-row: #3d3020;
+
+    --message-success-bg: #1e3328;
+    --message-warning-bg: #3a3018;
+    --message-error-bg: #3a1f18;
+
+    --button-bg: #4a4038;
+    --button-hover-bg: #6b5f52;
+    --default-button-bg: #cf4520;
+    --default-button-hover-bg: #e05a33;
+    --object-tools-bg: #4a4038;
+  }
+}
+
+html[data-theme="dark"] {
+  --body-bg: #1c1815;
+  --body-fg: #ece6dc;
+  --body-quiet-color: #a89d8d;
+  --body-medium-color: #c4b8a6;
+  --body-loud-color: #ffffff;
+
+  --primary: #3a3129;
+  --secondary: #14110f;
+  --header-bg: #14110f;
+  --breadcrumbs-bg: #3a3129;
+  --breadcrumbs-fg: #a89d8d;
+  --breadcrumbs-link-fg: #ece6dc;
+
+  --link-fg: #e8814f;
+  --link-hover-color: #f0a17b;
+  --link-selected-fg: #f0a17b;
+
+  --hairline-color: #2f2823;
+  --border-color: #3d342b;
+
+  --darkened-bg: #262019;
+  --selected-bg: #322a22;
+  --selected-row: #3d3020;
+
+  --message-success-bg: #1e3328;
+  --message-warning-bg: #3a3018;
+  --message-error-bg: #3a1f18;
+
+  --button-bg: #4a4038;
+  --button-hover-bg: #6b5f52;
+  --default-button-bg: #cf4520;
+  --default-button-hover-bg: #e05a33;
+  --object-tools-bg: #4a4038;
+}
+
+/* ------------------------------------------------------- structural polish */
+
+/* The saffron hairline under the header, matching the coordinator screens. */
+#header {
+  border-bottom: 2px solid var(--default-button-bg);
+  padding: 14px 40px;
+}
+
+#branding { display: flex; align-items: center; }
+
+#branding .brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+}
+
+#branding .brand-lockup img {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+
+#branding .brand-lockup .brand-words { line-height: 1.2; }
+
+#branding .brand-lockup .brand-title {
+  display: block;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 19px;
+  color: #ffffff;
+  letter-spacing: 0;
+}
+
+#branding .brand-lockup .brand-sub {
+  display: block;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--accent);
+  font-weight: 600;
+  margin-top: 1px;
+}
+
+/* Softer, rounder surfaces than the stock admin. */
+.module,
+#changelist,
+.inline-group,
+#content-related .module {
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--hairline-color);
+}
+
+.module caption,
+.inline-group h2 {
+  border-radius: 0;
+  font-size: 11px;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.button,
+input[type="submit"],
+input[type="button"],
+.submit-row input,
+a.button {
+  border-radius: 100px;
+  font-weight: 600;
+  padding: 9px 18px;
+}
+
+.submit-row { border-radius: 8px; }
+
+#changelist-filter { border-radius: 8px; }
+
+.object-tools a { border-radius: 100px; font-weight: 600; }
+
+/* Row striping in warm tones rather than grey. */
+#result_list tbody tr:nth-child(odd) { background: var(--body-bg); }
+#result_list tbody tr:nth-child(even) { background: var(--darkened-bg); }
+#result_list tbody tr:hover { background: var(--selected-row); }
+
+/* The admin login page. */
+.login #container {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--hairline-color);
+  box-shadow: 0 2px 6px rgba(40, 35, 30, 0.07), 0 12px 28px rgba(40, 35, 30, 0.07);
+}
+.login #header { border-radius: 0; }
+
+/* Django's login button reads --button-bg, but signing in is the primary action
+ * on that page, so give it the saffron the Save button gets everywhere else. */
+.login .submit-row input {
+  width: 100%;
+  border-radius: 100px;
+  background: var(--default-button-bg);
+}
+.login .submit-row input:hover,
+.login .submit-row input:focus { background: var(--default-button-hover-bg); }

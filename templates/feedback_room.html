@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Feedback — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Feedback</h1>
+  <p>What the Conducting and Supporting Ishangas shared after each program. Answers in red raised a flag.{% if not can_review %} You can read; the nurturing coordinators review.{% endif %}</p>
+</div>
+
+<form method="get" class="filters">
+  {% if selected %}<input type="hidden" name="program" value="{{ selected.program.pk }}">{% endif %}
+  <input type="hidden" name="tab" value="{{ which }}">
+  <select name="type" onchange="this.form.submit()">
+    <option value="">Every program type</option>
+    {% for t in types %}<option value="{{ t.pk }}" {% if chosen_type == t.pk|stringformat:"d" %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+  </select>
+</form>
+
+<nav class="plan-tabs" aria-label="Which programs">
+  {% for key, label, count in tabs %}
+    <a href="?tab={{ key }}&type={{ chosen_type }}" class="{% if key == which %}active{% endif %}">{{ label }} &middot; {{ count }}</a>
+  {% endfor %}
+</nav>
+
+<div class="fb-room">
+  <div class="card fb-list">
+    {% if groups %}
+      <ul class="plain-list">
+        {% for g in groups %}
+          <li class="{% if selected and selected.program.pk == g.program.pk %}active{% endif %}">
+            <a href="?tab={{ which }}&type={{ chosen_type }}&program={{ g.program.pk }}">
+              <strong>{{ g.program.program_type.name }}</strong>{% if g.program.centre %}, {{ g.program.centre.name }}{% endif %}
+              <span class="sub">{{ g.program.end_date|date:"j M Y" }} &middot; {{ g.shared }} shared{% if g.missing %}, {{ g.missing }} missing{% endif %}</span>
+            </a>
+            {% if g.flags %}<span class="pill pill-danger">{{ g.flags }} flag{{ g.flags|pluralize }}</span>{% endif %}
+            {% if g.unread %}<span class="pill pill-teal">{{ g.unread }} new</span>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="card-body"><p class="muted">Nothing here. Feedback is asked for the day after each program ends.</p></div>
+    {% endif %}
+  </div>
+
+  <div class="fb-detail">
+    {% if selected %}
+      {% with p=selected.program %}
+        <div class="card">
+          <div class="card-head">
+            <h2><a href="{% url 'program_detail' p.pk %}">{{ p.program_type.name }}</a>{% if p.centre %}, {{ p.centre.name }}{% endif %} &middot; {{ p.start_date|date:"j M Y" }}</h2>
+            {% if can_review and selected.missing %}
+              <form method="post" action="{% url 'feedback_remind' p.pk %}">{% csrf_token %}<button class="btn btn-small">Remind those missing</button></form>
+            {% endif %}
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Ishanga</th><th>Seat</th><th>Status</th><th></th></tr></thead>
+              <tbody>
+                {% for f in selected.rows %}
+                  <tr>
+                    <td>{{ f.assignment.teacher.person.full_name }}
+                      {% if f.assignment.teacher.person.whatsapp_number %}<span class="sub"><a href="tel:{{ f.assignment.teacher.person.whatsapp_number }}">{{ f.assignment.teacher.person.whatsapp_number }}</a></span>{% endif %}</td>
+                    <td>{{ f.assignment.teacher_slot.get_role_display }}</td>
+                    <td>
+                      {% if not f.is_shared %}<span class="pill pill-warn">missing</span>
+                      {% elif f.is_reviewed %}<span class="pill pill-ok">reviewed</span> <span class="sub">{{ f.review_note }}{% if f.reviewed_by %} — {{ f.reviewed_by.full_name }}{% endif %}</span>
+                      {% else %}<span class="pill pill-quiet">shared {{ f.submitted_at|date:"j M" }}</span>{% endif %}
+                      {% for label in f.flag_labels %}<span class="pill pill-danger">{{ label }}</span>{% endfor %}
+                    </td>
+                    <td class="num">
+                      {% if can_review and f.is_shared %}
+                        {% if f.is_reviewed %}
+                          <form method="post" action="{% url 'feedback_review' f.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="reopen"><button class="btn btn-small">Reopen</button></form>
+                        {% else %}
+                          <details class="inline-form">
+                            <summary class="btn btn-small">Mark reviewed</summary>
+                            <form method="post" action="{% url 'feedback_review' f.pk %}">{% csrf_token %}
+                              <input type="hidden" name="action" value="reviewed">
+                              <input type="text" name="note" required maxlength="500" placeholder="What was done — called her, AV team told">
+                              <button class="btn btn-small btn-primary">Save</button>
+                            </form>
+                          </details>
+                          <details class="inline-form">
+                            <summary class="btn btn-small">Flag for leadership</summary>
+                            <form method="post" action="{% url 'feedback_review' f.pk %}">{% csrf_token %}
+                              <input type="hidden" name="action" value="flag">
+                              <input type="text" name="note" maxlength="500" placeholder="Why">
+                              <button class="btn btn-small btn-primary">Flag</button>
+                            </form>
+                          </details>
+                        {% endif %}
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {% for title, questions in board %}
+          <div class="card">
+            <div class="card-head"><h2>{{ title }}</h2></div>
+            <div class="card-body">
+              {% for q, answers in questions %}
+                <div class="fb-answers">
+                  <h3>{{ q.text }}</h3>
+                  {% for a in answers %}
+                    <p class="{% if a.flagged %}fb-flagged{% endif %}"><span class="sub">{{ a.feedback.assignment.teacher.person.full_name }}</span>{{ a.value|linebreaksbr }}</p>
+                  {% endfor %}
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        {% empty %}
+          <div class="card"><div class="card-body"><p class="muted">Nobody has shared feedback on this program yet.</p></div></div>
+        {% endfor %}
+      {% endwith %}
+    {% else %}
+      <div class="card"><div class="card-body"><p class="muted">Pick a program on the left to read what was shared.</p></div></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

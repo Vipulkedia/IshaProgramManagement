@@ -1,0 +1,65 @@
+{% comment %} The Centre view pop-up that adds one program at one centre. A fragment, loaded into
+   _seat_picker.html's dialog. "Check" reloads this pop-up; "Add it" saves and reloads the page. {% endcomment %}
+<div class="picker-head">
+  <div>
+    <h2>Add a program &middot; {{ centre.name }}</h2>
+    <p class="sub">{{ month|date:"F Y" }}. You will see what else is on that day before anything is added.</p>
+  </div>
+  <button type="button" class="btn btn-small" data-close aria-label="Close">&times;</button>
+</div>
+
+<form method="get" action="{% url 'centre_add' centre.pk %}" data-load>
+  <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+  {% for error in form.non_field_errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+  <div class="form-grid">
+    {% include "_field.html" with field=form.program_type %}
+    <div class="field{% if form.specific_dates.errors %} has-error{% endif %}">
+      <label for="add-date">Starts on</label>
+      <input type="date" id="add-date" name="date" value="{{ date }}" min="{{ earliest|date:'Y-m-d' }}" max="{{ latest|date:'Y-m-d' }}" required>
+      {% for error in form.specific_dates.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+    </div>
+    {% include "_field.html" with field=form.language %}
+    {% include "_field.html" with field=form.duration_days %}
+    {% if ask_region %}{% include "_field.html" with field=form.region %}{% endif %}
+  </div>
+  {% for error in form.centres.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+  <p><button class="btn {% if row %}btn-small{% else %}btn-primary{% endif %}" type="submit">{% if row %}Check again{% else %}Check{% endif %}</button></p>
+</form>
+
+{% if row %}
+  <div class="add-check">
+    <p>
+      <strong>{{ form.cleaned_data.program_type.name }}</strong> at {{ centre.name }},
+      {{ row.start|date:"D j M Y" }}{% if row.end != row.start %} to {{ row.end|date:"D j M" }}{% endif %}.
+    </p>
+    {% if row.clashes %}
+      <p>
+        Already at {{ centre.name }} on those days:
+        {% for other in row.clashes %}<span class="pill {% if row.duplicate and other.start_date == row.start and other.program_type_id == form.cleaned_data.program_type.pk %}pill-danger{% else %}pill-warn{% endif %}">{{ other.program_type.name }} &middot; {{ other.start_date|date:"j M" }}</span> {% endfor %}
+      </p>
+    {% else %}
+      <p class="muted">Nothing else is on at {{ centre.name }} then.</p>
+    {% endif %}
+
+    {% if row.duplicate %}
+      <p class="field-error">This program is already there on that day, so it will not be added twice.</p>
+    {% elif not allowed %}
+      <p class="field-error">Your login cannot add this program here.</p>
+    {% else %}
+      <form method="post" action="{% url 'centre_add' centre.pk %}" class="add-confirm">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ back }}">
+        <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+        <input type="hidden" name="program_type" value="{{ form.cleaned_data.program_type.pk }}">
+        <input type="hidden" name="date" value="{{ row.start|date:'Y-m-d' }}">
+        <input type="hidden" name="language" value="{{ form.cleaned_data.language.pk|default:'' }}">
+        <input type="hidden" name="duration_days" value="{{ form.cleaned_data.duration_days|default:'' }}">
+        <input type="hidden" name="region" value="{{ form.cleaned_data.region.pk|default:'' }}">
+        <button class="btn btn-primary" type="submit">Add it</button>
+        <span class="sub">It gets its seats, sessions and milestones, and the centre representatives are asked for a venue.</span>
+      </form>
+    {% endif %}
+  </div>
+{% endif %}
+
+<p class="picker-foot"><a href="{% url 'add_programs' %}">Adding many at once? Use the full Add programs page &rarr;</a></p>

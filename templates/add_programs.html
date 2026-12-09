@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Add programs — Isha Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Add programs</h1>
+  <p>One program, or the same program at many centres on many dates. You will see the full list before anything is added. &middot; <a href="{% url 'program_list' %}">Back to programs</a></p>
+</div>
+
+<form method="post" id="add-form">
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+    <ul class="messages">{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}</ul>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-head"><h2>1 &middot; Which program</h2></div>
+    <div class="card-body form-grid">
+      {% include "_field.html" with field=form.program_type %}
+      {% if form.region.is_hidden %}{{ form.region }}{% else %}{% include "_field.html" with field=form.region %}{% endif %}
+      {% include "_field.html" with field=form.language %}
+      {% include "_field.html" with field=form.duration_days %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>2 &middot; Where</h2>
+      <span class="note">tick one centre for a single program, or several <button type="button" class="btn btn-small" id="tick-all">Tick all</button></span>
+    </div>
+    <div class="card-body">
+      <div class="centre-ticks{% if form.centres.errors %} has-error{% endif %}">{{ form.centres }}</div>
+      {% for error in form.centres.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>3 &middot; When</h2></div>
+    <div class="card-body">
+      <div class="mode-choice">{{ form.mode }}</div>
+      <div class="form-grid" data-mode="specific">
+        <div class="field">
+          <label for="date-picker">Pick a date to add it</label>
+          <input type="date" id="date-picker">
+        </div>
+        {% include "_field.html" with field=form.specific_dates %}
+      </div>
+      <div class="form-grid" data-mode="monthly weekly">
+        <div data-mode="monthly">{% include "_field.html" with field=form.nth %}</div>
+        {% include "_field.html" with field=form.weekday %}
+        {% include "_field.html" with field=form.first %}
+        {% include "_field.html" with field=form.last %}
+      </div>
+    </div>
+  </div>
+
+  <p><button class="btn btn-primary" type="submit" name="step" value="preview">Check the list</button></p>
+
+  {% if rows is not None %}
+    <div class="card">
+      <div class="card-head">
+        <h2>4 &middot; Check, then add</h2>
+        <span class="note">
+          {{ rows|length }} program(s)
+          {% if clash_count %}&middot; <span class="pill pill-warn">{{ clash_count }} clash with something already at that centre</span>{% endif %}
+          &middot; untick any you do not want
+        </span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th></th><th class="nowrap">Starts</th><th class="nowrap">Ends</th><th>Centre</th><th>Already there on those days</th></tr></thead>
+          <tbody>
+            {% for row in rows %}
+              <tr>
+                <td>
+                  {% if row.allowed %}
+                    <input type="checkbox" name="row" value="{{ row.key }}" {% if not row.duplicate %}checked{% endif %} aria-label="Add this one">
+                  {% else %}
+                    <span class="pill pill-quiet" title="Your login cannot add programs here">not yours</span>
+                  {% endif %}
+                </td>
+                <td class="nowrap">{{ row.start|date:"D j M Y" }}</td>
+                <td class="nowrap">{{ row.end|date:"D j M Y" }}</td>
+                <td>{{ row.centre.name }}</td>
+                <td>
+                  {% for other in row.clashes %}
+                    <span class="pill {% if row.duplicate and other.start_date == row.start and other.program_type_id == form.cleaned_data.program_type.pk %}pill-danger{% else %}pill-warn{% endif %}">{{ other.program_type.name }} &middot; {{ other.start_date|date:"j M" }}</span>
+                  {% empty %}<span class="muted">nothing</span>{% endfor %}
+                  {% if row.duplicate %}<span class="sub">already added — left unticked</span>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="card-foot">
+        <span>Each one gets its days, teacher slots, session timings and milestones, as if added one by one.</span>
+        <button class="btn btn-primary" type="submit" name="step" value="add">Add the ticked programs</button>
+      </div>
+    </div>
+  {% endif %}
+</form>
+
+<script>
+// Show only the date fields the chosen "When" needs, and let a date picker fill the list.
+(function () {
+  var form = document.getElementById("add-form");
+  function showMode() {
+    var picked = form.querySelector("input[name=mode]:checked");
+    var mode = picked ? picked.value : "specific";
+    form.querySelectorAll("[data-mode]").forEach(function (el) {
+      el.hidden = el.dataset.mode.split(" ").indexOf(mode) === -1;
+    });
+  }
+  form.querySelectorAll("input[name=mode]").forEach(function (el) { el.addEventListener("change", showMode); });
+  showMode();
+
+  var picker = document.getElementById("date-picker");
+  var list = form.querySelector("textarea[name=specific_dates]");
+  picker.addEventListener("change", function () {
+    if (!picker.value) return;
+    var dates = list.value.split(/[,\n;]+/).map(function (d) { return d.trim(); }).filter(Boolean);
+    if (dates.indexOf(picker.value) === -1) dates.push(picker.value);
+    list.value = dates.sort().join(", ");
+    picker.value = "";
+  });
+
+  document.getElementById("tick-all").addEventListener("click", function () {
+    form.querySelectorAll("input[name=centres]").forEach(function (el) { el.checked = true; });
+  });
+})();
+</script>
+{% endblock %}

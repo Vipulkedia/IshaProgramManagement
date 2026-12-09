@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Program brief — Isha{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>{{ recipient.program.program_type.name }}</h1>
+  <p>
+    {{ recipient.program.start_date|date:"j F Y" }}{% if recipient.program.end_date != recipient.program.start_date %} to {{ recipient.program.end_date|date:"j F Y" }}{% endif %}
+    {% if recipient.program.centre %} &middot; {{ recipient.program.centre.name }}{% endif %}
+  </p>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    {% if asking %}
+      <p>Namaskaram {{ recipient.person.full_name }}.</p>
+      <p>You are the <strong>{{ recipient.role_label }}</strong> for this program.</p>
+
+      {% if confirming %}
+        <p>Confirming tells everyone else on this program that you are coming.</p>
+        <form method="post">
+          {% csrf_token %}
+          <button class="btn" type="submit">Yes, I confirm</button>
+        </form>
+      {% else %}
+        <p>Tell us in a line what the problem is. The coordinators will see it, and so will
+           everyone else on this program.</p>
+        <form method="post">
+          {% csrf_token %}
+          <p>
+            <label for="note">What is the problem?</label><br>
+            <input id="note" name="note" type="text" maxlength="200"
+                   placeholder="e.g. I can only reach on day two">
+          </p>
+          <button class="btn" type="submit">Send this to the coordinators</button>
+        </form>
+        <p class="muted">Please also call the program coordinator — this note is a record,
+          not a conversation.</p>
+      {% endif %}
+
+    {% else %}
+      <p>{{ reply }}</p>
+      <p class="muted">Everyone else on this program can now see your answer. You may close this page.</p>
+
+      <h2>Who is on this program</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Role</th><th>Name</th><th>Standing</th></tr></thead>
+          <tbody>
+            {% for row in roster %}
+              <tr>
+                <td>{{ row.role_label }}</td>
+                <td>{{ row.person.full_name }}{% if row.person.whatsapp_number %}<span class="sub">{{ row.person.whatsapp_number }}</span>{% endif %}</td>
+                <td>
+                  {% if row.standing == 'confirmed' %}
+                    <span class="pill pill-ok">Confirmed</span>
+                  {% elif row.standing == 'problem' %}
+                    <span class="pill pill-danger">Problem</span>
+                    {% if row.note %}<span class="sub">{{ row.note }}</span>{% endif %}
+                  {% else %}
+                    <span class="pill pill-warn">Yet to confirm</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

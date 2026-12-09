@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Plan {{ month|date:"F Y" }}{% if span > 1 %} – {{ last_month|date:"F Y" }}{% endif %} — Program Management{% endblock %}
+
+{% block content %}
+{% include "_plan_switch.html" %}
+<div class="page-head">
+  <h1>Plan &middot; {{ month|date:"F Y" }}{% if span > 1 %} – {{ last_month|date:"F Y" }}{% endif %}</h1>
+  <p>
+    <a class="btn btn-small" href="?month={{ previous|date:'Y-m' }}&amp;months={{ span }}{% if chosen %}&amp;type={{ chosen.pk }}{% endif %}">&larr; {{ previous|date:"M" }}</a>
+    <a class="btn btn-small" href="?month={{ following|date:'Y-m' }}&amp;months={{ span }}{% if chosen %}&amp;type={{ chosen.pk }}{% endif %}">{{ following|date:"M" }} &rarr;</a>
+    <span class="months-pick" role="group" aria-label="Months shown">
+      <span class="sub">Show</span>
+      {% for n in spans %}<a class="btn btn-small{% if n == span %} btn-primary{% endif %}" href="?month={{ month|date:'Y-m' }}&amp;months={{ n }}{% if chosen %}&amp;type={{ chosen.pk }}{% endif %}"{% if n == span %} aria-current="true"{% endif %}>{{ n }} month{{ n|pluralize }}</a>{% endfor %}
+    </span>
+  </p>
+  <p>{% if span > 1 %}{{ span }} months{% else %}One month{% endif %}, one kind of program. Tap a seat to see who could take it. Use &times; and &ldquo;+ seat&rdquo; to staff a program with fewer or more people.</p>
+</div>
+
+{% if types %}
+  <nav class="plan-tabs" aria-label="Program types this month">
+    {% for t in types %}
+      <a href="?month={{ month|date:'Y-m' }}&amp;months={{ span }}&amp;type={{ t.pk }}" class="{% if chosen and t.pk == chosen.pk %}active{% endif %}">{{ t.name }}</a>
+    {% endfor %}
+    <a href="{% url 'plan_jobs' %}?month={{ month|date:'Y-m' }}&amp;kind=groups">WhatsApp groups</a>
+    <a href="{% url 'plan_jobs' %}?month={{ month|date:'Y-m' }}&amp;kind=step7">Step 7</a>
+  </nav>
+{% endif %}
+
+{% if rows %}
+  <div class="card">
+    <div class="card-head">
+      <h2>{{ chosen.name }}</h2>
+      <span class="note">
+        <form method="post" action="{% url 'plan_suggest' %}" style="display:inline">
+          {% csrf_token %}
+          <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+          <input type="hidden" name="months" value="{{ span }}">
+          <input type="hidden" name="type" value="{{ chosen.pk }}">
+          <button class="btn btn-small" type="submit" title="Fills every empty required seat more than two weeks out with the best free name, as a draft. Nobody is told.">Suggest a draft</button>
+        </form>
+        {% if draft_total %}
+          <a class="btn btn-small btn-primary" href="{% url 'plan_send' %}?month={{ month|date:'Y-m' }}&amp;months={{ span }}&amp;type={{ chosen.pk }}">Review and send {{ draft_total }} draft{{ draft_total|pluralize }}</a>
+        {% endif %}
+      </span>
+    </div>
+    <div class="table-wrap">
+      <table class="plan-table">
+        <thead><tr><th>Date</th><th>Where</th><th>State</th><th>Seats</th><th></th></tr></thead>
+        <tbody>
+          {% for row in rows %}
+            {% with program=row.program %}
+              {% if span > 1 %}{% ifchanged program.start_date.month %}<tr class="plan-month-row"><td colspan="5">{{ program.start_date|date:"F Y" }}</td></tr>{% endifchanged %}{% endif %}
+              <tr>
+                <td class="nowrap">{{ program.start_date|date:"D j M" }}</td>
+                <td>
+                  <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.centre.name|default:"Online" }}</a>
+                  {% if program.language %}<span class="sub">{{ program.language.name }}</span>{% endif %}
+                  {% if program.part_of_id %}<span class="sub">part of {{ program.part_of.program_type.name }} {{ program.part_of.start_date|date:"j M" }}</span>{% endif %}
+                </td>
+                <td><span class="plan-state plan-state-{{ row.state }}">{{ row.label }}</span></td>
+                <td>
+                  <div class="seats">
+                    {% for seat in row.seats %}
+                      <span class="seat-wrap">
+                        <a class="seat seat-{{ seat.state }}" href="{% url 'slot_detail' seat.slot.pk %}" data-pick="{% url 'slot_pick' seat.slot.pk %}"
+                           title="{{ seat.slot.get_role_display }}: {% if seat.who %}{{ seat.who.person.full_name }} — {% endif %}{{ seat.label }}">
+                          <span class="seat-dot">{% if seat.who %}{{ seat.who.person.full_name|slice:":1" }}{% endif %}</span>
+                          <span class="seat-text">
+                            <span class="seat-role">{{ seat.slot.get_role_display }}</span>
+                            <span class="seat-who">{% if seat.who %}{{ seat.who.person.full_name }}{% else %}{{ seat.label }}{% endif %}</span>
+                          </span>
+                        </a>
+                        {% if row.editable and not seat.who %}
+                          <form method="post" action="{% url 'remove_seat' seat.slot.pk %}" class="seat-remove" data-keep-scroll>
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" title="Remove this {{ seat.slot.get_role_display|lower }} seat" aria-label="Remove this {{ seat.slot.get_role_display|lower }} seat">&times;</button>
+                          </form>
+                        {% endif %}
+                      </span>
+                    {% endfor %}
+                    {% if row.editable %}
+                      <details class="seat-more">
+                        <summary title="Add a seat to this program">+ seat</summary>
+                        <form method="post" action="{% url 'add_seat' program.pk %}" data-keep-scroll>
+                          {% csrf_token %}
+                          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                          <select name="role" aria-label="Kind of seat">
+                            {% for value, label in seat_roles %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                          </select>
+                          <button class="btn btn-small" type="submit">Add</button>
+                        </form>
+                      </details>
+                    {% endif %}
+                  </div>
+                </td>
+                <td class="num">
+                  {% if row.drafts %}
+                    <form method="post" action="{% url 'send_program' program.pk %}" style="display:inline">
+                      {% csrf_token %}
+                      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                      <button class="btn btn-small" type="submit">Send</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <p class="legend">
+    {% for key, label in seat_states.items %}
+      <span class="seat seat-{{ key }} seat-legend"><span class="seat-dot"></span><span class="seat-text">{{ label }}</span></span>
+    {% endfor %}
+  </p>
+{% else %}
+  <div class="empty">No programs you look after start in {{ month|date:"F Y" }}{% if span > 1 %} – {{ last_month|date:"F Y" }}{% endif %}.</div>
+{% endif %}
+{% include "_seat_picker.html" %}
+{% endblock %}

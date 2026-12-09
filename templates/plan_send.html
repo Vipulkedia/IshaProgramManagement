@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Send invites — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Drafts not sent &middot; {{ drafts|length }}</h1>
+  <p>{{ scope }}. Tick the ones you are sure of and press <strong>Send invite</strong> — each is asked on Telegram and by email and has a week to answer. The rest stay as drafts; nobody on them is told.</p>
+</div>
+
+{% if drafts %}
+  <form method="post" action="{% url 'send_selected' %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ back }}">
+    <div class="two-col">
+      <div class="card">
+        <div class="card-head">
+          <h2>Drafts</h2>
+          <span class="note">
+            <button type="button" class="btn btn-small" onclick="this.form.querySelectorAll('input[name=invitation]').forEach(function(b){b.checked=true})">Tick all</button>
+            <button type="button" class="btn btn-small" onclick="this.form.querySelectorAll('input[name=invitation]').forEach(function(b){b.checked=false})">Untick all</button>
+          </span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th></th><th>Date</th><th>Program</th><th>Seat</th><th>Who</th></tr></thead>
+            <tbody>
+              {% for invitation in drafts %}
+                {% with program=invitation.teacher_slot.program %}
+                  <tr>
+                    <td><input type="checkbox" name="invitation" value="{{ invitation.pk }}" id="inv-{{ invitation.pk }}" aria-label="Send to {{ invitation.teacher.person.full_name }}"></td>
+                    <td class="nowrap"><label for="inv-{{ invitation.pk }}">{{ program.start_date|date:"D j M" }}</label></td>
+                    <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a> <span class="sub">{{ program.centre.name|default:"Online" }}</span></td>
+                    <td>{{ invitation.teacher_slot.get_role_display }}</td>
+                    <td>{{ invitation.teacher.person.full_name }}</td>
+                  </tr>
+                {% endwith %}
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>By Ishanga</h2><span class="note">how many each is drafted for</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Who</th><th class="num">Drafts</th><th>Dates</th></tr></thead>
+            <tbody>
+              {% for teacher, invitations in by_person %}
+                <tr>
+                  <td>{{ teacher.person.full_name }}</td>
+                  <td class="num">{{ invitations|length }}</td>
+                  <td>{% for invitation in invitations %}{{ invitation.teacher_slot.program.start_date|date:"j M" }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <p>
+      <button class="btn btn-primary" type="submit">Send invite to the ticked</button>
+      <a class="btn" href="{{ back }}">Back</a>
+    </p>
+  </form>
+{% else %}
+  <div class="empty">No drafts waiting. <a href="{{ back }}">Back</a></div>
+{% endif %}
+{% endblock %}

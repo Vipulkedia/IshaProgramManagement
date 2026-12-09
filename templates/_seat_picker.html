@@ -1,0 +1,78 @@
+{% comment %} Tap a seat on the planner: a pop-up with who could take it, instead of a new page.
+   Without JavaScript the seat is an ordinary link to the seat's own page. {% endcomment %}
+<dialog id="seat-picker" class="picker" aria-label="Place someone">
+  <div class="picker-body"></div>
+</dialog>
+<script>
+(function () {
+  var dialog = document.getElementById("seat-picker");
+  if (!dialog || typeof dialog.showModal !== "function") return;
+  var body = dialog.querySelector(".picker-body");
+  function load(url, fallback) {
+    body.innerHTML = '<p class="muted">One moment…</p>';
+    if (!dialog.open) dialog.showModal();
+    var back = window.location.pathname + window.location.search;
+    url += (url.indexOf("?") < 0 ? "?" : "&") + "next=" + encodeURIComponent(back);
+    fetch(url, { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (html) {
+        body.innerHTML = html;
+        // After a search, keep typing where you were.
+        var box = body.querySelector("[data-focus]");
+        if (box) { box.focus(); var end = box.value.length; try { box.setSelectionRange(end, end); } catch (err) {} }
+      })
+      .catch(function () { if (fallback) { window.location = fallback; } else { body.innerHTML = '<p class="field-error">Could not load this. Please try again.</p>'; } });
+  }
+  document.addEventListener("click", function (e) {
+    var seat = e.target.closest("[data-pick]");
+    if (!seat || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    load(seat.dataset.pick, seat.href);
+  });
+  // A form marked data-load (the "Check" step of adding a program) fills the pop-up
+  // with its answer instead of leaving the page.
+  dialog.addEventListener("submit", function (e) {
+    var form = e.target.closest("form[data-load]");
+    if (!form) return;
+    e.preventDefault();
+    var query = new URLSearchParams(new FormData(form));
+    query.delete("next");
+    load(form.action + "?" + query.toString());
+  });
+  // The search box searches as you type, after a short pause.
+  var typing = null;
+  dialog.addEventListener("input", function (e) {
+    var box = e.target.closest("input[data-live]");
+    if (!box) return;
+    clearTimeout(typing);
+    typing = setTimeout(function () {
+      var form = box.form, query = new URLSearchParams(new FormData(form));
+      query.delete("next");
+      load(form.action + "?" + query.toString());
+    }, 350);
+  });
+  dialog.addEventListener("click", function (e) {
+    if (e.target === dialog || e.target.closest("[data-close]")) dialog.close();
+  });
+  // Placing or sending reloads the page; come back to the same spot, not the top.
+  // A pop-up marked data-reopen (a program's seats) opens again afterwards, so the next
+  // seat can be filled without hunting for the program.
+  var key = "plan-scroll:" + window.location.pathname + window.location.search;
+  var reopenKey = "plan-reopen:" + window.location.pathname + window.location.search;
+  document.addEventListener("submit", function (e) {
+    if (e.defaultPrevented) return;
+    if (!dialog.contains(e.target) && !e.target.closest("[data-keep-scroll]")) return;
+    try {
+      sessionStorage.setItem(key, String(window.scrollY));
+      var again = e.target.closest("[data-reopen]");
+      if (again && dialog.contains(e.target)) sessionStorage.setItem(reopenKey, again.dataset.reopen);
+    } catch (err) {}
+  });
+  try {
+    var y = sessionStorage.getItem(key);
+    if (y !== null) { sessionStorage.removeItem(key); window.scrollTo(0, parseInt(y, 10) || 0); }
+    var url = sessionStorage.getItem(reopenKey);
+    if (url !== null) { sessionStorage.removeItem(reopenKey); load(url); }
+  } catch (err) {}
+})();
+</script>

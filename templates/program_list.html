@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Programs — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Programs</h1>
+  {% if can_add or me.can_staff %}<p>
+    {% if can_add %}<a class="btn btn-primary" href="{% url 'add_programs' %}">Add programs</a>{% endif %}
+    {% if me.can_staff %}<a class="btn" href="{% url 'monthly_schedule' %}">Monthly schedule for centres</a>{% endif %}
+  </p>{% endif %}
+  <p>{{ total }} matching {% if selected.when == 'upcoming' %}upcoming{% elif selected.when == 'past' %}past{% else %}total{% endif %}.</p>
+</div>
+
+<div class="card">
+  <form class="filters" method="get">
+    <div class="field">
+      <label for="q">Search</label>
+      <input type="search" id="q" name="q" value="{{ selected.q }}" placeholder="Program, centre or venue">
+    </div>
+    <div class="field">
+      <label for="when">When</label>
+      <select id="when" name="when">
+        <option value="upcoming" {% if selected.when == 'upcoming' %}selected{% endif %}>Upcoming</option>
+        <option value="past" {% if selected.when == 'past' %}selected{% endif %}>Past</option>
+        <option value="all" {% if selected.when == 'all' %}selected{% endif %}>All</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        <option value="">Any</option>
+        {% for value, label in statuses %}
+          <option value="{{ value }}" {% if selected.status == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="category">Category</label>
+      <select id="category" name="category">
+        <option value="">Any</option>
+        {% for category in categories %}
+          <option value="{{ category.pk }}" {% if selected.category == category.pk|stringformat:"s" %}selected{% endif %}>{{ category.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if regions %}
+    <div class="field">
+      <label for="region">Region</label>
+      <select id="region" name="region">
+        <option value="">All mine</option>
+        {% for region in regions %}
+          <option value="{{ region.pk }}" {% if selected.region == region.pk|stringformat:"s" %}selected{% endif %}>{{ region.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    <div class="field">
+      <label for="centre">Centre</label>
+      <select id="centre" name="centre">
+        <option value="">Any</option>
+        {% for centre in centres %}
+          <option value="{{ centre.pk }}" {% if selected.centre == centre.pk|stringformat:"s" %}selected{% endif %}>{{ centre.name }}{% if regions and centre.region %} · {{ centre.region.name }}{% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="btn btn-primary" type="submit">Filter</button>
+    <a class="btn" href="{% url 'program_list' %}">Clear</a>
+  </form>
+
+  {% if page.object_list %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="nowrap">Dates</th>
+            <th>Program</th>
+            <th>Centre</th>
+            <th>Venue</th>
+            <th>Language</th>
+            <th>Status</th>
+            <th class="num">Teachers</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for program in page.object_list %}
+            <tr>
+              <td class="nowrap">
+                {{ program.start_date|date:"j M Y" }}
+                {% if program.end_date != program.start_date %}
+                  <span class="sub">to {{ program.end_date|date:"j M Y" }}</span>
+                {% endif %}
+              </td>
+              <td>
+                <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a>
+                <span class="sub">{{ program.program_type.category.name }}</span>
+              </td>
+              <td>{{ program.centre.name|default:"&mdash;" }}</td>
+              <td>{{ program.venue.name|default:"&mdash;" }}</td>
+              <td>{{ program.language.name|default:"&mdash;" }}</td>
+              <td><span class="pill status-{{ program.status }}">{{ program.get_status_display }}</span></td>
+              <td class="num">{{ program.staffing_summary }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page.has_other_pages %}
+      <div class="card-foot">
+        <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+        <span class="right inline">
+          {% if page.has_previous %}
+            <a class="btn btn-small" href="?{{ request.GET.urlencode }}&page={{ page.previous_page_number }}">Previous</a>
+          {% endif %}
+          {% if page.has_next %}
+            <a class="btn btn-small" href="?{{ request.GET.urlencode }}&page={{ page.next_page_number }}">Next</a>
+          {% endif %}
+        </span>
+      </div>
+    {% endif %}
+  {% else %}
+    <div class="empty">No programs match those filters.</div>
+  {% endif %}
+</div>
+{% endblock %}

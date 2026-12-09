@@ -1,0 +1,29 @@
+{% comment %} Keeps a grid's month row in sight while the page scrolls down: it slides the header
+   cells to sit just under the top bar. Plain CSS "sticky" cannot do this because the grid's
+   box scrolls sideways. Without JavaScript the header simply scrolls with the page. {% endcomment %}
+<script>
+(function () {
+  var wraps = document.querySelectorAll(".year-wrap");
+  var bar = document.querySelector(".masthead");
+  if (!wraps.length) return;
+  var queued = false;
+  function place() {
+    queued = false;
+    var top = bar ? bar.getBoundingClientRect().bottom : 0;
+    wraps.forEach(function (wrap) {
+      var head = wrap.querySelector("thead");
+      if (!head) return;
+      var box = wrap.getBoundingClientRect();
+      var room = box.height - head.offsetHeight * 2;
+      var shift = Math.max(0, Math.min(top - box.top, room));
+      var value = shift > 0 ? "translateY(" + shift + "px)" : "";
+      head.querySelectorAll("th, td").forEach(function (cell) { cell.style.transform = value; });
+      head.classList.toggle("is-floating", shift > 0);
+    });
+  }
+  function queue() { if (!queued) { queued = true; requestAnimationFrame(place); } }
+  window.addEventListener("scroll", queue, { passive: true });
+  window.addEventListener("resize", queue);
+  place();
+})();
+</script>

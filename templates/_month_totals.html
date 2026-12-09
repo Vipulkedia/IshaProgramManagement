@@ -1,0 +1,13 @@
+{% comment %} The two totals rows, sitting under the month row so they stay in sight while
+   scrolling. Needs: months, current_month; trailing (optional) = how many cells follow
+   the months, for the Teacher view's target columns. {% endcomment %}
+<tr class="yg-totals">
+  <th class="yg-name" scope="row">Programs</th>
+  {% for m in months %}<td class="yg-cell{% if m.first == current_month %} is-now{% endif %}{% if m.first.month == 4 and not forloop.first %} fy-start{% endif %}">{{ m.programs|default:"·" }}</td>{% endfor %}
+  {% if trailing %}<td colspan="{{ trailing }}"></td>{% endif %}
+</tr>
+<tr class="yg-totals">
+  <th class="yg-name" scope="row" title="Required seats on programs not yet over. Tap a number to plan that month.">Seats still empty</th>
+  {% for m in months %}<td class="yg-cell{% if m.empty_seats %} has-gap{% endif %}{% if m.first == current_month %} is-now{% endif %}{% if m.first.month == 4 and not forloop.first %} fy-start{% endif %}">{% if m.empty_seats %}<a href="{% url 'plan' %}?month={{ m.first|date:'Y-m' }}">{{ m.empty_seats }}</a>{% else %}·{% endif %}</td>{% endfor %}
+  {% if trailing %}<td colspan="{{ trailing }}"></td>{% endif %}
+</tr>

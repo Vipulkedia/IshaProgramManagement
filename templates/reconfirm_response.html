@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}New dates — Isha{% endblock %}
+
+{% block content %}
+{% with program=assignment.teacher_slot.program %}
+<div class="page-head">
+  <h1>{{ program.program_type.name }}</h1>
+  <p>
+    Now {{ program.start_date|date:"j F Y" }}{% if program.end_date != program.start_date %} to {{ program.end_date|date:"j F Y" }}{% endif %}
+    {% if program.centre %} &middot; {{ program.centre.name }}{% endif %}
+  </p>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    {% if asking %}
+      <p>Namaskaram {{ assignment.teacher.person.full_name }}.</p>
+      {% if assignment.awaiting_reconfirm %}
+        <p>The dates of this program have changed. You are telling us that you
+          <strong>{% if can_come %}can still come{% else %}cannot come on the new dates{% endif %}</strong>.</p>
+        <form method="post">
+          {% csrf_token %}
+          <button class="btn btn-primary" type="submit">
+            {% if can_come %}Yes, I can still come{% else %}No, free my place{% endif %}
+          </button>
+        </form>
+      {% else %}
+        <p>There is nothing waiting on your answer for this program.</p>
+      {% endif %}
+    {% else %}
+      <p>{{ reply }}</p>
+      <p class="muted">You may close this page.</p>
+    {% endif %}
+  </div>
+</div>
+{% endwith %}
+{% endblock %}

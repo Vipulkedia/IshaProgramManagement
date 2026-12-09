@@ -1,0 +1,41 @@
+{
+  "source": "Hex values taken from isha.sadhguru.org (Inner Engineering page) stylesheets. Same values as colours.css.",
+  "rules": [
+    "The palette is entirely warm. Do not introduce cool greys or pure black.",
+    "Saffron is the one primary accent. Use it sparingly, for actions and highlights.",
+    "Body text is ink on paper, not black on white."
+  ],
+  "brand": {
+    "saffron":      { "hex": "#cf4520", "use": "Primary accent: buttons, links, highlights" },
+    "saffron-mid":  { "hex": "#d04723", "use": "Slight variant of saffron" },
+    "saffron-deep": { "hex": "#892a16", "use": "Hover and pressed states" },
+    "saffron-tint": { "hex": "#fbeee8", "use": "Soft saffron background" },
+    "gold":         { "hex": "#cca146", "use": "Secondary accent; the icons are drawn in this" },
+    "gold-deep":    { "hex": "#8a6212", "use": "Gold dark enough for text" },
+    "gold-tint":    { "hex": "#fbf2dd", "use": "Soft gold background" }
+  },
+  "surfaces": {
+    "paper":        { "hex": "#faf7f0", "use": "Page background" },
+    "surface":      { "hex": "#ffffff", "use": "Cards sitting on the paper" },
+    "sand":         { "hex": "#f5f1e9", "use": "Quiet fills, table heads, hovers" },
+    "stone":        { "hex": "#e4ded4", "use": "Hairlines" },
+    "stone-strong": { "hex": "#d4c9b4", "use": "Control borders" }
+  },
+  "ink": {
+    "ink":          { "hex": "#28231e", "use": "Body text" },
+    "ink-soft":     { "hex": "#464038", "use": "Strong secondary text" },
+    "ink-quiet":    { "hex": "#676055", "use": "Secondary text" },
+    "ink-faint":    { "hex": "#8a806f", "use": "Hints, placeholders" }
+  },
+  "state": {
+    "ok":           { "hex": "#3d7a5a", "tint": "#e9f2ec", "line": "#c3ddcd" },
+    "warn":         { "hex": "#8a6212", "tint": "#fbf2dd", "line": "#ecdcb4" },
+    "danger":       { "hex": "#a3291a", "tint": "#f9e9e4", "line": "#eecabf" },
+    "teal":         { "hex": "#3f8891", "tint": "#e8f1f2", "line": "#c8dee1", "note": "#4a9ca6 on the Isha page, darkened for text contrast" }
+  },
+  "fonts": {
+    "sans":  ["Mukta", "Mukta Malar", "Open Sans", "system-ui", "sans-serif"],
+    "serif": ["Merriweather", "Georgia", "serif"],
+    "note": "Isha's real font is Fedra (Typotheque, paid, not included). These are free stand-ins; files are in ../fonts/."
+  }
+}

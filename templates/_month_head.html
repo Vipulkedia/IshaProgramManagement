@@ -1,0 +1,10 @@
+{% comment %} One month header on the Teacher or Centre grid. The first and last carry the
+   arrows that slide the twelve months; the year shows on the first month and on January,
+   and April starts a new financial year with a line. {% endcomment %}
+<th class="yg-month{% if m.first == current_month %} is-now{% endif %}{% if m.first.month == 4 and not first %} fy-start{% endif %}">
+  <span class="yg-head">
+    {% if first %}<a class="yg-arrow" href="?{{ earlier }}" title="Three months earlier" aria-label="Three months earlier">&lsaquo;</a>{% endif %}
+    <span>{{ m.first|date:"M" }}{% if m.first.month == 1 or first %}<span class="yg-year">{{ m.first|date:"Y" }}</span>{% endif %}</span>
+    {% if last %}<a class="yg-arrow" href="?{{ later }}" title="Three months later" aria-label="Three months later">&rsaquo;</a>{% endif %}
+  </span>
+</th>

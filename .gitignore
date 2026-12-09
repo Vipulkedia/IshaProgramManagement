@@ -1,0 +1,43 @@
+# Machine-generated — rebuilt by the commands in README.md, never worth saving.
+.venv/
+__pycache__/
+*.py[cod]
+staticfiles/
+.DS_Store
+
+# Secrets.
+.env
+
+# Reference material, not source. A saved copy of isha.sadhguru.org's Inner Engineering
+# page, kept locally while designing. It is Isha's own content plus third-party scripts
+# and photographs of named individuals — none of which belongs in this repository. The
+# design decisions it informed are recorded in README.md and in static/css/app.css.
+# It now lives under brand/reference/.
+brand/reference/
+
+# ---------------------------------------------------------------------------
+# The region's workbooks are committed, contact details and all.
+#
+# They carry teachers' names, email addresses and phone numbers. The region
+# asked for them to be versioned anyway (2026-08-06), on the grounds that the
+# repository is private and the mappings are worth keeping alongside the code
+# that reads them. Worth knowing what that means: once pushed, a copy sits on
+# GitHub's servers, and deleting a file later does not remove it from history.
+#
+# The database is committed too (2026-12-04, at go-live), along with the
+# newest backup and the test sandbox in backups/. Same reasoning: the repository
+# is private, and the data took months of hand-correcting to get right. Older
+# backups go in delete/ and stay out.
+# ---------------------------------------------------------------------------
+
+# Intermediate saves made while the mappings were being corrected by hand. The
+# corrected workbooks are committed; these half-way copies are not worth it.
+*(backup before*.xlsx
+data/migration-worksheets/*.csv
+
+# Old copies and leftovers waiting to be thrown away.
+delete/
+
+# Backups taken before each go-live session (Dec 2026). They still hold the test
+# logins and the old sign-in sessions that Session E removed, so they stay local.
+backups/db.sqlite3.backup-before-session-*

@@ -1,0 +1,418 @@
+{% extends "base.html" %}
+{% block title %}{{ program.program_type.name }} — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>{{ program.program_type.name }}</h1>
+  <p>
+    {{ program.program_type.category.name }} &middot;
+    {{ program.start_date|date:"j F Y" }}{% if program.end_date != program.start_date %} to {{ program.end_date|date:"j F Y" }}{% endif %}
+    {% if program.centre %} &middot; {{ program.centre.name }}{% endif %}
+  </p>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>Details</h2>
+    <span class="note">
+      <span class="pill status-{{ program.status }}">{{ program.get_status_display }}</span>
+      {% if program.status != 'cancelled' %}
+        {# Venue and teachers can arrive in either order, so each has its own tick. #}
+        <span class="pill {% if ticks.venue %}pill-ok{% else %}pill-quiet{% endif %}">Venue {% if ticks.venue %}&#10003;{% else %}&ndash;{% endif %}</span>
+        <span class="pill {% if ticks.teachers %}pill-ok{% else %}pill-quiet{% endif %}">Teachers {% if ticks.teachers %}&#10003;{% else %}&ndash;{% endif %}</span>
+      {% endif %}
+      {% if can_local %}<a class="btn btn-small {% if not ticks.venue %}btn-primary{% endif %}" href="{% url 'program_local' program.pk %}">{% if ticks.venue %}Venue &amp; details{% else %}Add the venue{% endif %}</a>{% endif %}
+      {% if me.is_admin %}<a class="btn btn-small" href="/admin/core/program/{{ program.pk }}/change/">Edit</a>{% endif %}
+      {% if needs_closing and can_cancel %}
+        <form method="post" action="{% url 'close_program' program.pk %}" style="display:inline">
+          {% csrf_token %}
+          <button class="btn btn-small" type="submit">It ran — mark completed</button>
+        </form>
+      {% endif %}
+      {% if can_cancel %}
+        <form method="post" action="{% url 'cancel_program' program.pk %}" style="display:inline"
+              onsubmit="return confirm('Cancel this program? Its teachers will be freed and told.');">
+          {% csrf_token %}
+          <button class="btn btn-small" type="submit">Cancel program</button>
+        </form>
+      {% endif %}
+    </span>
+  </div>
+  {% if needs_closing %}
+    <div class="card-body">
+      <p class="muted">Its last day has passed, but it was never weblisted, so the system has not marked it completed. If it ran, mark it completed; if it never happened, cancel it.</p>
+    </div>
+  {% endif %}
+  <div class="card-body">
+    <div class="two-col">
+      <dl class="definition">
+        <dt>Centre</dt><dd>{{ program.centre.name|default:"Not set — region-wide or online" }}</dd>
+        <dt>Venue</dt>
+        <dd>
+          {{ program.venue.name|default:"Not confirmed yet" }}
+          {% if program.venue.address %}<span class="sub">{{ program.venue.address }}</span>{% endif %}
+          {% if program.venue.maps_url %}<a href="{{ program.venue.maps_url }}" target="_blank" rel="noopener">Open in maps</a>{% endif %}
+          {% if program.venue.hall_capacity %}<span class="sub">holds {{ program.venue.hall_capacity }}</span>{% endif %}
+        </dd>
+        <dt>Coordinators</dt>
+        <dd>
+          {% for row in program.coordinators.all %}{{ row.person.full_name }}{% if row.person.whatsapp_number %} &middot; {{ row.person.whatsapp_number }}{% endif %}{% if not forloop.last %}<br>{% endif %}
+          {% empty %}<span class="muted">Not named yet</span>{% endfor %}
+        </dd>
+        <dt>Enrolment meeting</dt><dd>{{ program.enrolment_meeting_date|date:"j M Y"|default:"Not set" }}</dd>
+        <dt>Support email</dt><dd>{{ program.support_email|default:"Not set" }}</dd>
+        <dt>Language</dt><dd>{{ program.language.name|default:"Not set" }}</dd>
+        <dt>Days</dt><dd>{{ program.duration_days }}</dd>
+      </dl>
+      <dl class="definition">
+        <dt>Teachers</dt><dd>{{ program.staffing_summary }} slots filled</dd>
+        <dt>Expected</dt><dd>{{ program.expected_participants|default:"Not set" }}</dd>
+        <dt>Registrations</dt>
+        <dd>
+          {% if registration %}
+            {{ registration.registered|default:"—" }} registered,
+            {{ registration.attended|default:"—" }} attended
+          {% else %}No figures from the Foundation yet{% endif %}
+        </dd>
+        <dt>Event link</dt>
+        <dd>{% if program.event_link %}<a href="{{ program.event_link }}" target="_blank" rel="noopener">Open listing</a>{% else %}Not weblisted{% endif %}</dd>
+      </dl>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>Milestones</h2>
+    <span class="note">due dates counted back from {{ program.start_date|date:"j M Y" }}</span>
+  </div>
+  {% if stages %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Milestone</th>
+            <th class="nowrap">Due</th>
+            <th>Status</th>
+            <th>Owner</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for stage in stages %}
+            <tr>
+              <td>{{ stage.process_stage.name }}</td>
+              <td class="nowrap">{{ stage.due_date|date:"j M Y"|default:"—" }}</td>
+              <td>
+                {% if stage.status == 'done' %}
+                  <span class="pill pill-ok">Done</span>
+                  {% if stage.completed_at %}<span class="sub">{{ stage.completed_at|date:"j M Y" }}{% if stage.completed_by %} by {{ stage.completed_by.full_name }}{% endif %}</span>{% endif %}
+                {% elif stage.days_remaining is not None and stage.days_remaining < 0 %}
+                  <span class="pill pill-danger">{{ stage.days_remaining|cut:"-" }} days late</span>
+                {% else %}
+                  <span class="pill pill-{{ stage.urgency }}">Still to do</span>
+                {% endif %}
+              </td>
+              <td>{% if stage.owner_names %}{{ stage.owner_names|join:", " }}{% else %}<span class="muted">not set</span>{% endif %}</td>
+              <td class="num">
+                {% if can_edit %}
+                  <form method="post" action="{% url 'toggle_stage' stage.pk %}">
+                    {% csrf_token %}
+                    <button class="btn btn-small" type="submit">
+                      {% if stage.status == 'done' %}Undo{% else %}Mark done{% endif %}
+                    </button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">No milestones — this category has no deadline rules.</div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>Program brief</h2>
+    <span class="note">
+      {% if brief_circulated %}{{ brief_confirmed }} of {{ brief|length }} confirmed{% else %}not circulated yet{% endif %}
+      {% if can_staff %}
+        <form method="post" action="{% url 'circulate_brief' program.pk %}" style="display:inline">
+          {% csrf_token %}
+          <button class="btn btn-small" type="submit">
+            {% if brief_circulated %}Send to anyone new &amp; refresh{% else %}Circulate the brief{% endif %}
+          </button>
+        </form>
+      {% endif %}
+    </span>
+  </div>
+  {% if brief %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Role</th><th>Name</th><th>Sent by</th><th>Standing</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for row in brief %}
+            <tr>
+              <td>{{ row.role_label }}</td>
+              <td>
+                {{ row.person.full_name }}
+                {% if row.person.whatsapp_number %}<span class="sub">{{ row.person.whatsapp_number }}</span>{% endif %}
+              </td>
+              <td>
+                {% if row.circulated_at %}
+                  {{ row.get_copy_channel_display }}
+                  <span class="sub">{{ row.circulated_at|date:"j M, H:i" }}</span>
+                {% else %}
+                  <span class="muted">not sent</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if row.standing == 'confirmed' %}
+                  <span class="pill pill-ok">Confirmed</span>
+                  <span class="sub">{{ row.responded_at|date:"j M, H:i" }} by {{ row.get_response_channel_display|lower }}</span>
+                {% elif row.standing == 'problem' %}
+                  <span class="pill pill-danger">Problem</span>
+                  <span class="sub">{{ row.note|default:"no detail given" }}</span>
+                {% else %}
+                  <span class="pill pill-warn">Yet to confirm</span>
+                {% endif %}
+              </td>
+              <td class="num">
+                {% if row.standing != 'confirmed' and can_staff %}
+                  <form method="post" action="{% url 'record_brief_answer' row.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="decision" value="confirm">
+                    <button class="btn btn-small" type="submit">Confirm for them</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="card-body">
+      <p class="muted">
+        Everyone here holds the same card. When one of them confirms, every other copy is
+        rewritten within a second — nobody is notified about somebody else's answer, they
+        simply see it next time they look. Answers taken over the phone can be entered here
+        and travel the same way.
+      </p>
+    </div>
+  {% else %}
+    <div class="empty">
+      Nobody has been written to yet. Circulating sends every teacher and coordinator on
+      this program the same card — dates, venue, map link, and everyone's name and number —
+      with a Confirm button that updates all the other copies.
+      {% if brief_expected %}{{ brief_expected }} people would receive it.
+      {% else %}No teachers or coordinators are on this program yet, so there is nobody to send it to.{% endif %}
+    </div>
+  {% endif %}
+</div>
+
+<div class="two-col">
+  <div class="card">
+    <div class="card-head">
+      <h2>Teachers</h2>
+      {% if can_staff and drafts %}
+        <form method="post" action="{% url 'send_program' program.pk %}" style="display:inline">
+          {% csrf_token %}
+          <button class="btn btn-small btn-primary" type="submit" title="Each drafted Ishanga is asked, on Telegram and by email">Send all {{ drafts }} draft{{ drafts|pluralize }}</button>
+        </form>
+      {% endif %}
+    </div>
+    {% if slots %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Role</th><th>Needs</th><th>Assigned</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for slot in slots %}
+              <tr>
+                <td>
+                  {{ slot.get_role_display }}
+                  {% if not slot.is_required %}<span class="sub">extra seat</span>{% endif %}
+                </td>
+                <td>{{ slot.required_training.name|default:"—" }}</td>
+                <td>
+                  {% for assignment in slot.live_assignments %}
+                    <a class="row-link" href="{% url 'teacher_detail' assignment.teacher.pk %}">{{ assignment.teacher.person.full_name }}</a>
+                    {% if assignment.awaiting_reconfirm %}<span class="pill pill-warn">asked to confirm the new dates</span>{% endif %}
+                    {% if assignment.did_not_attend %}<span class="pill pill-danger">did not attend</span>{% endif %}
+                    {% if is_past and can_mark_attendance %}
+                      <form method="post" action="{% url 'toggle_attendance' assignment.pk %}" style="display:inline">
+                        {% csrf_token %}
+                        <button class="btn btn-small" type="submit">{% if assignment.did_not_attend %}They did attend{% else %}Did not attend{% endif %}</button>
+                      </form>
+                    {% endif %}
+                    {% if can_staff and not is_past %}
+                      <details class="inline-form">
+                        <summary class="btn btn-small">Take off</summary>
+                        <form method="post" action="{% url 'remove_assignment' assignment.pk %}">
+                          {% csrf_token %}
+                          <input type="text" name="reason" required maxlength="300" placeholder="Why? (kept in the history)">
+                          <button class="btn btn-small" type="submit">Take {{ assignment.teacher.person.full_name }} off</button>
+                        </form>
+                      </details>
+                    {% endif %}
+                  {% empty %}
+                    {% if slot.open_invitations %}
+                      {% for invitation in slot.open_invitations %}
+                        {% if invitation.is_draft %}
+                          <span class="pill pill-quiet">draft: {{ invitation.teacher.person.full_name }}</span>
+                          <span class="sub">not sent yet</span>
+                          {% if can_staff %}{% include "_send_invite.html" with inv=invitation next=request.get_full_path %}{% endif %}
+                        {% else %}
+                          <span class="pill pill-warn">asked {{ invitation.teacher.person.full_name }}</span>
+                          <span class="sub">waiting for a reply</span>
+                        {% endif %}
+                      {% endfor %}
+                    {% elif slot.unresolved_teacher_name %}
+                      <span class="pill pill-warn">{{ slot.unresolved_teacher_name }}</span>
+                      <span class="sub">name from the old sheet, not matched</span>
+                    {% else %}
+                      <span class="muted">Nobody yet</span>
+                    {% endif %}
+                  {% endfor %}
+                </td>
+                <td class="num">
+                  {% if not slot.live_assignments and can_staff %}
+                    <a class="btn btn-small" href="{% url 'slot_detail' slot.pk %}">Find a teacher</a>
+                    {% if seats_can_change and not slot.open_invitations %}
+                      <form method="post" action="{% url 'remove_seat' slot.pk %}" style="display:inline">
+                        {% csrf_token %}
+                        <button class="btn btn-small" type="submit" title="Remove this seat">&times;</button>
+                      </form>
+                    {% endif %}
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty">No teacher slots set up for this program.</div>
+    {% endif %}
+    {% if can_staff and seats_can_change %}
+      <form method="post" action="{% url 'add_seat' program.pk %}" class="card-body seat-add">
+        {% csrf_token %}
+        <label for="role">Add a seat</label>
+        <select id="role" name="role">
+          {% for value, label in seat_roles %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-small" type="submit">Add</button>
+        <span class="sub">Added conducting and supporting seats count towards &ldquo;Staffed&rdquo;. Observing and monitoring seats never leave the program short.</span>
+      </form>
+    {% endif %}
+  </div>
+
+  {% if jobs or can_add_jobs %}
+    <div class="card">
+      <div class="card-head">
+        <h2>Support jobs</h2>
+        <span class="note">online, after or around the program — they count towards the online target</span>
+      </div>
+      {% for job in jobs %}
+        <div class="card-body job">
+          <h3>{{ job.label }} <span class="sub">{{ job.start_date|date:"j M" }}{% if job.end_date != job.start_date %} – {{ job.end_date|date:"j M Y" }}{% endif %}{% if job.is_over %} · over{% endif %}</span></h3>
+          {% if job.is_group %}
+            <form method="post" action="{% url 'job_participants' job.pk %}" class="inline-form">
+              {% csrf_token %}
+              <label>Participants <input type="number" name="participants" min="0" value="{{ job.participants|default_if_none:'' }}" style="width:90px"></label>
+              <button class="btn btn-small" type="submit">Save</button>
+              <span class="sub">one Ishanga per 30, at least one</span>
+            </form>
+            {% if job.member %}<p class="sub">Also in the group: {{ job.member.person.full_name }} (conducting the program — not asked)</p>{% endif %}
+          {% endif %}
+          <table>
+            <tbody>
+              {% for slot in job.seat_rows %}
+                <tr>
+                  <td>{{ slot.get_role_display }} <span class="sub">{{ slot.required_training.name|default:"" }}</span></td>
+                  <td>
+                    {% for assignment in slot.live_assignments %}
+                      <a class="row-link" href="{% url 'teacher_detail' assignment.teacher.pk %}">{{ assignment.teacher.person.full_name }}</a>
+                      {% if not job.is_over %}
+                        <details class="inline-form">
+                          <summary class="btn btn-small">Take off</summary>
+                          <form method="post" action="{% url 'remove_assignment' assignment.pk %}">
+                            {% csrf_token %}
+                            <input type="text" name="reason" required maxlength="300" placeholder="Why? (kept in the history)">
+                            <button class="btn btn-small" type="submit">Take {{ assignment.teacher.person.full_name }} off</button>
+                          </form>
+                        </details>
+                      {% endif %}
+                    {% empty %}
+                      {% for invitation in slot.open_invitations %}
+                        {% if invitation.is_draft %}<span class="pill pill-quiet">draft: {{ invitation.teacher.person.full_name }}</span>
+                          {% include "_send_invite.html" with inv=invitation next=request.get_full_path %}
+                        {% else %}<span class="pill pill-warn">asked {{ invitation.teacher.person.full_name }}</span>{% endif %}
+                      {% empty %}<span class="muted">Nobody yet</span>{% endfor %}
+                    {% endfor %}
+                  </td>
+                  <td class="num">{% if not slot.live_assignments and not job.is_over %}<a class="btn btn-small" href="{% url 'slot_detail' slot.pk %}">Find an Ishanga</a>{% endif %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endfor %}
+      {% if can_add_jobs %}
+        <form method="post" action="{% url 'add_jobs' program.pk %}" class="card-body">
+          {% csrf_token %}
+          <button class="btn btn-small" type="submit">Add the support jobs</button>
+          <span class="sub">The WhatsApp group{% if program.program_type.name == 'IEO' %}, the Pre-Step 7 webinar and group, and Step 7 proctoring{% endif %}, with their seats.</span>
+        </form>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-head"><h2>Days</h2><span class="note">attendance headcount</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th class="num">Attended</th></tr></thead>
+        <tbody>
+          {% for session in sessions %}
+            <tr>
+              <td>{{ session.session_date|date:"D j M Y" }}</td>
+              <td class="num">
+                {% if session.attendance %}{{ session.attendance.attendee_count }}
+                {% else %}<span class="muted">not recorded</span>{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% if events %}
+  <div class="card">
+    <div class="card-head"><h2>Staffing history</h2><span class="note">who was placed, asked, and why anybody came off</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>When</th><th>What</th><th>Who</th><th>Why</th><th>By</th></tr></thead>
+        <tbody>
+          {% for event in events %}
+            <tr>
+              <td class="nowrap">{{ event.at|date:"j M, g:i a" }}</td>
+              <td>{% if event.kind == 'emergency' %}<span class="pill pill-danger">{{ event.get_kind_display }}</span>{% else %}{{ event.get_kind_display }}{% endif %}</td>
+              <td>{{ event.teacher.person.full_name|default:"—" }}</td>
+              <td>{{ event.note|default:"" }}</td>
+              <td>{{ event.by.full_name|default:"" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Monthly schedule — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Monthly schedule &middot; {{ month|date:"F Y" }}</h1>
+  <p>
+    <a class="btn btn-small" href="?month={{ previous|date:'Y-m' }}">&larr; {{ previous|date:"M" }}</a>
+    <a class="btn btn-small" href="?month={{ following|date:'Y-m' }}">{{ following|date:"M" }} &rarr;</a>
+    One message per centre to its representatives, with everyone <strong>confirmed</strong>. Drafts and unanswered requests are never shown.
+  </p>
+  {% if rows %}
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+      <input type="hidden" name="centre" value="all">
+      <button class="btn btn-primary" type="submit">Send to every centre below</button>
+    </form>
+  {% endif %}
+</div>
+
+{% for row in rows %}
+  <div class="card">
+    <div class="card-head">
+      <h2>{{ row.centre.name }}</h2>
+      <span class="note">
+        {% if row.reps %}to {% for p in row.reps %}{{ p.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}no centre representative on file{% endif %}
+        {% if row.reps %}
+          <form method="post" style="display:inline">
+            {% csrf_token %}
+            <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+            <input type="hidden" name="centre" value="{{ row.centre.pk }}">
+            <button class="btn btn-small" type="submit">Send</button>
+          </form>
+        {% endif %}
+      </span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th>Program</th><th>Confirmed</th></tr></thead>
+        <tbody>
+          {% for item in row.schedule %}
+            <tr>
+              <td class="nowrap">{{ item.program.start_date|date:"D j M" }}</td>
+              <td><a class="row-link" href="{% url 'program_detail' item.program.pk %}">{{ item.program.program_type.name }}</a>{% if item.program.venue %}<span class="sub">{{ item.program.venue.name }}</span>{% endif %}</td>
+              <td>{% for line in item.people %}{{ line }}<br>{% empty %}<span class="muted">Nobody confirmed yet</span>{% endfor %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% empty %}
+  <div class="empty">No programs at your centres in {{ month|date:"F Y" }}.</div>
+{% endfor %}
+{% endblock %}

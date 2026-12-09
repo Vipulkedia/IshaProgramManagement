@@ -1,0 +1,25 @@
+the "slots" addition and deletion should also be part of the "Plan" tab itself, which is to say that we know that for any given program we have default slots, so when on the plan tab, the coordinator should have the option to add or remove more slots, for e.g. that a IE program has only 1+2 default slots for conducting and supporting, but a coordinator might want to staff more or less teachers in the same program. 
+
+also with this change, it is obvious that while adding a program, we no longer need to select slots to open, we have to open default slots automatically and rest of the djustments can anyway happen by the staffing coordinator on the "plan" tab
+
+
+
+I believe we have quiet a few dataset pending, I remember that we had to give you default slot for each program, teacher and training details.
+Tell me all the data that you need from me grouped by category for e.g. Teacher: Name, phone, email, trainings taken, training date etc.
+
+
+in the plan tab, annual tab, Instead of having two rows for same program, we can have one row for each program and "conducting" or "supporting" as an option
+
+"month" tab - more then one month selection AND weekly view program-wise
+
+
+
+
+logins needed: (level of access to be defined later)
+1. admin
+2. program scheduling all 
+3. program scheduling some (defined by admin asto which programs scheduling this role has access to) 
+4. staffing all
+5. staffing some (defined by admin which programs this role can staff)
+6. CR login
+7. Teacher/Ishanga login

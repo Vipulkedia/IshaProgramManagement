@@ -43,6 +43,7 @@ urlpatterns = [
     path("programs/<int:pk>/", views.program_detail, name="program_detail"),
     path("programs/<int:pk>/brief/", views.circulate_brief, name="circulate_brief"),
     path("programs/<int:pk>/cancel/", views.cancel_program, name="cancel_program"),
+    path("programs/<int:pk>/bring-back/", views.restore_program, name="restore_program"),
     path("programs/<int:pk>/close/", views.close_program, name="close_program"),
     path("programs/<int:pk>/details/", views.program_local, name="program_local"),
     path("programs/<int:pk>/send/", views.send_program, name="send_program"),

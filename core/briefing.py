@@ -30,6 +30,7 @@ import logging
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from . import channels, notify, wording
@@ -531,18 +532,33 @@ def retire(recipient):
     recipient.delete()
 
 
-def circulate(program):
+def circulate(program, missed_only=False):
     """Send the brief to everyone on it, and bring existing copies up to date.
 
     Safe to run again: people who already hold a card have it refreshed rather than
     receiving a second one. That is what makes it usable after a teacher is swapped or
     a venue is finally confirmed — run it again and every copy tells the new truth.
+
+    ``missed_only`` is the regular run catching up after an outage: it sends only to
+    people it already tried and failed to reach, never to somebody added since — that
+    stays a coordinator's call — and leaves the roster alone.
     """
-    current, departed = sync_recipients(program)
+    if missed_only:
+        current = [
+            row
+            for row in program.brief_recipients.select_related("person")
+            if row.tried_at and not row.circulated_at and row.person.is_active
+        ]
+        departed = []
+        on_roster = {row["person"].pk for row in roster(program) if row["person"]}
+        current = [row for row in current if row.person_id in on_roster]
+    else:
+        current, departed = sync_recipients(program)
     for recipient in departed:
         retire(recipient)
 
-    marks = {recipient.person_id: recipient for recipient in current}
+    everyone = program.brief_recipients.all() if missed_only else current
+    marks = {recipient.person_id: recipient for recipient in everyone}
     summary = {"sent": 0, "refreshed": 0, "unreachable": 0, "failed": 0, "people": len(current)}
 
     for recipient in current:
@@ -552,11 +568,17 @@ def circulate(program):
         # post a fresh brief to every email recipient on every run.
         if recipient.circulated_at:
             continue
+        recipient.tried_at = timezone.now()
+        recipient.save(update_fields=["tried_at"])
         try:
             send_card(recipient, marks)
         except Undeliverable as exc:
             summary["unreachable"] += 1
             logger.info("brief: no way to reach %s — %s", recipient.person, exc)
+            # No address on file is not an outage: trying again every few minutes would
+            # change nothing. A coordinator circulating again picks them up later.
+            recipient.tried_at = None
+            recipient.save(update_fields=["tried_at"])
         except Exception:  # noqa: BLE001 — one bad address must not stop the rest
             summary["failed"] += 1
             logger.exception("brief: could not send to %s", recipient.person_id)
@@ -656,8 +678,9 @@ def circulate_due(today=None):
     real people the moment the cron next runs. Set it to 7 in the admin and the brief
     goes out a week ahead, which is when the region sends it by hand today.
 
-    Programs already circulated are skipped rather than re-sent — their cards are kept
-    current by :func:`refresh` instead.
+    Programs already circulated are not sent again — their cards are kept current by
+    :func:`refresh` instead. But anybody the first round failed to reach (Telegram down,
+    the mail server out) is tried again on every run until it arrives.
     """
     from .models import RegionSetting
 
@@ -671,14 +694,18 @@ def circulate_due(today=None):
         return {}
 
     today = today or timezone.localdate()
+    sent = BriefRecipient.objects.filter(program=OuterRef("pk"), circulated_at__isnull=False)
+    missed = BriefRecipient.objects.filter(
+        program=OuterRef("pk"), circulated_at__isnull=True, tried_at__isnull=False
+    )
     programs = (
         Program.objects.filter(
             start_date__gte=today, start_date__lte=today + timedelta(days=reach)
         )
         .exclude(status__in=[Program.Status.COMPLETED, Program.Status.CANCELLED])
-        .exclude(brief_recipients__circulated_at__isnull=False)
+        .annotate(already=Exists(sent), missed=Exists(missed))
+        .filter(Q(already=False) | Q(missed=True))
         .select_related("program_type", "program_type__category", "centre", "venue", "language")
-        .distinct()
     )
 
     done = {}
@@ -689,7 +716,7 @@ def circulate_due(today=None):
         if lead <= 0 or (program.start_date - today).days > lead:
             continue
         try:
-            done[program.pk] = circulate(program)
+            done[program.pk] = circulate(program, missed_only=program.already)
         except Exception:  # noqa: BLE001 — one program must not stop the sweep
             logger.exception("brief: could not circulate program %s", program.pk)
     return done

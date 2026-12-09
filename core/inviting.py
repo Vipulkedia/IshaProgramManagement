@@ -432,16 +432,11 @@ def place(slot, teacher, *, by=None, override_reason="", ask_now=False):
     return invitation
 
 
-def send(invitation, *, by=None, kind=None):
-    """Turn a draft into a request: give it a deadline and send the message."""
-    if invitation.status != Invitation.Status.DRAFT:
-        raise ValueError("Only a draft can be sent.")
+def deadline_for(invitation, now):
+    """When a request sent ``now`` must be answered by, under the region's settings."""
     program = invitation.program
     slot = invitation.teacher_slot
-    now = timezone.now()
-    invitation.status = Invitation.Status.PENDING
-    invitation.sent_at = now
-    invitation.deadline_at = Invitation.compute_deadline(
+    deadline = Invitation.compute_deadline(
         slot.starts,
         sent_at=now,
         response_days=Setting.get_int("invitation-response-days", 7, region=program.region_id),
@@ -453,7 +448,55 @@ def send(invitation, *, by=None, kind=None):
     )
     if slot.support_job_id:
         # A group can start the day after it is filled; give them at least half a day.
-        invitation.deadline_at = max(invitation.deadline_at, now + timedelta(hours=12))
+        deadline = max(deadline, now + timedelta(hours=12))
+    return deadline
+
+
+def resend_with_new_dates(program, before):
+    """The program's dates moved: send every unanswered request again, with the new
+    dates and a deadline worked out afresh. Returns how many went.
+
+    Support-job seats keep their own dates (see ``core/support.py``), so their requests
+    are left alone. Drafts have not been sent, and get their deadline when they are.
+    """
+    now = timezone.now()
+    sent = 0
+    for invitation in Invitation.objects.filter(
+        teacher_slot__program=program,
+        teacher_slot__support_job__isnull=True,
+        status=Invitation.Status.PENDING,
+    ).select_related("teacher__person", "teacher_slot__program"):
+        invitation.sent_at = now
+        invitation.deadline_at = deadline_for(invitation, now)
+        invitation.save(update_fields=["sent_at", "deadline_at"])
+        notify.queue_new_dates_invitation(invitation, before)
+        log(
+            program,
+            StaffingEvent.Kind.ASKED,
+            slot=invitation.teacher_slot,
+            teacher=invitation.teacher,
+            note=f"Sent again with the new dates; reply by {wording_deadline(invitation)}.",
+        )
+        sent += 1
+    return sent
+
+
+def wording_deadline(invitation):
+    from .wording import deadline_words
+
+    return deadline_words(invitation.deadline_at)
+
+
+def send(invitation, *, by=None, kind=None):
+    """Turn a draft into a request: give it a deadline and send the message."""
+    if invitation.status != Invitation.Status.DRAFT:
+        raise ValueError("Only a draft can be sent.")
+    program = invitation.program
+    slot = invitation.teacher_slot
+    now = timezone.now()
+    invitation.status = Invitation.Status.PENDING
+    invitation.sent_at = now
+    invitation.deadline_at = deadline_for(invitation, now)
     invitation.save(update_fields=["status", "sent_at", "deadline_at"])
     notify.queue_invitation(invitation)
     log(

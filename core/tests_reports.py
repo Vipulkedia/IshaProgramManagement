@@ -93,7 +93,7 @@ class ReportTests(ProgressFixture):
         self.assertEqual(page.status_code, 200)
         csv = self.client.get(reverse("reports"), {"by": "year", "year": "2026", "download": "ishangas"})
         self.assertEqual(csv["Content-Type"], "text/csv")
-        self.assertTrue(csv.content.decode().startswith("Ishanga,Home centre"))
+        self.assertTrue(csv.content.decode("utf-8-sig").startswith("Ishanga,Home centre"))
 
     def test_another_region_sees_none_of_it(self):
         karnataka = models.Region.objects.get(name="Karnataka")

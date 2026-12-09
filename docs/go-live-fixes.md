@@ -13,15 +13,16 @@ to a short note under **Done** at the bottom.
 
 ## Where we are
 
-Sessions A to E are done and released as **`v1.0`** on `main` (8 Dec 2026). From now on,
-work on `main`. The `part-time-integration` branch is finished and can be ignored.
+Sessions A to E are done and released as **`v1.0`** on `main` (8 Dec 2026). The "good to
+have" list was done on 9 Dec 2026. From now on, work on `main`.
 
 | Session | What | State |
 |---|---|---|
 | A–E | Bugs, safe sending, day one, server safety, clean data, merge | **done 2026-12-08** (`v1.0`) — see **Done** below |
+| — | Good to have | **done 2026-12-09** — see **Done** below |
 | F | Put it on a server | **next** — needs four decisions from Praful |
 | G | Before adding the other 22 regions | to do |
-| — | Good to have | any time |
+| — | Later | WhatsApp, once approved |
 
 Data gaps are **not** on this list. The *Data to fill – Nov 2026* workbook covers them.
 
@@ -32,8 +33,8 @@ Data gaps are **not** on this list. The *Data to fill – Nov 2026* workbook cov
 - **Back up first.** Copy `db.sqlite3` into `backups/` before any change to the data.
   Name it `db.sqlite3.backup-before-session-X`. Those backups stay out of git (`.gitignore`).
 - **Test first.** Write a test that shows the problem, watch it fail, then fix it. Run the whole
-  suite at the end: `.venv/Scripts/python.exe manage.py test core` (665 tests, about
-  15 minutes). Save the output to a file and read the `Ran … / OK` lines: piping it into
+  suite at the end: `.venv/Scripts/python.exe manage.py test core` (about 690 tests,
+  about 15 minutes). Save the output to a file and read the `Ran … / OK` lines: piping it into
   `tail` hides them and hides a failure.
 - **Never send real messages from the laptop.** Don't run `send_due_notifications` (without
   `--dry-run` or `--queue-only`) or `circulate_brief` on the real database.
@@ -87,6 +88,14 @@ Then:
   - Follow `docs/admin-guide.md` §6.12 "The first time messages go out" (C6).
   - Invite a small group of teachers first, and watch the message log closely for two
     weeks (`docs/how-to-work-with-claude.md`, section 8).
+- [ ] **F7. Take the personal data out of git** (Praful chose: after the server is up).
+  - The database and workbooks (names, emails, phones) are in the private repo and its
+    history. Once F3's daily backups work and a test restore has passed, stop committing
+    `db.sqlite3`, `backups/` and `data/*.xlsx` (add them to `.gitignore`, `git rm --cached`).
+  - Ask Praful whether to also wipe them from history (a force-push that rewrites the repo).
+  - Update `docs/admin-guide.md` §10 and the `.gitignore` notes to match.
+- [ ] **F8. Google sign-in** (Praful chose: after the server). Needs the web address from
+  decision 4 and a Google Cloud project for the sign-in keys.
 
 ---
 
@@ -130,42 +139,35 @@ Not needed for a Delhi/UP-only start. This is probably two or three sessions.
 
 ---
 
-## Good to have (any time)
-
-- [ ] **History of changes.** Record who cancelled a program, who changed its dates, venue,
-  settings or targets. Today only seat changes are logged (`StaffingEvent`).
-- [ ] **Undo a cancel.** `lifecycle.cancel` (`lifecycle.py:244`) withdraws every placement, and
-  setting the status back doesn't restore them.
-- [ ] **Safer delete.** Block deleting a program that has placements or feedback; cancel it instead.
-- [ ] **Date changes and open invitations.** When dates move, only accepted people are asked to
-  reconfirm (`editing.py:138-148`). Pending invitations keep the old dates and deadline. Re-send
-  them with the new dates and a new deadline.
-- [ ] **Resend briefs.** `briefing.py:680` skips a program once anyone got its brief, so people
-  missed in an outage never get it.
-- [ ] **Duplicate guards.** `Person.email` and phone are not unique (`models/people.py:10-14`).
-  Warn on duplicates in the back office. The back office also allows duplicate programs (bulk
-  add warns, the back office doesn't).
-- [ ] **Downloads.**
-  - Add an Excel or CSV download of the program schedule and of the teacher list.
-  - Add a UTF-8 BOM to the CSVs (`reports.py:180`), so Hindi shows correctly in Excel.
-- [ ] **Small name leaks across regions.**
-  - The centre rep's phone lookup error names a teacher from any region (`editing.py:49-53`).
-  - Teachers with no region are visible to every region (`access.py:135`). That is a design
-    choice; the data import should give everyone a region.
-- [ ] **Personal data in git.** The database and workbooks (names, emails, phones) are in the private
-  repo and its history. Long term: move them out of git, and keep them only in server backups.
-- [ ] **Faster email runs.** Reuse one SMTP connection per sending run, not one per email.
-  Speed only; sending is safe without it (left over from B1).
-- [ ] **Move `/admin/`** to a less obvious address. The address is typed into about ten
-  templates, and the login lockout (D5) already covers the risk. Only if wanted.
-- [ ] **Not built yet:** venue suggestions (`Venue.suits` in `models/places.py:141` is never used),
-  the weekly program-by-program view on Plan (`docs/next prompts.txt`), Google sign-in, and
-  WhatsApp (`channels/whatsapp.py`, waiting on approval).
-- [ ] **Tidy.** `.agents/` and `.claude/` hold duplicate copies of the same skills.
-
----
-
 ## Done
+
+**Good to have — 9 Dec 2026** (migration `0033`; tests in `core/tests_good_to_have.py`).
+- **History of changes.** Cancelled, brought back, dates, venue, details, status set by
+  hand and "marked completed" go into the program's History (`core/history.py`, new
+  `StaffingEvent` kinds), with who and before → after. Settings changes are kept in
+  `SettingChange` and shown under *Recent changes* on the Settings page.
+- **Undo a cancel** (Praful chose "ask them again"). **Bring it back** on the program page,
+  or set the status back in the back office (`lifecycle.restore`). Teachers the cancel freed
+  who are still free get their seat back and a "back on — can you still come?" message;
+  No frees the seat. Busy or away teachers are not put back. Reviews come back too.
+- **Safer delete.** The back office refuses to delete a program with placements (even
+  withdrawn), sent invitations, feedback, a headcount or a circulated brief.
+- **Date changes and open invitations.** Unanswered invitations are sent again with the new
+  dates and a new deadline (`inviting.resend_with_new_dates`).
+- **Resend briefs.** The automatic brief run retries anyone it failed to reach
+  (`BriefRecipient.tried_at`). People added later still wait for a coordinator.
+- **Duplicate guards.** Back-office warnings (never blocks) for a person with the same email
+  or phone, and a program of the same type, centre and start date.
+- **Downloads.** *Download Excel* on Programs and Teachers (`core/downloads.py`); report
+  CSVs start with a byte-order mark so Hindi shows in Excel.
+- **Name leaks.** The coordinator-phone error no longer names the teacher. All 95 teachers
+  have a region; the back office now warns when a teacher is saved without one.
+- **Faster email runs.** One mail-server connection per sending run
+  (`channels.email.one_connection`).
+- **Decided not to do:** move `/admin/` (Praful: leave it); venue suggestions and the
+  weekly program-by-program view on Plan (Praful: drop altogether — `Venue.suits` removed).
+- **Moved:** personal data out of git → F7; Google sign-in → F8; WhatsApp → later.
+- **Tidy:** nothing to do. `.claude/skills/*` are links to `.agents/skills/*`, not copies.
 
 All five sessions were built on 8 Dec 2026 and released together as commit `e4feba0`,
 tag **`v1.0`**. The full detail of each is in that commit and in the earlier copy of this

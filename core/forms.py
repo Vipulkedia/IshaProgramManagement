@@ -358,12 +358,15 @@ class SettingsForm(forms.Form):
             self.add_error("invitation_nudge_days", "Nudges must come before the invitation expires.")
         return cleaned
 
-    def save(self, region=None):
-        """Write the settings that changed. Returns how many did.
+    def save(self, region=None, user=None):
+        """Write the settings that changed. Returns how many did. Each change is recorded
+        (``core/history.py``), so the Settings page can say who changed what.
 
         For one region, a value the same as the shared one is not stored — the region
         then keeps following the shared value if that changes later.
         """
+        from . import history
+
         data = self.cleaned_data
         values = {}
         for field, key in self.KEYS.items():
@@ -374,18 +377,22 @@ class SettingsForm(forms.Form):
         values["brief-lead-days"] = str(data["brief_lead_days"] if data["brief_auto_on"] else 0)
         changed = 0
         for key, value in values.items():
+            before = Setting.get(key, "", region=region)
             if region is None:
                 if Setting.get(key) != value:
                     Setting.put(key, value)
+                    history.record_setting(key, before, value, user=user)
                     changed += 1
                 continue
             own = RegionSetting.objects.filter(region=region, key=key).first()
             if value == Setting.get(key):
                 if own is not None:
                     own.delete()
+                    history.record_setting(key, before, value, region=region, user=user)
                     changed += 1
             elif own is None or own.value != value:
                 Setting.put(key, value, region=region)
+                history.record_setting(key, before, value, region=region, user=user)
                 changed += 1
         return changed
 

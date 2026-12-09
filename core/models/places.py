@@ -137,16 +137,3 @@ class Venue(models.Model):
 
     def __str__(self):
         return self.name
-
-    def suits(self, program_type, expected_participants=None):
-        """Computed suitability — never stored.
-
-        A venue suits a program type when it offers every required facility and its
-        hall capacity covers the expected headcount.
-        """
-        required = set(program_type.required_facilities.values_list("pk", flat=True))
-        if required - set(self.facilities.values_list("pk", flat=True)):
-            return False
-        if expected_participants and self.hall_capacity:
-            return self.hall_capacity >= expected_participants
-        return True

@@ -241,17 +241,33 @@ def sync_all(today=None, queryset=None):
 
 
 @transaction.atomic
-def cancel(program):
+def cancel(program, user=None, note=""):
     """Cancel a program and free everyone on it.
 
     The program itself is kept. Cancelling is the record of what happened — deleting is
     only ever for a true mistake, like a duplicate.
     """
+    from . import history
+
     if program.status == Program.Status.CANCELLED:
         return {"teachers": 0, "invitations": 0, "messages": 0}
     Program.objects.filter(pk=program.pk).update(status=Program.Status.CANCELLED)
     program.status = Program.Status.CANCELLED
-    return free_everyone(program)
+    freed = free_everyone(program)
+    history.log(program, history.Kind.CANCELLED, note or freed_words(freed), user)
+    return freed
+
+
+def freed_words(freed):
+    return (
+        f"{freed['teachers']} teacher(s) freed and told; "
+        f"{freed['invitations']} open invitation(s) taken back."
+    )
+
+
+# What a cancel writes on each place it frees, so bringing the program back can find
+# exactly those places again — and not someone who had pulled out before it.
+CANCELLED_REASON = "The program was cancelled."
 
 
 @transaction.atomic
@@ -270,7 +286,13 @@ def free_everyone(program):
             teacher_slot__program=program, withdrawn_at__isnull=True
         ).select_related("teacher__person")
     )
-    Assignment.objects.filter(pk__in=[a.pk for a in freed]).update(withdrawn_at=now)
+    Assignment.objects.filter(pk__in=[a.pk for a in freed]).update(
+        withdrawn_at=now,
+        withdrawn_by=Assignment.WithdrawnBy.SYSTEM,
+        withdrawal_reason=CANCELLED_REASON,
+        reconfirm_requested_at=None,
+        reconfirm_token="",
+    )
 
     invitations = Invitation.objects.filter(
         teacher_slot__program=program, status=Invitation.Status.PENDING
@@ -278,7 +300,7 @@ def free_everyone(program):
 
     called_off = Notification.objects.filter(
         program=program, status=Notification.Status.SCHEDULED
-    ).update(status=Notification.Status.CANCELLED, error="The program was cancelled.")
+    ).update(status=Notification.Status.CANCELLED, error=CANCELLED_REASON)
 
     told = set()
     for assignment in freed:
@@ -291,3 +313,104 @@ def free_everyone(program):
 
     linked.cancel_reviews(program)
     return {"teachers": len(told), "invitations": invitations, "messages": called_off}
+
+
+# ----------------------------------------------------------------------- bringing back
+
+
+def freed_by_cancel(program):
+    """The places the last cancel freed: one per seat, the most recent first."""
+    rows = (
+        Assignment.objects.filter(
+            teacher_slot__program=program,
+            withdrawn_at__isnull=False,
+            withdrawn_by=Assignment.WithdrawnBy.SYSTEM,
+            withdrawal_reason=CANCELLED_REASON,
+        )
+        .select_related("teacher__person", "teacher_slot")
+        .order_by("-withdrawn_at")
+    )
+    latest = rows.first()
+    if latest is None:
+        return []
+    # One cancel frees everybody in the same moment; an older cancel's places, from a
+    # program cancelled and brought back before, are not this one's.
+    return [row for row in rows if row.withdrawn_at == latest.withdrawn_at]
+
+
+def can_restore(program, today=None):
+    """A cancelled program can come back until its last day — and not if it was cancelled
+    only because the program it is the review of was: that one comes back instead."""
+    today = today or timezone.localdate()
+    if program.status != Program.Status.CANCELLED or program.end_date < today:
+        return False
+    return not (program.part_of_id and program.part_of.status == Program.Status.CANCELLED)
+
+
+@transaction.atomic
+def restore(program, user=None, ask=True):
+    """Bring a cancelled program back.
+
+    The teachers the cancel freed are asked again rather than put straight back: they
+    were told the dates were free, and may have made plans. Each one still free on
+    those days gets their seat back with a "this program is back on — can you still
+    come?" message; a No frees the seat, exactly as for new dates. Anyone now busy on
+    another program, away those days, or no longer active is not put back, and their
+    seat is left empty for a coordinator to fill.
+
+    Its reviews come back with it; a review's teacher answers for the program, so is not
+    asked separately (``ask=False``). Messages the cancel called off stay called off — the
+    regular sweep queues fresh reminders, for the people now on the program.
+
+    Returns ``{"asked": [...], "not_back": [...]}``, each a list of teacher names.
+    """
+    from . import history, inviting, linked, notify
+
+    if program.status != Program.Status.CANCELLED:
+        return {"asked": [], "not_back": []}
+    Program.objects.filter(pk=program.pk).update(status=Program.Status.PLANNED)
+    program.status = Program.Status.PLANNED
+
+    # The called-off reminders still hold the names a fresh one would be queued under.
+    # Renaming them keeps them in the message log and lets the sweep queue new ones.
+    for row in Notification.objects.filter(
+        program=program, status=Notification.Status.CANCELLED, error=CANCELLED_REASON
+    ).exclude(dedupe_key=""):
+        row.dedupe_key = f"{row.dedupe_key}:off{row.pk}"[:160]
+        row.save(update_fields=["dedupe_key"])
+
+    asked, not_back = [], []
+    today = timezone.localdate()
+    for old in freed_by_cancel(program) if ask else []:
+        teacher = old.teacher
+        name = teacher.person.full_name
+        slot = old.teacher_slot
+        if (
+            program.end_date < today
+            or not teacher.person.is_active
+            or not teacher.is_active
+            or inviting.clashes(teacher, program)
+            or inviting.is_blacked_out(teacher, program)
+            or slot.assignments.filter(withdrawn_at__isnull=True).exists()
+        ):
+            not_back.append(name)
+            continue
+        seat = Assignment.objects.create(
+            teacher_slot=slot, teacher=teacher, invitation=old.invitation
+        )
+        seat.ask_to_reconfirm()
+        notify.queue_back_on(seat)
+        history.log(program, history.Kind.BACK_ON, by=None, teacher=teacher)
+        asked.append(name)
+
+    for review in program.linked_reviews.filter(status=Program.Status.CANCELLED):
+        restore(review, user=user, ask=False)
+    linked.mirror_teacher(program)
+
+    note = f"{len(asked)} teacher(s) asked if they can still come" if ask else "Brought back with its program"
+    if not_back:
+        note += f"; not put back, as they are busy or away: {', '.join(not_back)}"
+    history.log(program, history.Kind.RESTORED, note + ".", user)
+    sync(program)
+    program.refresh_from_db(fields=["status"])
+    return {"asked": asked, "not_back": not_back}

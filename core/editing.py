@@ -48,8 +48,11 @@ def person_for_coordinator(name, phone):
         return None
     person = Person.objects.filter(whatsapp_number=phone).first() if phone else None
     if person is not None and hasattr(person, "teacher"):
+        # Not named: the number may belong to a teacher in another region, whom this
+        # centre representative has no business learning about.
         raise ValidationError(
-            f"{person.full_name} is a teacher, and a teacher cannot also be a program coordinator."
+            f"The number {phone} belongs to a teacher, and a teacher cannot also be a "
+            "program coordinator. Please give another coordinator's number."
         )
     if person is None:
         person = Person.objects.create(full_name=name or phone, whatsapp_number=phone)
@@ -118,7 +121,8 @@ def dates_changed(program, before):
     Days are added for new dates and removed for dates that no longer belong, unless a
     headcount was recorded against them. Outstanding milestones move. Teachers who have
     already said yes are asked again, and the staffing side is told. Anyone who cannot
-    make the new dates frees their slot when they answer.
+    make the new dates frees their slot when they answer. Anyone asked but not yet
+    answered is sent the request again, with the new dates and a new deadline.
     """
     from .models import refresh_stage_due_dates
 
@@ -149,6 +153,11 @@ def dates_changed(program, before):
         said.append(
             f"{asked} teacher(s) asked to confirm the new dates; staffing has been told."
         )
+    from .inviting import resend_with_new_dates
+
+    resent = resend_with_new_dates(program, before)
+    if resent:
+        said.append(f"{resent} unanswered invitation(s) sent again with the new dates and a new deadline.")
     lifecycle.sync(program)
     return said
 

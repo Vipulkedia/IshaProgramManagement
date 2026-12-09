@@ -176,7 +176,10 @@ ISHANGA_COLUMNS = [
 
 
 def as_csv(rows, columns):
+    """The rows as CSV, starting with a byte-order mark: without it, Excel reads the file
+    in the computer's own code page and Hindi names come out as question marks."""
     out = io.StringIO()
+    out.write("﻿")
     writer = csv.writer(out)
     writer.writerow([label for _, label in columns])
     for row in rows:

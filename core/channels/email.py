@@ -10,13 +10,38 @@ real one. Once it is reached, email stops until tomorrow; the last tenth of it i
 for urgent messages, so a sign-in link still goes after a busy morning of reminders.
 """
 
+import threading
+from contextlib import contextmanager
+
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import get_connection, send_mail
 from django.utils import timezone
 
 from .base import BaseChannel, DailyLimitReached
 
 DEFAULT_DAILY_CAP = 450
+
+_shared = threading.local()
+
+
+@contextmanager
+def one_connection():
+    """Send every email inside this block over one connection to the mail server.
+
+    Signing in to the mail server once per email is slow, and some providers treat a
+    burst of sign-ins as suspicious. A sending run opens one connection here and the
+    emails share it. Outside the block each email opens its own, as before.
+    """
+    connection = get_connection(fail_silently=False)
+    _shared.connection = connection
+    try:
+        yield connection
+    finally:
+        _shared.connection = None
+        try:
+            connection.close()
+        except Exception:  # noqa: BLE001 — closing a dead connection must not hide the run's result
+            pass
 
 
 def daily_cap():
@@ -48,13 +73,25 @@ class EmailChannel(BaseChannel):
 
         if not room_today(getattr(message, "urgent", False)):
             raise DailyLimitReached(f"today's email limit ({daily_cap()}) is used up")
-        send_mail(
-            subject=message.subject or "Isha programs",
-            message=message.as_text(),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[address],
-            fail_silently=False,
-        )
+        connection = getattr(_shared, "connection", None)
+        try:
+            send_mail(
+                subject=message.subject or "Isha programs",
+                message=message.as_text(),
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[address],
+                fail_silently=False,
+                connection=connection,
+            )
+        except Exception:
+            # A shared connection that broke must not break every email after it: close
+            # it, and the next email opens a fresh one.
+            if connection is not None:
+                try:
+                    connection.close()
+                except Exception:  # noqa: BLE001
+                    pass
+            raise
         DailyTally.add(DailyTally.EMAILS, timezone.localdate())
         # Nothing to hand back: a sent email cannot be pointed at again, let alone edited.
         return ""

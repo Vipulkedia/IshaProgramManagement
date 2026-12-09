@@ -212,9 +212,8 @@ zone** — its reminders go out at 8 am there — which you can change in the li
 overseas ones are a best guess. Untick **Active** to hide a region from every picker.
 
 **Venue** is a bookable hall. Set its **ownership** (Property = we own it, Hired), whether
-it is **paid**, its **hall capacity**, and its **facilities**. Capacity and facilities are
-what let the system judge whether a venue suits a program type, so a venue without them is
-half-entered.
+it is **paid**, its **hall capacity**, and its **facilities**, so whoever picks a hall can
+see whether it is big enough and has what the program needs.
 
 Also set the **address** and the **map link**. For the map link: find the hall in Google
 Maps, press **Share**, copy the link, paste it in. It goes onto every program brief, and it
@@ -263,7 +262,10 @@ Some rules the screens enforce:
 - **Extra seats** — another supporter, Observing, Monitoring — are added at the bottom of
   the program's Teachers card. They never leave a program short.
 - **Taking somebody off** needs a reason. So does a teacher declining or pulling out.
-  Everything is kept in the program's **Staffing history**.
+  Everything is kept in the program's **History**, at the bottom of its page. The
+  History also records changes to the program itself — cancelled, brought back, dates
+  moved, venue changed, details edited, status set by hand — with who did it and what it
+  was before. Changes on the **Settings** page are listed under *Recent changes* there.
 
 Pulling out within a week is an **emergency**: staffing coordinators hear at once on every
 channel. If the person can come after all, **Keep** them from the Today page.
@@ -363,6 +365,10 @@ emergencies, declines, feedback shared — then one row per centre and one per p
 Ishanga. **Download** gives either table as a spreadsheet file (CSV). Each person sees
 only their own regions.
 
+**Programs** and **Teachers** each have a **Download Excel** button next to *Filter*. It
+gives every page of the list, with the filters you chose, and nothing you cannot already
+see on screen. The program file lists who is confirmed on each program.
+
 ### 6.5 Milestones and status — mostly automatic now
 
 The system ticks most milestones and moves the status by itself:
@@ -386,6 +392,15 @@ the date. Weblisting a program with empty slots is allowed, with a warning.
 If a program's last day passes and it was **never weblisted**, it is not marked
 completed. It appears on the board under **Past — needs closing**. Open it and press
 **It ran — mark completed**, or **Cancel program** if it never happened.
+
+**Cancelled by mistake, or back on after all?** Open the program and press **Bring it
+back** (or set the status back in the back office — it does the same). The teachers the
+cancel freed are not put straight back: each one still free on those days keeps their
+seat and is asked *"This program is back on — can you still come?"* with Yes and No. A No
+frees the seat and tells staffing. Anyone now busy on another program or away those days
+is not put back, and the green bar names them so you can fill their seat. Invitations
+that were waiting for an answer are not sent again; ask afresh. A program whose last day
+has passed cannot be brought back.
 
 You can still set the status by hand in the back office, to correct it. The system leaves
 your choice alone until something about the program changes.
@@ -491,6 +506,10 @@ takes its word from the training the slot calls for.
 **Sending it automatically.** Off by default. Admin → Core → Settings → `brief-lead-days`.
 Set it to `7` and the brief goes out a week before each program, which is the region's own
 habit today. Leave it at `0` and briefs only go out when somebody presses the button.
+
+When it is on, anyone the first round **failed to reach** — Telegram down, the mail server
+out — is tried again on every run until it arrives. Somebody **added after** the brief went
+out is not sent it by the system: that stays your call, so press **Circulate** again.
 
 ---
 
@@ -645,6 +664,12 @@ formats, add-ons and HY certification are exact.
 
 **Editing dates and expecting nothing else to move.** It does move things now — read the
 green bar after you save, and check the Sessions list if the program got shorter.
+Teachers who said yes are asked to confirm the new dates; teachers asked but not yet
+answered are sent the request again, with the new dates and a new deadline.
+
+**Two rows for one person, or two of one program.** The back office warns — it does not
+refuse — when you save a person whose email or phone is already somebody else's, or a
+program of the same type at the same centre on the same start date. Read the yellow bar.
 
 **Confusing centre and venue.** "SS - Aroopa Hall" is a *venue* at the *centre* Sadhguru
 Sannidhi. The old workbook mixed the two in one column, which is where several of the
@@ -687,7 +712,9 @@ takes the thing out of use while keeping its history.
 the status to **Cancelled** in the back office. Either way its teachers are freed at once
 and told, open invitations are taken back, and queued messages about it are called off.
 Deleting is only for a true mistake, like a duplicate, and only one at a time: the
-back office has no bulk delete for programs.
+back office has no bulk delete for programs. It also **refuses** to delete a program
+anyone has been placed on or asked about, or that has feedback, a headcount, or a brief
+that went out — cancel that one instead.
 
 If you genuinely must delete a program, note what it was somewhere first.
 
@@ -722,7 +749,7 @@ confirm with Praful where they live before you rely on there being any.
    live in the application, not the database, and a direct edit walks straight past them
 
 Everything the system does to your data is covered by tests: `python manage.py test core`
-should end with **OK** (about 665 tests, around 8 minutes). If it does not, something is
+should end with **OK** (about 690 tests, around 6 minutes). If it does not, something is
 broken — that is worth raising before you trust the data.
 
 ---
@@ -737,4 +764,5 @@ So you know where the edges are ([roadmap.md](roadmap.md) has the full plan):
   That is data entry, not code — see §6.3
 - **Programs have no language set** from the import, because the workbook never recorded
   one. It matters from Phase 4, when language becomes a hard filter on who can teach
-- **Google sign-in** is not wired up; logins are a one-tap link or a password
+- **Google sign-in** is not wired up; logins are a one-tap link or a password. It is
+  planned for when the app moves to a server, since Google needs the web address

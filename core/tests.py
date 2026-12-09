@@ -324,37 +324,6 @@ class StageDeadlineTests(TestCase):
         self.assertEqual(program.stage_statuses.count(), 0)
 
 
-class VenueSuitabilityTests(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        call_command("seed_reference", verbosity=0)
-        region = models.Region.objects.get(name="Delhi/UP")
-        cls.centre = models.Centre.objects.create(region=region, name="Faridabad")
-        cls.hall = models.Facility.objects.get(name="Hall")
-        cls.kitchen = models.Facility.objects.get(name="Kitchen area")
-        category = models.ProgramCategory.objects.get(code="IE")
-        cls.program_type = models.ProgramType.objects.create(category=category, name="IE 4D")
-        cls.program_type.required_facilities.set([cls.hall, cls.kitchen])
-
-    def test_venue_missing_a_required_facility_does_not_suit(self):
-        venue = models.Venue.objects.create(centre=self.centre, name="Small hall")
-        venue.facilities.set([self.hall])
-        self.assertFalse(venue.suits(self.program_type))
-
-    def test_venue_with_every_required_facility_suits(self):
-        venue = models.Venue.objects.create(centre=self.centre, name="Full hall")
-        venue.facilities.set([self.hall, self.kitchen])
-        self.assertTrue(venue.suits(self.program_type))
-
-    def test_capacity_is_respected_when_a_headcount_is_given(self):
-        venue = models.Venue.objects.create(
-            centre=self.centre, name="Capped hall", hall_capacity=40
-        )
-        venue.facilities.set([self.hall, self.kitchen])
-        self.assertTrue(venue.suits(self.program_type, 30))
-        self.assertFalse(venue.suits(self.program_type, 100))
-
-
 class ProgramTests(TestCase):
     @classmethod
     def setUpTestData(cls):

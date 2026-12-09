@@ -250,6 +250,54 @@ MESSAGES = {
             "{program} at {centre} on {dates} has been cancelled. Those dates are free again.",
         ),
     },
+    "back_on": {
+        "label": "Program back on — can you still come?",
+        "audience": "Teachers who were on a cancelled program, when it is brought back",
+        "words": {**PERSON_WORDS, **PROGRAM_WORDS},
+        EMAIL: (
+            "Back on — can you still come? {program}, {dates}",
+            "Namaskaram {name},\n\n"
+            "{program} at {centre} was cancelled, but it is going ahead after all, on the "
+            "same dates. Your place on it is kept for you. Can you still come?\n\n"
+            "{details}\n\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "",
+            "🔄 Namaskaram {name},\n\n"
+            "{program} at {centre} on {dates} is back on, after it was cancelled.\n"
+            "Your place is kept for you. Can you still come?",
+        ),
+    },
+    "invitation_new_dates": {
+        "label": "Invitation — the dates have changed",
+        "audience": "A teacher who has been asked but not answered yet, when the dates move",
+        "words": {
+            **PERSON_WORDS,
+            **PROGRAM_WORDS,
+            "role": "The slot — conducting, supporting, practice correction",
+            "deadline": "When they must reply by (worked out again from the new dates)",
+            "old_dates": "The dates it had before",
+            "setup": "For a Satsang Ishanga on a Monthly Satsang: 'Setup is on Sat 14 Nov, in the afternoon.' Empty otherwise",
+        },
+        EMAIL: (
+            "New dates: {program}, {dates}",
+            "Namaskaram {name},\n\n"
+            "You were invited to be the {role} {role_word} for {program} at {centre}. "
+            "Its dates have changed since. It was {old_dates}; it is now {dates}.\n"
+            "{setup}\n\n"
+            "{details}\n\n"
+            "Can you come on the new dates? Please reply by {deadline}.\n\n" + SIGNATURE,
+        ),
+        CHAT: (
+            "",
+            "📅 Namaskaram {name},\n\n"
+            "The invitation for {program} has new dates.\n"
+            "Was: {old_dates}\nNow: {dates}\n"
+            "📍 {centre} · {venue}\n"
+            "🛠️ {setup}\n\n"
+            "Can you come on the new dates? Please reply by {deadline}.",
+        ),
+    },
     "reconfirm": {
         "label": "New dates — can you still come?",
         "audience": "Teachers who had said yes, when the dates move",

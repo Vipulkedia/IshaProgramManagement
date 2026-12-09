@@ -918,6 +918,38 @@ def queue_reconfirm(assignment, before):
     )
 
 
+def queue_back_on(assignment):
+    """A cancelled program is back on: ask a teacher who was on it whether they can come.
+
+    Same Yes / No buttons as for new dates, so the answer takes the same road: Yes keeps
+    the seat, No frees it and tells staffing.
+    """
+    program = assignment.teacher_slot.program
+    person = assignment.teacher.person
+    return queue_everywhere(
+        Notification.Kind.RECONFIRM,
+        person,
+        **worded("back_on", wording.context_for(program, person)),
+        scheduled_for=timezone.now(),
+        program=program,
+        dedupe_key=f"backon:{assignment.pk}:{assignment.reconfirm_token[:16]}",
+    )
+
+
+def queue_new_dates_invitation(invitation, before):
+    """An invitation still waiting for an answer, sent again with the program's new dates
+    and a new deadline. The links in the first one keep working and show the new dates."""
+    return queue_everywhere(
+        Notification.Kind.INVITATION,
+        invitation.teacher.person,
+        **worded("invitation_new_dates", {**invitation_context(invitation), "old_dates": before}),
+        scheduled_for=timezone.now(),
+        program=invitation.program,
+        invitation=invitation,
+        dedupe_key=f"invitation:{invitation.pk}:moved:{timezone.now():%Y%m%d%H%M%S%f}",
+    )
+
+
 def reconfirm_actions(assignment):
     yes = channels.site_url(f"/reconfirm/{assignment.reconfirm_token}/yes/")
     no = channels.site_url(f"/reconfirm/{assignment.reconfirm_token}/no/")
@@ -1228,13 +1260,18 @@ def send_due(limit=200, now=None):
         "sent": 0, "skipped": 0, "failed": 0, "retrying": 0, "out_of_date": 0, "held": 0,
         "by_channel": {},
     }
-    for notification in due:
-        outcome, used = attempt(notification, now)
-        if outcome == "sent":
-            tally["sent"] += 1
-            tally["by_channel"][used] = tally["by_channel"].get(used, 0) + 1
-        elif outcome in tally:
-            tally[outcome] += 1
+    from .channels.email import one_connection
+
+    # One connection to the mail server for the whole run. It is opened only when the
+    # first email actually goes, so a run with nothing to email never signs in.
+    with one_connection():
+        for notification in due:
+            outcome, used = attempt(notification, now)
+            if outcome == "sent":
+                tally["sent"] += 1
+                tally["by_channel"][used] = tally["by_channel"].get(used, 0) + 1
+            elif outcome in tally:
+                tally[outcome] += 1
     return tally
 
 

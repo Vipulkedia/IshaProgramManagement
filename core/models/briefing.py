@@ -79,6 +79,16 @@ class BriefRecipient(models.Model):
         ),
     )
     circulated_at = models.DateTimeField(null=True, blank=True)
+    tried_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "When the brief was last sent to this person, whether or not it arrived. Set "
+            "but with no circulated date means it failed, and the regular run tries again. "
+            "Empty means nobody has tried: somebody added after the brief went out waits "
+            "for a coordinator to circulate again."
+        ),
+    )
 
     token = models.CharField(
         max_length=64,

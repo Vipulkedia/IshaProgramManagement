@@ -9,9 +9,10 @@ from types import SimpleNamespace
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.auth import get_user_model
+from django.shortcuts import redirect
 from django.utils import timezone
 
-from . import editing, lifecycle, linked, models, notify
+from . import editing, history, lifecycle, linked, models, notify
 from .forms import BackOfficeSignInForm
 
 
@@ -231,6 +232,36 @@ class PersonAdmin(admin.ModelAdmin):
             found.append("Program coordinator")
         return ", ".join(found) or "—"
 
+    def save_model(self, request, obj, form, change):
+        """Warn — never block — when the email or phone is already somebody else's.
+
+        Two rows for one human splits their history and sends them everything twice. It is
+        not refused, because two people can share an email (a couple, a centre inbox).
+        """
+        super().save_model(request, obj, form, change)
+        for twin, what in people_sharing(obj):
+            self.message_user(
+                request,
+                f"Heads up: {twin.full_name} (#{twin.pk}) has the same {what}. "
+                "If they are the same person, keep one and move the roles across.",
+                level=messages.WARNING,
+            )
+
+
+def people_sharing(person):
+    """Other people on file with this person's email or phone, and which of the two."""
+    found = []
+    others = models.Person.objects.exclude(pk=person.pk)
+    if person.email:
+        found += [(p, "email") for p in others.filter(email__iexact=person.email.strip())]
+    phone = editing.normalise_phone(person.whatsapp_number)
+    if phone:
+        seen = {p.pk for p, _ in found}
+        for other in others.exclude(whatsapp_number="").exclude(pk__in=seen):
+            if editing.normalise_phone(other.whatsapp_number) == phone:
+                found.append((other, "phone number"))
+    return found
+
 
 @admin.register(models.Training)
 class TrainingAdmin(admin.ModelAdmin):
@@ -276,6 +307,17 @@ class TeacherAdmin(admin.ModelAdmin):
     filter_horizontal = ["languages", "additional_centres"]
     inlines = [TeacherTrainingInline, BlackoutDateInline, AvailableDateInline]
     list_select_related = ["person", "home_centre", "serving_region"]
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if obj.serving_region_id is None:
+            # access.teachers_for shows a teacher with no region to every region.
+            self.message_user(
+                request,
+                f"Heads up: {obj.person} has no serving region, so every region can see them. "
+                "Pick the region they serve.",
+                level=messages.WARNING,
+            )
 
     @admin.display(description="Based at")
     def base(self, obj):
@@ -533,6 +575,8 @@ class ProgramAdmin(admin.ModelAdmin):
             # Weblisted means "the weblisted date is filled in". Setting the status
             # without one would be undone the next time anything changed.
             obj.weblisted_at = timezone.now()
+        # Read from the database, before this save: what the history line compares with.
+        request._program_before = history.snapshot(obj) if change else None
         super().save_model(request, obj, form, change)
 
         if not change:
@@ -555,13 +599,31 @@ class ProgramAdmin(admin.ModelAdmin):
             return
 
 
+        was = form.initial.get("status")
         if status_by_hand and obj.status == models.Program.Status.CANCELLED:
             freed = lifecycle.free_everyone(obj)
+            history.log(obj, history.Kind.CANCELLED, lifecycle.freed_words(freed), request.user)
             self.message_user(
                 request,
                 f"Cancelled. {freed['teachers']} teacher(s) freed and told, "
                 f"{freed['invitations']} open invitation(s) taken back.",
             )
+        elif status_by_hand and was == models.Program.Status.CANCELLED:
+            # Bringing it back here works as the Bring it back button does: the teachers
+            # the cancel freed are asked again. The status they chose is then kept.
+            chosen = obj.status
+            models.Program.objects.filter(pk=obj.pk).update(status=was)
+            obj.status = was
+            result = lifecycle.restore(obj, user=request.user)
+            models.Program.objects.filter(pk=obj.pk).update(status=chosen)
+            obj.status = chosen
+            self.message_user(
+                request,
+                f"Brought back. {len(result['asked'])} teacher(s) asked whether they can still "
+                f"come; {len(result['not_back'])} not put back, as they are busy or away.",
+            )
+        elif status_by_hand:
+            history.record_status(obj, models.Program.Status(was).label if was else "—", request.user)
 
     def save_related(self, request, form, formsets, change):
         """Sync once everything is saved — the slots in the inline below included.
@@ -584,6 +646,7 @@ class ProgramAdmin(admin.ModelAdmin):
                 self.message_user(request, f"Dates changed: {line}")
         if change:
             linked.follow(program)
+            history.record_changes(program, getattr(request, "_program_before", None), request.user)
         if not (change and "status" in form.changed_data):
             lifecycle.sync(program)
             program.refresh_from_db(fields=["status"])
@@ -601,6 +664,72 @@ class ProgramAdmin(admin.ModelAdmin):
         actions = super().get_actions(request)
         actions.pop("delete_selected", None)
         return actions
+
+    def has_delete_permission(self, request, obj=None):
+        """A program anyone has been placed on, asked for, or given feedback about is a
+        record of what happened. Cancel it instead; only a true mistake is deleted."""
+        if obj is not None and in_use(obj):
+            return False
+        return super().has_delete_permission(request, obj)
+
+    def delete_view(self, request, object_id, extra_context=None):
+        program = self.get_object(request, object_id)
+        if program is not None and in_use(program):
+            self.message_user(
+                request,
+                f"This program cannot be deleted: {in_use(program)}. Cancel it instead — "
+                "cancelling keeps the record and frees everyone on it.",
+                level=messages.ERROR,
+            )
+            return redirect("admin:core_program_change", program.pk)
+        return super().delete_view(request, object_id, extra_context)
+
+    def save_form(self, request, form, change):
+        """Warn — never block — when the same program is already on file."""
+        obj = super().save_form(request, form, change)
+        twins = duplicates_of(obj)
+        if twins:
+            self.message_user(
+                request,
+                "Heads up: there is already "
+                + ("a program" if len(twins) == 1 else f"{len(twins)} programs")
+                + f" of this type at {obj.centre or 'no centre'} starting {obj.start_date:%d %b %Y} "
+                f"(#{', #'.join(str(p.pk) for p in twins)}). If this is a duplicate, cancel or delete one.",
+                level=messages.WARNING,
+            )
+        return obj
+
+
+def in_use(program):
+    """Why a program must be kept, in words — or an empty string if it may go."""
+    family = [program, *program.linked_reviews.all()]
+    if models.Assignment.objects.filter(teacher_slot__program__in=family).exists():
+        return "teachers have been placed on it"
+    if models.Invitation.objects.filter(teacher_slot__program__in=family).exclude(
+        status=models.Invitation.Status.DRAFT
+    ).exists():
+        return "teachers have been asked about it"
+    if models.Feedback.objects.filter(assignment__teacher_slot__program__in=family).exists():
+        return "it has feedback"
+    if models.SessionAttendance.objects.filter(session__program__in=family).exists():
+        return "it has a headcount"
+    if models.BriefRecipient.objects.filter(program__in=family, circulated_at__isnull=False).exists():
+        return "its brief has gone out"
+    return ""
+
+
+def duplicates_of(program):
+    """Other live programs of the same type, at the same centre, starting the same day."""
+    if not program.program_type_id or not program.start_date:
+        return []
+    twins = models.Program.objects.filter(
+        program_type_id=program.program_type_id,
+        centre_id=program.centre_id,
+        start_date=program.start_date,
+    ).exclude(status=models.Program.Status.CANCELLED)
+    if program.pk:
+        twins = twins.exclude(pk=program.pk)
+    return list(twins)
 
 
 @admin.register(models.Session)
@@ -785,6 +914,11 @@ class SettingAdmin(admin.ModelAdmin):
     list_display = ["key", "value", "description"]
     search_fields = ["key", "description"]
 
+    def save_model(self, request, obj, form, change):
+        old = form.initial.get("value", "") if change else ""
+        super().save_model(request, obj, form, change)
+        history.record_setting(obj.key, old, obj.value, user=request.user)
+
 
 @admin.register(models.RegionSetting)
 class RegionSettingAdmin(admin.ModelAdmin):
@@ -793,6 +927,26 @@ class RegionSettingAdmin(admin.ModelAdmin):
     list_display = ["region", "key", "value"]
     list_filter = ["region"]
     search_fields = ["key"]
+
+    def save_model(self, request, obj, form, change):
+        old = form.initial.get("value", "") if change else ""
+        super().save_model(request, obj, form, change)
+        history.record_setting(obj.key, old, obj.value, region=obj.region, user=request.user)
+
+
+@admin.register(models.SettingChange)
+class SettingChangeAdmin(admin.ModelAdmin):
+    """Read-only: a record of what changed is not something to edit."""
+
+    list_display = ["at", "key", "region", "old_value", "new_value", "who"]
+    list_filter = ["region", "key"]
+    date_hierarchy = "at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 # site_header is not rendered — templates/admin/base_site.html draws the logo lockup

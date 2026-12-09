@@ -210,7 +210,7 @@ One of a small catalog (~5–10) of physical specs a Venue can offer: hall, kitc
 _Avoid_: Amenity, spec
 
 **Venue Suitability**:
-Computed, never stored: a Venue suits a Program Type when it offers every required Facility and its hall capacity covers the expected participants. Replaces any manually maintained venue-approval checklist.
+Dropped (Dec 2026). The region decided not to have the system suggest halls; the centre representative picks the hall. Facilities and hall capacity are still recorded on each Venue, for people to read.
 
 ### Assignment workflow
 

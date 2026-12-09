@@ -65,6 +65,7 @@
     </div>
     <button class="btn btn-primary" type="submit">Filter</button>
     <a class="btn" href="{% url 'program_list' %}">Clear</a>
+    <a class="btn" href="?{% if request.GET %}{{ request.GET.urlencode }}&amp;{% endif %}download=xlsx" title="Every page of this list, with the filters above">Download Excel</a>
   </form>
 
   {% if page.object_list %}

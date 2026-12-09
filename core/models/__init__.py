@@ -18,6 +18,7 @@ from .notifications import (
     MessageTemplate,
     Notification,
     RegionSetting,
+    SettingChange,
     Setting,
 )
 from .people import (
@@ -80,6 +81,7 @@ __all__ = [
     "ProgramType",
     "Region",
     "RegionSetting",
+    "SettingChange",
     "Session",
     "SessionTemplate",
     "SessionAttendance",

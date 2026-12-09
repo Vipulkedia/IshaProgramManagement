@@ -33,8 +33,10 @@ from . import (
     briefing,
     channels,
     dates,
+    downloads,
     editing,
     feedback,
+    history,
     inviting,
     lifecycle,
     linked,
@@ -267,6 +269,8 @@ def program_list(request):
     else:
         programs = programs.order_by("-start_date")
 
+    if request.GET.get("download") == "xlsx":
+        return downloads.programs(programs)
     page = Paginator(programs, 50).get_page(request.GET.get("page"))
 
     return render(
@@ -376,6 +380,7 @@ def program_detail(request, pk):
             "needs_closing": lifecycle.needs_closing(program, today),
             "can_cancel": access.can(request.user, EDIT, program)
             and program.status not in lifecycle.SETTLED,
+            "can_restore": access.can(request.user, EDIT, program) and lifecycle.can_restore(program),
             "can_local": access.can(request.user, LOCAL, program)
             and program.status not in lifecycle.SETTLED,
             "awaiting_reconfirm": [s for s in slots for a in s.live_assignments if a.awaiting_reconfirm],
@@ -392,8 +397,8 @@ def program_detail(request, pk):
             "is_past": program.end_date < today,
             "can_mark_attendance": can_staff or access.can(request.user, NURTURE),
             "events": (
-                program.staffing_events.select_related("teacher__person", "by")[:30]
-                if can_staff
+                program.staffing_events.select_related("teacher__person", "by")[:50]
+                if can_staff or access.can(request.user, EDIT, program)
                 else []
             ),
             "sessions": program.sessions.select_related("attendance").order_by("session_date"),
@@ -591,6 +596,7 @@ def program_local(request, pk):
         before = notify.when(program)
         moved = (data["start_date"], data["end_date"]) != (program.start_date, program.end_date)
         said = []
+        was = history.snapshot(program)
         try:
             with transaction.atomic():
                 if program.centre_id:
@@ -626,6 +632,7 @@ def program_local(request, pk):
                         session.end_time = data[f"end_{session.pk}"]
                         session.save(update_fields=["start_time", "end_time"])
                 lifecycle.sync(program)
+                history.record_changes(program, was, request.user)
         except ValidationError as exc:
             form.add_error(None, exc)
         else:
@@ -752,6 +759,7 @@ def close_program(request, pk):
         messages.error(request, "Only a program whose last day has passed can be closed here.")
         return redirect("program_detail", pk=pk)
     models.Program.objects.filter(pk=pk).update(status=models.Program.Status.COMPLETED)
+    history.log(program, history.Kind.CLOSED, "It ran, though it was never weblisted.", request.user)
     messages.success(request, f"{program.program_type.name} marked completed.")
     return redirect("program_detail", pk=pk)
 
@@ -769,12 +777,34 @@ def cancel_program(request, pk):
     if program.status in {models.Program.Status.CANCELLED, models.Program.Status.COMPLETED}:
         messages.error(request, f"This program is already {program.get_status_display().lower()}.")
         return redirect("program_detail", pk=pk)
-    freed = lifecycle.cancel(program)
+    freed = lifecycle.cancel(program, user=request.user)
     messages.success(
         request,
         f"{program.program_type.name} cancelled. {freed['teachers']} teacher(s) freed and "
         f"told; {freed['invitations']} open invitation(s) taken back.",
     )
+    return redirect("program_detail", pk=pk)
+
+
+@access.requires(EDIT)
+@require_POST
+def restore_program(request, pk):
+    """Bring a cancelled program back. Its teachers are asked again, not put straight back."""
+    program = get_object_or_404(models.Program, pk=pk)
+    access.check_program(request.user, EDIT, program)
+    if not lifecycle.can_restore(program):
+        messages.error(request, "Only a cancelled program that has not happened yet can be brought back.")
+        return redirect("program_detail", pk=pk)
+    result = lifecycle.restore(program, user=request.user)
+    said = f"{program.program_type.name} is back on."
+    if result["asked"]:
+        said += f" Asked {len(result['asked'])} teacher(s) whether they can still come: {', '.join(result['asked'])}."
+    if result["not_back"]:
+        said += (
+            f" Not put back, as they are busy or away those days: {', '.join(result['not_back'])}. "
+            "Their seats are open."
+        )
+    messages.success(request, said)
     return redirect("program_detail", pk=pk)
 
 
@@ -801,6 +831,8 @@ def teacher_list(request):
     if search:
         teachers = teachers.filter(person__full_name__icontains=search)
 
+    if request.GET.get("download") == "xlsx":
+        return downloads.teachers(teachers.order_by("person__full_name"))
     page = Paginator(teachers.order_by("person__full_name"), 60).get_page(
         request.GET.get("page")
     )
@@ -2982,7 +3014,7 @@ def settings_page(request):
     region, regions = chosen_region(request)
     form = SettingsForm(request.POST or None, initial=SettingsForm.current(region))
     if request.method == "POST" and form.is_valid():
-        changed = form.save(region)
+        changed = form.save(region, user=request.user)
         where = f" for {region.name}" if region else ""
         messages.success(
             request,
@@ -2995,10 +3027,20 @@ def settings_page(request):
         if region
         else set()
     )
+    recent = models.SettingChange.objects.select_related("region", "by")
+    recent = recent.filter(region=region) if region else recent.filter(region__isnull=True)
     return render(
         request,
         "settings.html",
-        {"nav": "settings", "settings_tab": "timings", "form": form, "region": region, "regions": regions, "own_count": len(own)},
+        {
+            "nav": "settings",
+            "settings_tab": "timings",
+            "form": form,
+            "region": region,
+            "regions": regions,
+            "own_count": len(own),
+            "recent_changes": recent[:20],
+        },
     )
 
 

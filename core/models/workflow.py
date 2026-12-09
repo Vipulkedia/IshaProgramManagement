@@ -281,10 +281,12 @@ class Assignment(models.Model):
 
 
 class StaffingEvent(models.Model):
-    """One thing that happened to a seat: placed, sent, accepted, declined, pulled out…
+    """One thing that happened to a seat or to the program: placed, accepted, pulled out,
+    cancelled, dates moved, venue changed…
 
     The program page's History. Who did it and why matter as much as what: a removal or
-    an override always carries the coordinator's reason, a decline the teacher's.
+    an override always carries the coordinator's reason, a decline the teacher's, and a
+    change to the program says what it was before and after (see ``core/history.py``).
     """
 
     class Kind(models.TextChoices):
@@ -301,6 +303,15 @@ class StaffingEvent(models.Model):
         REMOVED = "removed", "Removed by a coordinator"
         KEPT = "kept", "Kept after all"
         OVERRIDDEN = "overridden", "Placed although away"
+        BACK_ON = "back_on", "Asked again — program back on"
+        # Changes to the program itself, not to one seat. ``teacher`` is empty on these.
+        CANCELLED = "cancelled", "Program cancelled"
+        RESTORED = "restored", "Program brought back"
+        DATES = "dates", "Dates changed"
+        VENUE = "venue", "Venue changed"
+        DETAILS = "details", "Details changed"
+        STATUS = "status", "Status set by hand"
+        CLOSED = "closed", "Marked completed"
 
     program = models.ForeignKey(
         "core.Program", on_delete=models.CASCADE, related_name="staffing_events"

@@ -441,3 +441,41 @@ class RegionSetting(models.Model):
 
     def __str__(self):
         return f"{self.region}: {self.key} = {self.value}"
+
+
+class SettingChange(models.Model):
+    """One setting changed: which, for whom, from what to what, by whom.
+
+    Settings decide when reminders go and what each part-time Ishanga's targets are, so
+    a change is worth being able to trace. Shown on the Settings page.
+    """
+
+    key = models.SlugField(max_length=60)
+    region = models.ForeignKey(
+        "core.Region",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="setting_changes",
+        help_text="Empty for the shared value every region follows.",
+    )
+    old_value = models.CharField(max_length=250, blank=True)
+    new_value = models.CharField(max_length=250, blank=True)
+    by = models.ForeignKey(
+        "core.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="setting_changes"
+    )
+    by_name = models.CharField(
+        max_length=150, blank=True, help_text="The login's name, for a back-office user with no person on file."
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-at", "-pk"]
+
+    def __str__(self):
+        where = self.region or "everyone"
+        return f"{self.key} for {where}: {self.old_value or '—'} → {self.new_value or '—'}"
+
+    @property
+    def who(self):
+        return self.by.full_name if self.by_id else self.by_name

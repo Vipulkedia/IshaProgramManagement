@@ -36,6 +36,13 @@
           <button class="btn btn-small" type="submit">Cancel program</button>
         </form>
       {% endif %}
+      {% if can_restore %}
+        <form method="post" action="{% url 'restore_program' program.pk %}" style="display:inline"
+              onsubmit="return confirm('Bring this program back? Its teachers will be asked whether they can still come.');">
+          {% csrf_token %}
+          <button class="btn btn-small" type="submit">Bring it back</button>
+        </form>
+      {% endif %}
     </span>
   </div>
   {% if needs_closing %}
@@ -396,7 +403,7 @@
 </div>
 {% if events %}
   <div class="card">
-    <div class="card-head"><h2>Staffing history</h2><span class="note">who was placed, asked, and why anybody came off</span></div>
+    <div class="card-head"><h2>History</h2><span class="note">who was placed, asked, and why anybody came off; and who changed the program</span></div>
     <div class="table-wrap">
       <table>
         <thead><tr><th>When</th><th>What</th><th>Who</th><th>Why</th><th>By</th></tr></thead>
@@ -404,7 +411,7 @@
           {% for event in events %}
             <tr>
               <td class="nowrap">{{ event.at|date:"j M, g:i a" }}</td>
-              <td>{% if event.kind == 'emergency' %}<span class="pill pill-danger">{{ event.get_kind_display }}</span>{% else %}{{ event.get_kind_display }}{% endif %}</td>
+              <td>{% if event.kind == 'emergency' or event.kind == 'cancelled' %}<span class="pill pill-danger">{{ event.get_kind_display }}</span>{% else %}{{ event.get_kind_display }}{% endif %}</td>
               <td>{{ event.teacher.person.full_name|default:"—" }}</td>
               <td>{{ event.note|default:"" }}</td>
               <td>{{ event.by.full_name|default:"" }}</td>

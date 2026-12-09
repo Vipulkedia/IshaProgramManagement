@@ -141,7 +141,7 @@ Not needed for a Delhi/UP-only start. This is probably two or three sessions.
 
 ## Done
 
-**Good to have — 9 Dec 2026** (migration `0033`; tests in `core/tests_good_to_have.py`).
+**Good to have — 9 Dec 2026, commit `6114a0c`** (migration `0033`; tests in `core/tests_good_to_have.py`).
 - **History of changes.** Cancelled, brought back, dates, venue, details, status set by
   hand and "marked completed" go into the program's History (`core/history.py`, new
   `StaffingEvent` kinds), with who and before → after. Settings changes are kept in

@@ -58,7 +58,7 @@
       {% for f in feedback_owed %}
         {% with p=f.assignment.teacher_slot.program %}
           <p><a class="btn btn-primary btn-small" href="{% url 'feedback_form' f.token %}">Share feedback</a>
-          {{ p.program_type.name }}{% if p.centre %}, {{ p.centre.name }}{% endif %} &middot; {{ p.end_date|date:"j M" }}</p>
+          {{ p.type_label }}{% if p.centre %}, {{ p.centre.name }}{% endif %} &middot; {{ p.end_date|date:"j M" }}</p>
         {% endwith %}
       {% endfor %}
     </div>
@@ -84,7 +84,7 @@
                   {{ program.start_date|date:"D j M Y" }}
                   {% if program.end_date != program.start_date %}<span class="sub">to {{ program.end_date|date:"D j M Y" }}</span>{% endif %}
                 </td>
-                <td>{{ program.program_type.name }}{% if program.language %} <span class="sub">{{ program.language.name }}</span>{% endif %}</td>
+                <td>{{ program.type_label }}{% if program.language %} <span class="sub">{{ program.language.name }}</span>{% endif %}</td>
                 <td>{{ program.centre.name|default:"Region-wide / online" }}{% if program.venue %}<span class="sub">{{ program.venue.name }}</span>{% endif %}</td>
                 <td>{{ invitation.teacher_slot.get_role_display }}</td>
                 <td class="nowrap">{{ invitation.deadline_at|date:"j M, g:i A" }}</td>
@@ -111,8 +111,8 @@
         {% with program=assignment.teacher_slot.program %}
           <div class="mine-program">
             <h3>
-              {% if assignment.teacher_slot.support_job %}{{ assignment.teacher_slot.support_job.label }} <span class="sub">for {{ program.program_type.name }}, online, {{ assignment.teacher_slot.support_job.start_date|date:"j M" }} – {{ assignment.teacher_slot.support_job.end_date|date:"j M Y" }}</span>
-              {% else %}{{ program.program_type.name }}{% endif %}
+              {% if assignment.teacher_slot.support_job %}{{ assignment.teacher_slot.support_job.label }} <span class="sub">for {{ program.type_label }}, online, {{ assignment.teacher_slot.support_job.start_date|date:"j M" }} – {{ assignment.teacher_slot.support_job.end_date|date:"j M Y" }}</span>
+              {% else %}{{ program.type_label }}{% endif %}
               <span class="pill status-{{ program.status }}">{{ program.get_status_display }}</span>
             </h3>
             <p>
@@ -170,7 +170,7 @@
             {% with program=assignment.teacher_slot.program %}
               <tr>
                 <td class="nowrap">{{ program.start_date|date:"j M Y" }}</td>
-                <td>{{ program.program_type.name }}</td>
+                <td>{{ program.type_label }}</td>
                 <td>{{ program.centre.name|default:"&mdash;" }}</td>
                 <td>{{ assignment.teacher_slot.get_role_display }}</td>
               </tr>

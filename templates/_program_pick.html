@@ -4,7 +4,7 @@
 <div data-reopen="{% url 'program_pick' program.pk %}">
 <div class="picker-head">
   <div>
-    <h2>{{ program.program_type.name }} <span class="plan-state plan-state-{{ state }}">{{ label }}</span></h2>
+    <h2>{{ program.type_label }} <span class="plan-state plan-state-{{ state }}">{{ label }}</span></h2>
     <p class="sub">
       {{ program.start_date|date:"D j M Y" }}{% if program.end_date != program.start_date %} – {{ program.end_date|date:"D j M" }}{% endif %}
       &middot; {{ program.centre.name|default:"Online" }}{% if program.language %} &middot; {{ program.language.name }}{% endif %}
@@ -14,7 +14,7 @@
 </div>
 
 {% if program.part_of %}
-  <p class="sub">Part of the <a href="{% url 'program_detail' program.part_of.pk %}">{{ program.part_of.program_type.name }} on {{ program.part_of.start_date|date:"D j M" }}</a>: it moves with it, and its Conducting teacher is put here by themselves once they say yes.</p>
+  <p class="sub">Part of the <a href="{% url 'program_detail' program.part_of.pk %}">{{ program.part_of.type_label }} on {{ program.part_of.start_date|date:"D j M" }}</a>: it moves with it, and its Conducting teacher is put here by themselves once they say yes.</p>
 {% endif %}
 {% if seats %}
   {% if can_staff %}<p class="sub">Tap a seat to see who is in it, or everyone who could take it.{% if editable %} Use &times; and &ldquo;+ seat&rdquo; to staff it with fewer or more people.{% endif %}</p>{% endif %}
@@ -69,6 +69,6 @@
 
 <p class="picker-foot">
   <a href="{% url 'program_detail' program.pk %}">Open the full program page &rarr;</a>
-  {% if can_staff %} &middot; <a href="{% url 'plan' %}?month={{ program.start_date|date:'Y-m' }}&amp;type={{ program.program_type_id }}">Plan this month&rsquo;s {{ program.program_type.name }} &rarr;</a>{% endif %}
+  {% if can_staff %} &middot; <a href="{% url 'plan' %}?month={{ program.start_date|date:'Y-m' }}&amp;type={{ program.program_type_id }}">Plan this month&rsquo;s {{ program.type_label }} &rarr;</a>{% endif %}
 </p>
 </div>

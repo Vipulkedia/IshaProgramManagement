@@ -220,7 +220,7 @@ def schedule_text(rows):
     for row in rows:
         program = row["program"]
         where = f" · {program.venue.name}" if program.venue_id else ""
-        lines.append(f"• {wording.day(program.start_date)} — {program.program_type.name}{where}")
+        lines.append(f"• {wording.day(program.start_date)} — {program.type_label}{where}")
         for person in row["people"] or ["Nobody confirmed yet"]:
             lines.append(f"    {person}")
     return "\n".join(lines)

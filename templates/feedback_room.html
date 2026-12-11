@@ -29,7 +29,7 @@
         {% for g in groups %}
           <li class="{% if selected and selected.program.pk == g.program.pk %}active{% endif %}">
             <a href="?tab={{ which }}&type={{ chosen_type }}&program={{ g.program.pk }}">
-              <strong>{{ g.program.program_type.name }}</strong>{% if g.program.centre %}, {{ g.program.centre.name }}{% endif %}
+              <strong>{{ g.program.type_label }}</strong>{% if g.program.centre %}, {{ g.program.centre.name }}{% endif %}
               <span class="sub">{{ g.program.end_date|date:"j M Y" }} &middot; {{ g.shared }} shared{% if g.missing %}, {{ g.missing }} missing{% endif %}</span>
             </a>
             {% if g.flags %}<span class="pill pill-danger">{{ g.flags }} flag{{ g.flags|pluralize }}</span>{% endif %}
@@ -47,7 +47,7 @@
       {% with p=selected.program %}
         <div class="card">
           <div class="card-head">
-            <h2><a href="{% url 'program_detail' p.pk %}">{{ p.program_type.name }}</a>{% if p.centre %}, {{ p.centre.name }}{% endif %} &middot; {{ p.start_date|date:"j M Y" }}</h2>
+            <h2><a href="{% url 'program_detail' p.pk %}">{{ p.type_label }}</a>{% if p.centre %}, {{ p.centre.name }}{% endif %} &middot; {{ p.start_date|date:"j M Y" }}</h2>
             {% if can_review and selected.missing %}
               <form method="post" action="{% url 'feedback_remind' p.pk %}">{% csrf_token %}<button class="btn btn-small">Remind those missing</button></form>
             {% endif %}

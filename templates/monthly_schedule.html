@@ -42,7 +42,7 @@
           {% for item in row.schedule %}
             <tr>
               <td class="nowrap">{{ item.program.start_date|date:"D j M" }}</td>
-              <td><a class="row-link" href="{% url 'program_detail' item.program.pk %}">{{ item.program.program_type.name }}</a>{% if item.program.venue %}<span class="sub">{{ item.program.venue.name }}</span>{% endif %}</td>
+              <td><a class="row-link" href="{% url 'program_detail' item.program.pk %}">{{ item.program.type_label }}</a>{% if item.program.venue %}<span class="sub">{{ item.program.venue.name }}</span>{% endif %}</td>
               <td>{% for line in item.people %}{{ line }}<br>{% empty %}<span class="muted">Nobody confirmed yet</span>{% endfor %}</td>
             </tr>
           {% endfor %}

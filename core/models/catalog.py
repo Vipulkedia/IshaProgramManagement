@@ -117,6 +117,16 @@ class ProgramType(models.Model):
         default=2,
         help_text="Which day of the program the review falls on. Day 1 is the first day.",
     )
+    monitor_new_satsang = models.BooleanField(
+        "Monitor a newly trained Satsang Ishanga",
+        default=False,
+        help_text=(
+            "When a newly trained Satsang Ishanga conducts this program, a required "
+            "Monitoring seat is added for an experienced Ishanga with Satsang or higher. "
+            "Ticked for Monthly Satsang only (user, 2026-12-12). The setting "
+            "'monitor-new-satsang' turns the rule off everywhere."
+        ),
+    )
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -171,6 +181,11 @@ class JobKind(models.TextChoices):
     PRE_STEP7_GROUP = "pre_step7_group", "Pre-Step 7 WhatsApp group"
     PRE_STEP7_WEBINAR = "pre_step7_webinar", "Pre-Step 7 webinar"
     STEP7_PROCTORING = "step7_proctoring", "Step 7 proctoring"
+    IE4D_PRACTICE_CORRECTION = "ie4d_practice_correction", "IE 4D practice correction support"
+
+
+# Support jobs done in person, at the program's own place. Every other job is online.
+IN_PERSON_JOBS = {JobKind.IE4D_PRACTICE_CORRECTION}
 
 
 class SupportJobTemplate(models.Model):

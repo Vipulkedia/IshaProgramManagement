@@ -92,7 +92,7 @@ def reply_schedule(teacher):
         where = program.centre.name if program.centre else "region-wide / online"
         role = assignment.teacher_slot.get_role_display().lower()
         lines.append(
-            f"• {notify.when(program)} — {program.program_type.name}\n"
+            f"• {notify.when(program)} — {program.type_label}\n"
             f"  {where} · {role}"
         )
     return "\n".join(lines)

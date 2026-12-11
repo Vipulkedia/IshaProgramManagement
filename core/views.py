@@ -41,6 +41,7 @@ from . import (
     lifecycle,
     linked,
     models,
+    monitoring,
     reports,
     notify,
     progress,
@@ -727,7 +728,8 @@ def add_programs(request):
                 messages.error(request, "Nothing was ticked, so nothing was added.")
             else:
                 created = scheduling.create(
-                    data["program_type"], wanted, language=data["language"], region=data["region"]
+                    data["program_type"], wanted, language=data["language"], region=data["region"],
+                    wave=data.get("wave"),
                 )
                 messages.success(
                     request,
@@ -760,7 +762,7 @@ def close_program(request, pk):
         return redirect("program_detail", pk=pk)
     models.Program.objects.filter(pk=pk).update(status=models.Program.Status.COMPLETED)
     history.log(program, history.Kind.CLOSED, "It ran, though it was never weblisted.", request.user)
-    messages.success(request, f"{program.program_type.name} marked completed.")
+    messages.success(request, f"{program.type_label} marked completed.")
     return redirect("program_detail", pk=pk)
 
 
@@ -780,7 +782,7 @@ def cancel_program(request, pk):
     freed = lifecycle.cancel(program, user=request.user)
     messages.success(
         request,
-        f"{program.program_type.name} cancelled. {freed['teachers']} teacher(s) freed and "
+        f"{program.type_label} cancelled. {freed['teachers']} teacher(s) freed and "
         f"told; {freed['invitations']} open invitation(s) taken back.",
     )
     return redirect("program_detail", pk=pk)
@@ -796,7 +798,7 @@ def restore_program(request, pk):
         messages.error(request, "Only a cancelled program that has not happened yet can be brought back.")
         return redirect("program_detail", pk=pk)
     result = lifecycle.restore(program, user=request.user)
-    said = f"{program.program_type.name} is back on."
+    said = f"{program.type_label} is back on."
     if result["asked"]:
         said += f" Asked {len(result['asked'])} teacher(s) whether they can still come: {', '.join(result['asked'])}."
     if result["not_back"]:
@@ -1456,9 +1458,10 @@ SEAT_ROLES = [
     (models.TeacherSlot.Role.OBSERVING, "Observing — a newly trained Ishanga, to learn"),
     (models.TeacherSlot.Role.MONITORING, "Monitoring — watching over a newly trained one"),
 ]
-# Added Conducting and Supporting seats are wanted, so they count towards "Staffed".
-# Observing and Monitoring seats are welcome but never leave a program short.
-COUNTED_ROLES = {models.TeacherSlot.Role.CONDUCTING, models.TeacherSlot.Role.SUPPORTING}
+# Only Conducting counts towards "Staffed". Supporting is nice to have on every program,
+# Monthly Satsang included, and a program goes ahead without it (user, 2026-12-12).
+# Observing and Monitoring added by hand are welcome too but never leave a program short.
+COUNTED_ROLES = {models.TeacherSlot.Role.CONDUCTING}
 
 
 def seats_can_change(program):
@@ -1536,7 +1539,7 @@ def send_program(request, pk):
     sent = inviting.send_drafts([program], by=access.person_for(request.user))
     messages.success(
         request,
-        f"Sent {len(sent)} request(s) for {program.program_type.name}, {program.start_date:%d %b}."
+        f"Sent {len(sent)} request(s) for {program.type_label}, {program.start_date:%d %b}."
         if sent
         else "There were no drafts to send.",
     )
@@ -1941,11 +1944,12 @@ def centre_add(request, pk):
         else:
             picked = form.cleaned_data
             program = scheduling.create(
-                picked["program_type"], [row], language=picked["language"], region=picked["region"]
+                picked["program_type"], [row], language=picked["language"], region=picked["region"],
+                wave=picked.get("wave"),
             )[0]
             messages.success(
                 request,
-                f"Added {program.program_type.name} at {centre.name} on {program.start_date:%a %d %b}. "
+                f"Added {program.type_label} at {centre.name} on {program.start_date:%a %d %b}. "
                 "Its seats are ready to fill, and the centre representatives will be asked for a venue.",
             )
         return redirect(back)
@@ -2158,11 +2162,11 @@ def year_place(request, pk):
             messages.success(
                 request,
                 f"{teacher.person.full_name} placed as {slot.get_role_display().lower()}{added} on "
-                f"{program.program_type.name}, {program.start_date:%d %b} — a draft. They will not hear "
+                f"{program.type_label}, {program.start_date:%d %b} — a draft. They will not hear "
                 "about it until you press Send invite.",
             )
         else:
-            messages.success(request, f"{teacher.person.full_name} asked for {program.program_type.name}{added}.")
+            messages.success(request, f"{teacher.person.full_name} asked for {program.type_label}{added}.")
     return redirect(back)
 
 
@@ -2407,10 +2411,11 @@ def toggle_experienced(request, pk):
     models.TeacherNote.objects.create(
         teacher=teacher,
         by=by,
-        text="Marked experienced — may now conduct and monitor."
+        text="Marked experienced — no monitor needed on their Monthly Satsangs, and may monitor others."
         if teacher.experienced_override
         else "No longer marked experienced.",
     )
+    monitoring.sync_for_teacher(teacher)
     messages.success(request, "Saved.")
     return redirect("teacher_detail", pk=pk)
 
@@ -2508,6 +2513,7 @@ def job_participants(request, pk):
 JOB_TABS = {
     "groups": ("WhatsApp groups", ["whatsapp_group", "pre_step7_group"]),
     "step7": ("Step 7", ["pre_step7_webinar", "step7_proctoring"]),
+    "correction": ("IE 4D practice correction", ["ie4d_practice_correction"]),
 }
 
 

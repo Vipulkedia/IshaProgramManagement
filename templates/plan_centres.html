@@ -63,12 +63,12 @@
                 <td class="cg-cell{% if cell.month == current_month %} is-now{% endif %}{% if cell.month.month == 4 and not forloop.first %} fy-start{% endif %}">
                   {% for tag in cell.tags %}
                     <a class="ptag ptag-{{ tag.state }}" href="{% url 'program_detail' tag.program.pk %}" data-pick="{% url 'program_pick' tag.program.pk %}"
-                       title="{{ tag.program.program_type.name }}, {{ tag.program.start_date|date:'D j M' }}{% if tag.program.end_date != tag.program.start_date %} to {{ tag.program.end_date|date:'D j M' }}{% endif %} — {{ tag.label }}{% if tag.needed %} ({{ tag.filled }} of {{ tag.needed }} seats filled){% endif %}">
+                       title="{{ tag.program.type_label }}, {{ tag.program.start_date|date:'D j M' }}{% if tag.program.end_date != tag.program.start_date %} to {{ tag.program.end_date|date:'D j M' }}{% endif %} — {{ tag.label }}{% if tag.needed %} ({{ tag.filled }} of {{ tag.needed }} seats filled){% endif %}">
                       <span class="ptag-top">
                         <span class="ptag-date">{{ tag.program.start_date|date:"j" }}</span>
                         {% if tag.needed %}<span class="ptag-seats">{{ tag.filled }}/{{ tag.needed }}</span>{% endif %}
                       </span>
-                      <span class="ptag-name">{{ tag.program.program_type.name }}</span>
+                      <span class="ptag-name">{{ tag.program.type_label }}</span>
                     </a>
                   {% endfor %}
                   {% if can_add and row.centre and cell.month >= current_month %}

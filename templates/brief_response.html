@@ -3,7 +3,7 @@
 
 {% block content %}
 <div class="page-head">
-  <h1>{{ recipient.program.program_type.name }}</h1>
+  <h1>{{ recipient.program.type_label }}</h1>
   <p>
     {{ recipient.program.start_date|date:"j F Y" }}{% if recipient.program.end_date != recipient.program.start_date %} to {{ recipient.program.end_date|date:"j F Y" }}{% endif %}
     {% if recipient.program.centre %} &middot; {{ recipient.program.centre.name }}{% endif %}

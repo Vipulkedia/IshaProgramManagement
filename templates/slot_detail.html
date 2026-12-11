@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Find a teacher — {{ program.program_type.name }}{% endblock %}
+{% block title %}Find a teacher — {{ program.type_label }}{% endblock %}
 
 {% block content %}
 <div class="page-head">
   <h1>{{ slot.get_role_display }} teacher</h1>
   <p>
-    <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a> &middot;
+    <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a> &middot;
     {{ program.start_date|date:"j F Y" }}{% if program.end_date != program.start_date %} to {{ program.end_date|date:"j F Y" }}{% endif %}
     {% if program.centre %} &middot; {{ program.centre.name }}{% endif %}
     {% if program.language %} &middot; {{ program.language.name }}{% endif %}

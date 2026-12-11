@@ -19,6 +19,7 @@
       {% for error in form.specific_dates.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
     </div>
     {% include "_field.html" with field=form.language %}
+      {% include "_field.html" with field=form.wave %}
     {% include "_field.html" with field=form.duration_days %}
     {% if ask_region %}{% include "_field.html" with field=form.region %}{% endif %}
   </div>
@@ -35,7 +36,7 @@
     {% if row.clashes %}
       <p>
         Already at {{ centre.name }} on those days:
-        {% for other in row.clashes %}<span class="pill {% if row.duplicate and other.start_date == row.start and other.program_type_id == form.cleaned_data.program_type.pk %}pill-danger{% else %}pill-warn{% endif %}">{{ other.program_type.name }} &middot; {{ other.start_date|date:"j M" }}</span> {% endfor %}
+        {% for other in row.clashes %}<span class="pill {% if row.duplicate and other.start_date == row.start and other.program_type_id == form.cleaned_data.program_type.pk %}pill-danger{% else %}pill-warn{% endif %}">{{ other.type_label }} &middot; {{ other.start_date|date:"j M" }}</span> {% endfor %}
       </p>
     {% else %}
       <p class="muted">Nothing else is on at {{ centre.name }} then.</p>

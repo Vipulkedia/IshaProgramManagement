@@ -77,22 +77,38 @@ CATEGORY_BY_LABEL = {
 # rest are calendar decoration, so they are skipped.
 HOLIDAY_LABEL = "Holiday"
 HOLIDAYS_KEPT = {
-    "Gurupurnima": "Guru Purnima", "Guru Purnima": "Guru Purnima",
-    "Maha Shivratri": "Mahashivratri", "Maha Shivaratri": "Mahashivratri",
+    "Gurupurnima": "Guru Purnima Celebration", "Guru Purnima": "Guru Purnima Celebration",
+    "Maha Shivratri": "Mahashivratri celebration", "Maha Shivaratri": "Mahashivratri celebration",
 }
 
 # Program names as the sheet writes them -> the catalog's name. Language suffixes
 # (" - Hindi") are handled separately: the language belongs to the program, not the type.
 NAME_FIXES = {
     "Yogasanas Guided Session": "Yogasanas Guided",
-    "Ecstacy of Enlightenment": "Ecstasy of Enlightenment",  # spelling slip in the sheet
+    # Renamed or merged by the region on 2026-12-12 (Data to fill, Default seats tab).
+    "Guru Purnima": "Guru Purnima Celebration",
+    "Mahashivratri": "Mahashivratri celebration",
+    "Sadhguru Darshan": "Sadhguru Darshan streaming",
+    "Shivanga Spurthi": "Shivanga Spurthi streaming",
+    "SPS Training": "SPS Training orientation",
+    "IEW": "IEC",  # IEW is IEC run as a Wave; see WAVE_NAMES
+}
+
+# Sheet names that mean an IE Completion run as a Wave (shown as IEC-W).
+WAVE_NAMES = {"IEW"}
+
+# Program types that do not happen at regional level, removed on 2026-12-12. A sheet
+# naming them is skipped, so a reload does not bring them back.
+NOT_REGIONAL = {
+    "Ishanga Training", "Satsang Training",
+    "Ecstasy of Enlightenment", "Ecstacy of Enlightenment",
 }
 LANGUAGE_SUFFIX = re.compile(r"^(?P<base>.+?)\s+-\s+(?P<language>English|Hindi)$")
 
 # Program types the catalog did not have when this sheet arrived, added under the
 # sheet's category. Ecstasy of Enlightenment is a one-off event; the Ishangas the sheet
 # names on it get supporting seats, and it has no default seats of its own.
-NEW_TYPES_EXPECTED = {"Ecstasy of Enlightenment"}
+NEW_TYPES_EXPECTED = set()
 
 # Location/Center values -> (centre, hall). "SS" is Sadhguru Sannidhi, the campus of halls
 # inside South Delhi; "SY" halls are our own property in Kashi and South Lucknow. Kashi's
@@ -123,19 +139,17 @@ ONLINE_TYPES = {"IEO"}
 # Trainings are run by Isha Yoga Center, even when they are held online; the user
 # confirmed this for SPS Training on 2026-12-04. Lap of Master was confirmed as Isha
 # Yoga Center's by the coordinator in August.
-IYC_TYPES = {"SPS Training", "Satsang Training", "Ishanga Training", "Lap of Master"}
+IYC_TYPES = {"SPS Training orientation", "Lap of Master"}
 
 # Programs that belong to Delhi/UP although the sheet says "National", with a note for
 # where they are held. Ecstasy of Enlightenment is in Jaipur, which has no centre of
 # ours, so it is a Delhi/UP program with no centre (user, 2026-12-04).
-DELHI_UP_DESPITE_NATIONAL = {
-    "Ecstasy of Enlightenment": "Held in Jaipur.",
-}
+DELHI_UP_DESPITE_NATIONAL = {}
 
 # The mega programs happen at Isha Yoga Center while the centres here hold their own
 # gathering on the same day. Both are true, so both are recorded: the region keeps the
 # sheet's entry and Isha Yoga Center gets a twin.
-FESTIVAL_TWINS = {"Guru Purnima", "Mahashivratri"}
+FESTIVAL_TWINS = {"Guru Purnima Celebration", "Mahashivratri celebration"}
 
 # Monthly Satsangs up to the end of this month did happen and were weblisted, whatever
 # the sheet says; the user confirmed it on 2026-12-04. Every one of them uses the same
@@ -244,6 +258,8 @@ class Row:
             name, self.language = match.group("base"), match.group("language")
         if self.category == HOLIDAY_LABEL:
             name = HOLIDAYS_KEPT.get(name, name)
+        self.is_wave = name in WAVE_NAMES
+        self.not_regional = name in NOT_REGIONAL
         self.type_name = NAME_FIXES.get(name, name)
 
     @property
@@ -438,6 +454,9 @@ class Command(BaseCommand):
             if row.category == HOLIDAY_LABEL and row.type_name not in HOLIDAYS_KEPT.values():
                 self.counts["holidays skipped"] += 1
                 continue
+            if row.not_regional:
+                self.counts["rows of programs not run regionally left out"] += 1
+                continue
             kept.append(row)
 
         # The same program at the same place on the same day, twice: an old line left
@@ -446,7 +465,7 @@ class Command(BaseCommand):
         groups = defaultdict(list)
         for row in kept:
             if row.location:
-                groups[(row.type_name, row.language, row.location, row.start)].append(row)
+                groups[(row.type_name, row.is_wave, row.language, row.location, row.start)].append(row)
         dropped = set()
         for group in groups.values():
             if len(group) < 2:
@@ -537,6 +556,7 @@ class Command(BaseCommand):
             language=self.languages.get(row.language) if row.language else program_type.default_language,
             start_date=row.start,
             end_date=row.end,
+            is_wave=row.is_wave,
             event_link=link,
             foundation_event_id=row.event_id,
             weblisted_at=self.now if weblisted else None,
@@ -586,7 +606,9 @@ class Command(BaseCommand):
                 seat = next((s for s in seats if s.role == role and not getattr(s, "taken", False)), None)
                 if seat is None:
                     seat = models.TeacherSlot.objects.create(
-                        program=program, role=role, sort_order=order, is_required=True
+                        program=program, role=role, sort_order=order,
+                        # Only Conducting counts towards Staffed (user, 2026-12-12).
+                        is_required=role == models.TeacherSlot.Role.CONDUCTING,
                     )
                     order += 1
                     seats.append(seat)

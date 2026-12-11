@@ -252,10 +252,14 @@ and place them there.
 
 Some rules the screens enforce:
 
-- A **newly trained** Ishanga (highest rung within a year, never led or supported yet) may
-  support or observe, not conduct or monitor. Mark somebody **experienced** on their
-  teacher record to clear it early. Nobody counts as newly trained until their training
-  date is recorded.
+- A **newly trained** Satsang Ishanga may conduct. When they conduct a **Monthly Satsang**,
+  a required **Monitoring** seat appears for an experienced Ishanga with Satsang or higher.
+  They may not monitor others. Press **Mark experienced** on their teacher record when they
+  are ready; the monitor seat then goes, if empty. Only Satsang has this stage. The
+  setting `monitor-new-satsang` turns the monitor off.
+- **Supporting is nice to have** on every program. Only Conducting counts towards
+  "Staffed".
+- **IEC-W**: when adding an IE Completion, tick **Wave** for a Wave run (the old IEW).
 - Somebody who **marked the day away** can still be placed, but you must give a reason.
 - A **Satsang Ishanga on a Monthly Satsang** also gives the setup day before. That day
   counts for clashes and days away, and their request says so.

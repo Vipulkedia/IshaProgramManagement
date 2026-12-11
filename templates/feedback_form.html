@@ -5,7 +5,7 @@
 <div class="page-head">
   <h1>How did it go?</h1>
   <p>
-    {{ program.program_type.name }}{% if program.centre %} &middot; {{ program.centre.name }}{% endif %}
+    {{ program.type_label }}{% if program.centre %} &middot; {{ program.centre.name }}{% endif %}
     &middot; {{ program.start_date|date:"j F Y" }}
   </p>
 </div>

@@ -4,7 +4,7 @@
 {% block content %}
 {% with program=assignment.teacher_slot.program %}
 <div class="page-head">
-  <h1>{{ program.program_type.name }}</h1>
+  <h1>{{ program.type_label }}</h1>
   <p>
     Now {{ program.start_date|date:"j F Y" }}{% if program.end_date != program.start_date %} to {{ program.end_date|date:"j F Y" }}{% endif %}
     {% if program.centre %} &middot; {{ program.centre.name }}{% endif %}

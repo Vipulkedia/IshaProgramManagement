@@ -92,7 +92,7 @@
                 {% endif %}
               </td>
               <td>
-                <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a>
+                <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a>
                 <span class="sub">{{ program.program_type.category.name }}</span>
               </td>
               <td>{{ program.centre.name|default:"&mdash;" }}</td>

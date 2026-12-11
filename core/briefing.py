@@ -117,7 +117,7 @@ def contact(person):
 
 
 def headline(program):
-    title = program.program_type.name
+    title = program.type_label
     if program.language_id:
         title = f"{title} — {program.language.name}"
     return title
@@ -125,7 +125,7 @@ def headline(program):
 
 def subject_for(program):
     where = program.centre.name if program.centre else "region-wide / online"
-    return f"Program schedule: {program.program_type.name} at {where}, {dates(program)}"
+    return f"Program schedule: {program.type_label} at {where}, {dates(program)}"
 
 
 def where_lines(program):
@@ -649,7 +649,7 @@ def answer(recipient, standing, channel, note=""):
     if standing == BriefRecipient.Standing.CONFIRMED:
         sentence = (
             f"Thank you. You are confirmed as the {recipient.role_label} for "
-            f"{recipient.program.program_type.name} ({dates(recipient.program)})."
+            f"{recipient.program.type_label} ({dates(recipient.program)})."
         )
     else:
         sentence = (

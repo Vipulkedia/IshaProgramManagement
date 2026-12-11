@@ -216,6 +216,11 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--file", default=WORKBOOK, help=f"Workbook to read. Default: {WORKBOOK}")
         parser.add_argument("--dry-run", action="store_true", help="Report what would change, then roll back.")
+        parser.add_argument(
+            "--superseded-ok",
+            action="store_true",
+            help="Run it anyway. Only on an empty database, or one you mean to rebuild from August.",
+        )
 
     def say(self, message=""):
         self.stdout.write(message)
@@ -224,6 +229,13 @@ class Command(BaseCommand):
         self.stdout.write(self.style.MIGRATE_HEADING(f"\n{message}"))
 
     def handle(self, *args, **options):
+        if not options["superseded_ok"]:
+            raise CommandError(
+                "Retired on 2026-12-12. The region's Data to fill sheet (loaded by "
+                "import_filled_sheet) and the program schedules (import_programs) now own the "
+                "catalog, seats, trainings and roster. Running this would put August's answers "
+                "back. Add --superseded-ok only to rebuild an empty database."
+            )
         path = Path(options["file"])
         if not path.exists():
             raise CommandError(f"Cannot find {path.resolve()}")

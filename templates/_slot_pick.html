@@ -6,7 +6,7 @@
     <h2>{{ slot.get_role_display }}{% if slot.required_training %} <span class="sub">needs {{ slot.required_training.name }}</span>{% endif %}</h2>
     <p class="sub">
       {% if slot.support_job %}{{ slot.support_job.label }} &middot; {{ slot.support_job.start_date|date:"j M" }}{% if slot.support_job.end_date != slot.support_job.start_date %} – {{ slot.support_job.end_date|date:"j M" }}{% endif %} &middot; online
-      {% else %}{{ program.program_type.name }} &middot; {{ program.start_date|date:"D j M Y" }} &middot; {{ program.centre.name|default:"Online" }}{% endif %}
+      {% else %}{{ program.type_label }} &middot; {{ program.start_date|date:"D j M Y" }} &middot; {{ program.centre.name|default:"Online" }}{% endif %}
     </p>
   </div>
   <button type="button" class="btn btn-small" data-close aria-label="Close">&times;</button>
@@ -14,7 +14,7 @@
 
 {% if follows %}
   <p class="picker-draft">
-    This review is part of the <a href="{% url 'program_detail' program.part_of.pk %}">{{ program.part_of.program_type.name }} on {{ program.part_of.start_date|date:"D j M" }}</a>.
+    This review is part of the <a href="{% url 'program_detail' program.part_of.pk %}">{{ program.part_of.type_label }} on {{ program.part_of.start_date|date:"D j M" }}</a>.
     Its Conducting teacher is put here by themselves once they say yes to it — nobody needs asking.
     {% if not assignment and not open_invitation %}Place someone below only if somebody else should take this review.{% endif %}
   </p>

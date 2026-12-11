@@ -23,7 +23,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from core import inviting, lifecycle, models, notify
+from core import inviting, lifecycle, models, monitoring, notify
 from core.testing import regional_login
 
 
@@ -51,6 +51,7 @@ class PlacingFixture(TestCase):
             name="Monthly Satsang",
             setup_day_before=True,
             default_language=cls.hindi,
+            monitor_new_satsang=True,
         )
         models.SlotTemplate.objects.create(
             program_type=cls.satsang, role="conducting", required_training=cls.satsang_rung, sort_order=0
@@ -78,11 +79,15 @@ class PlacingFixture(TestCase):
 
     @classmethod
     def ishanga(cls, name, rung, home, trained_on=None):
+        """An Ishanga holding ``rung``. With no training date they are long-standing, so
+        marked experienced, as the Dec 2026 load does for everybody already on the roster;
+        with a date they are newly trained (which only a Satsang rung makes them)."""
         person = models.Person.objects.create(
             full_name=name, email=f"{name.split()[0].lower()}@example.org"
         )
         teacher = models.Teacher.objects.create(
-            person=person, home_centre=home, serving_region=cls.region
+            person=person, home_centre=home, serving_region=cls.region,
+            experienced_override=trained_on is None,
         )
         teacher.languages.add(cls.hindi)
         models.TeacherTraining.objects.create(teacher=teacher, training=rung, trained_on=trained_on)
@@ -185,17 +190,32 @@ class DraftAndSendTests(PlacingFixture):
 
 
 class WhoMayTakeASeatTests(PlacingFixture):
-    def test_a_newly_trained_ishanga_may_support_but_not_conduct(self):
+    def test_a_newly_trained_satsang_ishanga_may_conduct_but_not_monitor(self):
         program = self.satsang_at(self.noida, 40)
         self.assertTrue(self.neha.is_newly_trained())
-        self.assertNotIn(self.neha, self.seat(program, "conducting").eligible_teachers())
+        self.assertIn(self.neha, self.seat(program, "conducting").eligible_teachers())
+        self.assertTrue(inviting.place(self.seat(program, "conducting"), self.neha).is_draft)
+        other = self.satsang_at(self.gurugram, 70)
+        watch = other.teacher_slots.create(role="monitoring", required_training=self.satsang_rung, is_required=False)
+        self.assertNotIn(self.neha, watch.eligible_teachers())
         with self.assertRaisesMessage(ValueError, "newly trained"):
-            inviting.place(self.seat(program, "conducting"), self.neha)
-        program_seat = program.teacher_slots.create(role="observing", required_training=self.satsang_rung, is_required=False)
-        self.assertTrue(inviting.place(program_seat, self.neha).is_draft)
+            inviting.place(watch, self.neha)
+        observe = other.teacher_slots.create(role="observing", required_training=self.satsang_rung, is_required=False)
+        self.assertTrue(inviting.place(observe, self.neha).is_draft)
 
-    def test_no_training_date_is_not_newly_trained(self):
-        self.assertFalse(self.priya.is_newly_trained())
+    def test_only_satsang_has_a_newly_trained_stage(self):
+        recent = timezone.localdate() - timedelta(days=10)
+        sps = self.ishanga("Sunil Sps", self.sps, self.noida, trained_on=recent)
+        iec = self.ishanga("Ira Iec", models.Training.objects.get(code="IEC"), self.noida, trained_on=recent)
+        self.assertFalse(sps.is_newly_trained())
+        self.assertFalse(iec.is_newly_trained())
+
+    def test_newly_trained_lasts_until_marked_experienced_however_long(self):
+        long_ago = self.ishanga("Lata Long", self.satsang_rung, self.noida,
+                                trained_on=timezone.localdate() - timedelta(days=900))
+        self.assertTrue(long_ago.is_newly_trained())
+        long_ago.experienced_override = True
+        self.assertFalse(long_ago.is_newly_trained())
 
     def test_marked_experienced_clears_newly_trained(self):
         self.neha.experienced_override = True
@@ -390,13 +410,14 @@ class SeatsTests(PlacingFixture):
         self.client.post(reverse("remove_seat", args=[extra.pk]))
         self.assertFalse(program.teacher_slots.filter(role="observing").exists())
 
-    def test_an_added_supporting_seat_counts_towards_staffed(self):
+    def test_an_added_supporting_seat_is_nice_to_have(self):
+        # Supporting never holds a program back, added by hand or not (user, 2026-12-12).
         program = self.satsang_at(self.noida, 40)
         default = self.seat(program, "supporting")
         self.client.force_login(self.staff_user)
         self.client.post(reverse("add_seat", args=[program.pk]), {"role": "supporting"})
         added = program.teacher_slots.filter(role="supporting").exclude(pk=default.pk).get()
-        self.assertTrue(added.is_required)
+        self.assertFalse(added.is_required)
         self.assertEqual(added.required_training, default.required_training)
 
     def test_a_default_seat_can_be_removed_when_empty(self):
@@ -515,3 +536,77 @@ class TodayDraftTests(PlacingFixture):
         row = page.context["emergencies"][0]
         self.assertEqual(row.draft.teacher, self.vikram, "the draft, not a fresh list of names")
         self.assertContains(page, reverse("send_invite", args=[row.draft.pk]))
+
+
+class MonitorTests(PlacingFixture):
+    """A newly trained Satsang Ishanga conducting a Monthly Satsang gets a monitor."""
+
+    def monitors(self, program):
+        return program.teacher_slots.filter(role="monitoring", is_required=True)
+
+    def test_a_newly_trained_conductor_brings_a_required_monitor_seat(self):
+        program = self.satsang_at(self.noida, 40)
+        inviting.place(self.seat(program, "conducting"), self.neha)
+        seat = self.monitors(program).get()
+        self.assertEqual(seat.required_training, self.satsang_rung)
+        self.assertFalse(program.is_fully_staffed)
+        self.assertNotIn(self.neha, seat.eligible_teachers())
+        self.assertIn(self.vikram, seat.eligible_teachers())
+
+    def test_an_experienced_conductor_needs_no_monitor(self):
+        program = self.satsang_at(self.noida, 40)
+        inviting.place(self.seat(program, "conducting"), self.priya)
+        self.assertFalse(self.monitors(program).exists())
+
+    def test_the_empty_monitor_seat_goes_when_the_draft_does(self):
+        program = self.satsang_at(self.noida, 40)
+        draft = inviting.place(self.seat(program, "conducting"), self.neha)
+        inviting.remove_draft(draft)
+        self.assertFalse(self.monitors(program).exists())
+
+    def test_replacing_the_conductor_with_an_experienced_one_drops_it(self):
+        program = self.satsang_at(self.noida, 40)
+        seat = self.seat(program, "conducting")
+        inviting.place(seat, self.neha)
+        inviting.place(seat, self.priya)
+        self.assertFalse(self.monitors(program).exists())
+
+    def test_marking_experienced_drops_the_empty_monitor_seat(self):
+        program = self.satsang_at(self.noida, 40)
+        inviting.place(self.seat(program, "conducting"), self.neha)
+        self.neha.experienced_override = True
+        self.neha.save()
+        monitoring.sync_for_teacher(self.neha)
+        self.assertFalse(self.monitors(program).exists())
+
+    def test_a_filled_monitor_seat_stays(self):
+        program = self.satsang_at(self.noida, 40)
+        draft = inviting.place(self.seat(program, "conducting"), self.neha)
+        inviting.place(self.monitors(program).get(), self.vikram)
+        inviting.remove_draft(draft)
+        self.assertTrue(self.monitors(program).exists())
+
+    def test_only_program_types_ticked_for_it(self):
+        self.satsang.monitor_new_satsang = False
+        self.satsang.save()
+        program = self.satsang_at(self.noida, 40)
+        inviting.place(self.seat(program, "conducting"), self.neha)
+        self.assertFalse(self.monitors(program).exists())
+
+    def test_the_setting_turns_it_off(self):
+        models.Setting.put(monitoring.SETTING, "no")
+        program = self.satsang_at(self.noida, 40)
+        inviting.place(self.seat(program, "conducting"), self.neha)
+        self.assertFalse(self.monitors(program).exists())
+
+
+class WaveTests(PlacingFixture):
+    def test_a_wave_run_is_shown_as_iec_w(self):
+        iec = models.ProgramType.objects.create(
+            category=models.ProgramCategory.objects.get(code="IE"), name="IEC"
+        )
+        day = timezone.localdate() + timedelta(days=30)
+        wave = models.Program.objects.create(program_type=iec, centre=self.noida, start_date=day, end_date=day, is_wave=True)
+        plain = models.Program.objects.create(program_type=iec, centre=self.noida, start_date=day, end_date=day)
+        self.assertEqual(wave.type_label, "IEC-W")
+        self.assertEqual(plain.type_label, "IEC")

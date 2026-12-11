@@ -176,8 +176,9 @@ class Teacher(models.Model):
         "marked experienced",
         default=False,
         help_text=(
-            "Clears 'newly trained' early, for somebody trained this year who is ready "
-            "to lead. Set by the Ishanga nurturing coordinator."
+            "Ends 'newly trained' for a Satsang Ishanga: no more monitor on their "
+            "Monthly Satsangs, and they may monitor others. Set by the Ishanga nurturing "
+            "coordinator."
         ),
     )
     is_active = models.BooleanField(default=True)
@@ -230,34 +231,20 @@ class Teacher(models.Model):
         return self.languages.filter(pk=language.pk).exists()
 
     def is_newly_trained(self, on=None):
-        """Trained on their highest rung within the last year and never yet led or supported.
+        """A Satsang Ishanga not yet marked experienced (user, 2026-12-12).
 
-        A newly trained Ishanga may observe, support and practise-correct, but not
-        conduct or monitor. Somebody whose training date is not recorded is *not*
-        treated as newly trained — missing data must not quietly hold anybody back.
+        Only Satsang has a newly trained stage. SPS, IE Completion, IE 4D, IE 7D, Hatha
+        Yoga and the rest never do. There is no waiting time: a newly trained Satsang
+        Ishanga may conduct, and when they conduct a Monthly Satsang an experienced
+        Ishanga monitors them (see :mod:`core.monitoring`). They may not monitor others.
+        It lasts until a coordinator presses Mark experienced, however long that takes.
+
+        ``on`` is accepted for callers that pass a day; the answer does not depend on it.
         """
-        from datetime import timedelta
-
-        from django.utils import timezone
-
         if self.experienced_override:
             return False
-        on = on or timezone.localdate()
-        top = (
-            self.training_records.filter(training__kind=Training.Kind.LADDER)
-            .order_by("-training__rank")
-            .first()
-        )
-        if top is None or top.trained_on is None:
-            return False
-        if (on - top.trained_on) > timedelta(days=365):
-            return False
-        done = self.assignments.filter(
-            withdrawn_at__isnull=True,
-            teacher_slot__role__in=["conducting", "supporting"],
-            teacher_slot__program__end_date__lt=on,
-        ).exclude(teacher_slot__program__status="cancelled")
-        return not done.exists()
+        satsang = Training.objects.filter(code="SATSANG", kind=Training.Kind.LADDER).first()
+        return satsang is not None and self.ladder_rank == satsang.rank
 
     def holds_rung(self, code):
         """Whether their progression reaches the rung with this code (SPS, SATSANG, …)."""

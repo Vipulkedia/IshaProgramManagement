@@ -60,7 +60,7 @@ def program_rows(programs):
         yield [
             program.start_date,
             program.end_date,
-            program.program_type.name,
+            program.type_label,
             program.program_type.category.name,
             program.region.name if program.region_id else "",
             program.centre.name if program.centre_id else "Region-wide or online",

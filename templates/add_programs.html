@@ -19,6 +19,7 @@
       {% include "_field.html" with field=form.program_type %}
       {% if form.region.is_hidden %}{{ form.region }}{% else %}{% include "_field.html" with field=form.region %}{% endif %}
       {% include "_field.html" with field=form.language %}
+      {% include "_field.html" with field=form.wave %}
       {% include "_field.html" with field=form.duration_days %}
     </div>
   </div>
@@ -84,7 +85,7 @@
                 <td>{{ row.centre.name }}</td>
                 <td>
                   {% for other in row.clashes %}
-                    <span class="pill {% if row.duplicate and other.start_date == row.start and other.program_type_id == form.cleaned_data.program_type.pk %}pill-danger{% else %}pill-warn{% endif %}">{{ other.program_type.name }} &middot; {{ other.start_date|date:"j M" }}</span>
+                    <span class="pill {% if row.duplicate and other.start_date == row.start and other.program_type_id == form.cleaned_data.program_type.pk %}pill-danger{% else %}pill-warn{% endif %}">{{ other.type_label }} &middot; {{ other.start_date|date:"j M" }}</span>
                   {% empty %}<span class="muted">nothing</span>{% endfor %}
                   {% if row.duplicate %}<span class="sub">already added — left unticked</span>{% endif %}
                 </td>

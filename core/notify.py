@@ -135,7 +135,7 @@ def counting_up(days_since, marks, window):
 
 def describe(program):
     where = program.centre.name if program.centre else "region-wide"
-    return f"{program.program_type.name} at {where}"
+    return f"{program.type_label} at {where}"
 
 
 def when(program):
@@ -150,7 +150,7 @@ def when(program):
 def program_lines(program):
     """The facts anyone needs to act, in the order they are asked for."""
     lines = [
-        f"Program: {program.program_type.name}",
+        f"Program: {program.type_label}",
         f"Dates: {when(program)}",
         f"Centre: {program.centre.name if program.centre else 'region-wide / online'}",
     ]

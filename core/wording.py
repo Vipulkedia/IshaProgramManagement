@@ -571,7 +571,7 @@ def program_context(program):
     return {
         "team": team_name(region),
         "region": region.name if region else "",
-        "program": program.program_type.name,
+        "program": program.type_label,
         "centre": program.centre.name if program.centre else "region-wide",
         "venue": venue.name if venue else "hall to be confirmed",
         "venue_address": venue.address if venue else "",

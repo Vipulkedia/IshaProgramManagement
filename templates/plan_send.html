@@ -29,7 +29,7 @@
                   <tr>
                     <td><input type="checkbox" name="invitation" value="{{ invitation.pk }}" id="inv-{{ invitation.pk }}" aria-label="Send to {{ invitation.teacher.person.full_name }}"></td>
                     <td class="nowrap"><label for="inv-{{ invitation.pk }}">{{ program.start_date|date:"D j M" }}</label></td>
-                    <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a> <span class="sub">{{ program.centre.name|default:"Online" }}</span></td>
+                    <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a> <span class="sub">{{ program.centre.name|default:"Online" }}</span></td>
                     <td>{{ invitation.teacher_slot.get_role_display }}</td>
                     <td>{{ invitation.teacher.person.full_name }}</td>
                   </tr>

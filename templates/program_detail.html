@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}{{ program.program_type.name }} — Program Management{% endblock %}
+{% block title %}{{ program.type_label }} — Program Management{% endblock %}
 
 {% block content %}
 <div class="page-head">
-  <h1>{{ program.program_type.name }}</h1>
+  <h1>{{ program.type_label }}</h1>
   <p>
     {{ program.program_type.category.name }} &middot;
     {{ program.start_date|date:"j F Y" }}{% if program.end_date != program.start_date %} to {{ program.end_date|date:"j F Y" }}{% endif %}
@@ -375,7 +375,7 @@
         <form method="post" action="{% url 'add_jobs' program.pk %}" class="card-body">
           {% csrf_token %}
           <button class="btn btn-small" type="submit">Add the support jobs</button>
-          <span class="sub">The WhatsApp group{% if program.program_type.name == 'IEO' %}, the Pre-Step 7 webinar and group, and Step 7 proctoring{% endif %}, with their seats.</span>
+          <span class="sub">The WhatsApp group{% if program.type_label == 'IEO' %}, the Pre-Step 7 webinar and group, and Step 7 proctoring{% endif %}, with their seats.</span>
         </form>
       {% endif %}
     </div>

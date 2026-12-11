@@ -230,7 +230,7 @@ class ScreenTests(ProgressFixture):
         self.assertFalse(self.vikram.is_active)
         self.assertIn("Moved abroad", self.vikram.care_notes.get().text)
 
-    def test_marking_experienced_lets_a_newly_trained_ishanga_conduct(self):
+    def test_marking_experienced_ends_newly_trained(self):
         self.client.force_login(self.nurturer())
         self.client.post(reverse("toggle_experienced", args=[self.neha.pk]))
         self.neha.refresh_from_db()

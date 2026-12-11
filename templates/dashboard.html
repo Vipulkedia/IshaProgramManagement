@@ -69,7 +69,7 @@
             {% for row in group.rows %}
               <tr>
                 <td>
-                  <a class="row-link" href="{% url 'program_detail' row.program.pk %}">{{ row.program.program_type.name }}</a>
+                  <a class="row-link" href="{% url 'program_detail' row.program.pk %}">{{ row.program.type_label }}</a>
                   <span class="sub">{{ row.program.program_type.category.name }}</span>
                 </td>
                 <td>{{ row.program.centre.name|default:"&mdash;" }}</td>
@@ -103,7 +103,7 @@
         <tbody>
           {% for program in no_venue %}
             <tr>
-              <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a></td>
+              <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a></td>
               <td>{{ program.centre.name }}</td>
               <td class="nowrap">{{ program.start_date|date:"j M Y" }}</td>
               <td class="num"><a class="btn btn-small" href="{% url 'program_local' program.pk %}">Add the venue</a></td>
@@ -130,7 +130,7 @@
         <tbody>
           {% for program in past_due %}
             <tr>
-              <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a></td>
+              <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a></td>
               <td>{{ program.centre.name|default:"&mdash;" }}</td>
               <td class="nowrap">{{ program.end_date|date:"j M Y" }}</td>
               <td><span class="pill status-{{ program.status }}">{{ program.get_status_display }}</span></td>
@@ -167,7 +167,7 @@
         <tbody>
           {% for program in understaffed %}
             <tr>
-              <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a></td>
+              <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a></td>
               <td>{{ program.centre.name|default:"&mdash;" }}</td>
               <td class="nowrap">{{ program.start_date|date:"j M Y" }}</td>
               <td><span class="pill status-{{ program.status }}">{{ program.get_status_display }}</span></td>

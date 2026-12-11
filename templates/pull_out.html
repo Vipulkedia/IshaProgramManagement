@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Can't make it — {{ program.program_type.name }}{% endblock %}
+{% block title %}Can't make it — {{ program.type_label }}{% endblock %}
 
 {% block content %}
 <div class="page-head">
   <h1>I can't make it any more</h1>
   <p>
-    {{ program.program_type.name }} &middot;
+    {{ program.type_label }} &middot;
     {{ program.start_date|date:"D j F Y" }}{% if program.end_date != program.start_date %} to {{ program.end_date|date:"D j F Y" }}{% endif %}
     {% if program.centre %} &middot; {{ program.centre.name }}{% endif %}
     &middot; you are the {{ assignment.teacher_slot.get_role_display|lower }}

@@ -172,7 +172,7 @@ def record_reconfirm(assignment, can_come):
     if can_come:
         assignment.reconfirm()
         refresh_brief(program)
-        return True, f"Thank you. You are still on {program.program_type.name} ({notify.when(program)})."
+        return True, f"Thank you. You are still on {program.type_label} ({notify.when(program)})."
     assignment.withdraw()
     notify.queue_slot_freed(assignment, "cannot make the new dates")
     refresh_brief(program)

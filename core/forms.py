@@ -58,6 +58,11 @@ class AddProgramsForm(forms.Form):
         required=False,
         help_text="Leave empty to use the program's usual language.",
     )
+    wave = forms.BooleanField(
+        required=False,
+        label="Wave (IEC-W)",
+        help_text="IE Completion only. Tick for a Wave run.",
+    )
     centres = forms.ModelMultipleChoiceField(
         queryset=Centre.objects.none(), widget=forms.CheckboxSelectMultiple
     )

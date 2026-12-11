@@ -16,7 +16,7 @@
           <div class="today-item is-danger">
             <p>
               <strong>{{ row.teacher.person.full_name }}</strong> pulled out of
-              <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a>
+              <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a>
               &middot; {{ program.centre.name|default:"online" }} &middot; {{ program.start_date|date:"D j M" }}
               &middot; {{ row.teacher_slot.get_role_display|lower }}
             </p>
@@ -41,7 +41,7 @@
       {% for slot in short %}
         <div class="today-item is-warn">
           <p>
-            <a class="row-link" href="{% url 'program_detail' slot.program.pk %}">{{ slot.program.program_type.name }}</a>
+            <a class="row-link" href="{% url 'program_detail' slot.program.pk %}">{{ slot.program.type_label }}</a>
             &middot; {{ slot.program.centre.name|default:"online" }} &middot; {{ slot.program.start_date|date:"D j M" }}
             &middot; needs a {{ slot.get_role_display|lower }}
           </p>
@@ -66,7 +66,7 @@
                   {{ invitation.teacher.person.full_name }}
                   {% if invitation.teacher.person.whatsapp_number %}<span class="sub"><a href="tel:{{ invitation.teacher.person.whatsapp_number }}">{{ invitation.teacher.person.whatsapp_number }}</a></span>{% endif %}
                 </td>
-                <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a> <span class="sub">{{ program.centre.name|default:"online" }} &middot; {{ program.start_date|date:"j M" }}</span></td>
+                <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a> <span class="sub">{{ program.centre.name|default:"online" }} &middot; {{ program.start_date|date:"j M" }}</span></td>
                 <td class="num">{{ invitation.days_waiting }} days</td>
                 <td class="nowrap">{{ invitation.deadline_at|date:"j M" }}</td>
                 <td class="num"><a class="btn btn-small" href="{% url 'slot_detail' invitation.teacher_slot.pk %}">Record a reply or ask someone else</a></td>
@@ -113,7 +113,7 @@
                 {{ slot.program.start_date|date:"j M Y" }}
                 <span class="sub">{% if slot.days_away == 0 %}today{% else %}in {{ slot.days_away }} days{% endif %}</span>
               </td>
-              <td><a class="row-link" href="{% url 'program_detail' slot.program.pk %}">{{ slot.program.program_type.name }}</a></td>
+              <td><a class="row-link" href="{% url 'program_detail' slot.program.pk %}">{{ slot.program.type_label }}</a></td>
               <td>{{ slot.program.centre.name|default:"—" }}</td>
               <td>{{ slot.get_role_display }}</td>
               <td>{{ slot.required_training.name|default:"—" }}</td>

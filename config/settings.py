@@ -93,7 +93,8 @@ else:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
+            # SQLITE_PATH points the app at a copy, for a practice run of a data load.
+            "NAME": os.getenv("SQLITE_PATH") or BASE_DIR / "db.sqlite3",
         }
     }
 

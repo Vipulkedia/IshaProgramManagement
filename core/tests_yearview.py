@@ -162,7 +162,7 @@ class YearPickTests(ProgressFixture):
         inviting.place(program.teacher_slots.get(role="supporting"), self.rahul, ask_now=True)
         self.assertEqual(self.seats(self.choices(self.priya)[0]), ["conducting", "+supporting"])
         neha = self.choices(self.neha)
-        self.assertEqual(self.seats(neha[0]), ["+supporting"], "newly trained: may support, not conduct")
+        self.assertEqual(self.seats(neha[0]), ["conducting", "+supporting"], "newly trained may conduct")
         models.Assignment.objects.create(teacher_slot=program.teacher_slots.get(role="conducting"), teacher=self.vikram)
         rows = self.choices(self.priya)
         self.assertEqual(self.seats(rows[0]), ["+supporting"])
@@ -178,7 +178,7 @@ class YearPickTests(ProgressFixture):
         seats = program.teacher_slots.filter(role="supporting")
         self.assertEqual(seats.count(), 2)
         added = seats.order_by("-pk").first()
-        self.assertTrue(added.is_required, "an added Supporting seat is wanted")
+        self.assertFalse(added.is_required, "an added Supporting seat is nice to have")
         self.assertEqual(added.invitations.get().teacher, self.priya)
 
     def test_a_seat_is_not_left_behind_when_placing_fails(self):
@@ -204,8 +204,10 @@ class YearPickTests(ProgressFixture):
         self.assertContains(page, 'name="reason" required')
 
     def test_search_and_pages(self):
+        # From the 1st, so all twelve fall in the month whatever today is.
+        first = self.when.replace(day=1)
         for day in range(12):
-            self.satsang_on(self.gurugram if day % 2 else self.noida, self.when + timedelta(days=day))
+            self.satsang_on(self.gurugram if day % 2 else self.noida, first + timedelta(days=day))
         page = self.pick(self.priya)
         self.assertEqual(len(page.context["choices"]), 10)
         self.assertEqual(page.context["total"], 12)

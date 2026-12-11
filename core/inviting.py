@@ -8,7 +8,7 @@ invitation, and a person always approves the next name when one falls through.
 The hard rules are few (see :func:`blocks`): active, in the program's region, the
 required training (the progression cascades; formats, add-ons and Hatha Yoga
 certification are checked exactly), the program's language, not newly trained for a
-seat that leads or monitors, and not already on another program those days. Everything
+Monitoring seat, and not already on another program those days. Everything
 else is *sorting*, not filtering. Days marked away and geography in particular never
 hide anybody — a day away asks the coordinator for a reason instead, and teachers in
 this region travel.
@@ -26,7 +26,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from . import briefing, dates, notify, progress, support
+from . import briefing, dates, monitoring, notify, progress, support
 from .models import (
     Assignment,
     BlackoutDate,
@@ -376,7 +376,7 @@ def blocks(teacher, slot):
     if slot.required_training and not teacher.qualifies_for(slot.required_training):
         return f"does not hold {slot.required_training.name}"
     if slot.role in TeacherSlot.NEEDS_EXPERIENCE and teacher.is_newly_trained(on=slot.starts):
-        return "is newly trained, so cannot conduct or monitor yet"
+        return "is newly trained, so cannot monitor yet"
     if not slot.support_job_id and clashes(teacher, program):
         return "is already on another program those days"
     return ""
@@ -429,6 +429,8 @@ def place(slot, teacher, *, by=None, override_reason="", ask_now=False):
         send(invitation, by=by, kind=StaffingEvent.Kind.ASKED)
     else:
         log(program, StaffingEvent.Kind.DRAFTED, slot=slot, teacher=teacher, by=by)
+    if slot.role == TeacherSlot.Role.CONDUCTING:
+        monitoring.sync(program)
     return invitation
 
 
@@ -544,7 +546,9 @@ def remove_draft(invitation, *, by=None):
         teacher=invitation.teacher,
         by=by,
     )
+    program = invitation.program
     invitation.delete()
+    monitoring.sync(program)
 
 
 def drafts_on(programs):
@@ -638,6 +642,7 @@ def withdraw_invitation(invitation, by=None):
         teacher=invitation.teacher,
         by=by,
     )
+    monitoring.sync(invitation.program)
     return invitation
 
 
@@ -666,7 +671,7 @@ def record_response(invitation, accepted, channel, reason=""):
         log(program, StaffingEvent.Kind.ACCEPTED, slot=invitation.teacher_slot, teacher=invitation.teacher)
         refresh_brief(program)
         return True, (
-            f"Thank you. You are confirmed for {program.program_type.name} "
+            f"Thank you. You are confirmed for {program.type_label} "
             f"({notify.when(program)})."
         )
 
@@ -680,6 +685,7 @@ def record_response(invitation, accepted, channel, reason=""):
     )
     said = f"declined: “{invitation.reason}”" if invitation.reason else "declined"
     notify.queue_proposal(invitation, reason=said)
+    monitoring.sync(program)
     refresh_brief(program)
     return True, "Thank you for letting us know. We will ask someone else."
 
@@ -719,6 +725,7 @@ def pull_out(assignment, reason, *, today=None):
         note=reason,
         by=assignment.teacher.person,
     )
+    monitoring.sync(program)
     refresh_brief(program)
     notify.queue_pulled_out(assignment)
     return emergency
@@ -742,6 +749,7 @@ def remove(assignment, reason, *, by=None):
         note=reason,
         by=by,
     )
+    monitoring.sync(program)
     refresh_brief(program)
     return assignment
 

@@ -59,7 +59,11 @@ def seat_counts(slot):
     seat counts as its program does.
     """
     if slot.support_job_id:
-        return ONLINE, slot.support_job.start_date, slot.support_job.end_date
+        from .models.catalog import IN_PERSON_JOBS
+
+        job = slot.support_job
+        kind = counts_as(slot.program) if job.kind in IN_PERSON_JOBS else ONLINE
+        return kind, job.start_date, job.end_date
     program = slot.program
     return counts_as(program), program.start_date, program.end_date
 

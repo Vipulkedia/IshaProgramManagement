@@ -149,7 +149,7 @@ def build(teachers, programs, first, today, sort="name"):
             {
                 "date": start,
                 "program": program,
-                "what": slot.support_job.label if slot.support_job_id else program.program_type.name,
+                "what": slot.support_job.label if slot.support_job_id else program.type_label,
                 "where": "Online" if slot.support_job_id else (program.centre.name if program.centre_id else "Online"),
                 "role": slot.get_role_display().lower(),
                 "state": state,
@@ -274,7 +274,7 @@ def open_seats_for(teacher, programs, first, after, limit=40):
             {
                 "slot": slot,
                 "date": slot.starts,
-                "what": slot.support_job.label if slot.support_job_id else slot.program.program_type.name,
+                "what": slot.support_job.label if slot.support_job_id else slot.program.type_label,
                 "where": "Online" if slot.support_job_id else (slot.program.centre.name if slot.program.centre_id else "Online"),
                 "away": inviting.is_away_for(teacher, slot),
                 "held": not slot.support_job_id and inviting.held_elsewhere(teacher, slot.program),
@@ -356,7 +356,7 @@ def open_programs_for(teacher, programs, first, after, today):
             continue
         if row is None:
             row = groups[("program", program.pk)] = _program_row(
-                f"program-{program.pk}", program, None, program.start_date, program.program_type.name,
+                f"program-{program.pk}", program, None, program.start_date, program.type_label,
                 program.centre.name if program.centre_id else "Online",
                 inviting.is_blacked_out(teacher, program), inviting.held_elsewhere(teacher, program),
             )

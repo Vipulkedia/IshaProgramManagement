@@ -49,7 +49,7 @@ class ImportProgramsTests(TestCase):
         models.SlotTemplate.objects.create(program_type=cls.ie_4d, role="supporting", sort_order=1)
         models.ProgramType.objects.create(name="IEO", category=category("IE"))
         models.ProgramType.objects.create(name="Monthly Satsang", category=category("SADHANA_SUPPORT"))
-        models.ProgramType.objects.create(name="Guru Purnima", category=category("EVENTS"))
+        models.ProgramType.objects.create(name="Guru Purnima Celebration", category=category("EVENTS"))
 
         cls.mahima = models.Teacher.objects.create(
             person=models.Person.objects.create(full_name="Mahima Jain")
@@ -113,7 +113,7 @@ class ImportProgramsTests(TestCase):
             row("Holiday", "Diwali", date(2026, 11, 8), "Delhi/UP Region"),
             row("Holiday", "Gurupurnima", date(2026, 7, 29), "Delhi/UP Region", venue="NA"),
         ])
-        festivals = models.Program.objects.filter(program_type__name="Guru Purnima")
+        festivals = models.Program.objects.filter(program_type__name="Guru Purnima Celebration")
         self.assertEqual(
             sorted(festivals.values_list("region__name", flat=True)), ["Delhi/UP", "IYC Coimbatore"]
         )
@@ -206,7 +206,7 @@ class ImportProgramsTests(TestCase):
         self.assertTrue(models.Program.objects.filter(pk=theirs.pk).exists())
         self.assertTrue(models.Program.objects.filter(pk=iyc_own.pk).exists())
         # Loading twice replaces the twin rather than adding a second one.
-        twins = models.Program.objects.filter(program_type__name="Guru Purnima", region=self.iyc)
+        twins = models.Program.objects.filter(program_type__name="Guru Purnima Celebration", region=self.iyc)
         self.assertEqual(twins.count(), 1)
 
     def test_a_category_can_be_left_out(self):
@@ -237,4 +237,4 @@ class ImportProgramsTests(TestCase):
         )
         ie = models.Program.objects.filter(program_type=self.ie_4d, start_date__gte=date(2027, 4, 1))
         self.assertEqual([p.centre for p in ie], [self.noida])
-        self.assertEqual(models.Program.objects.filter(program_type__name="Guru Purnima").count(), 2)
+        self.assertEqual(models.Program.objects.filter(program_type__name="Guru Purnima Celebration").count(), 2)

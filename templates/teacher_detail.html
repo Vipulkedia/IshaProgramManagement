@@ -26,7 +26,7 @@
       {% include "_year.html" with year=year %}
       {% if year.pulled_out %}
         <p class="sub">Lately:
-          {% for p in year.pulled_out|slice:":3" %}{{ p.kind }} {{ p.program.program_type.name }} ({{ p.when|date:"j M" }}){% if p.reason %} — “{{ p.reason }}”{% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}
+          {% for p in year.pulled_out|slice:":3" %}{{ p.kind }} {{ p.program.type_label }} ({{ p.when|date:"j M" }}){% if p.reason %} — “{{ p.reason }}”{% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}
         </p>
       {% endif %}
     </div>
@@ -62,7 +62,7 @@
           </details>
           <form method="post" action="{% url 'toggle_experienced' teacher.pk %}" style="display:inline">
             {% csrf_token %}
-            <button class="btn btn-small" type="submit" title="Lets somebody trained this year conduct and monitor">{% if teacher.experienced_override %}Unmark experienced{% else %}Mark experienced{% endif %}</button>
+            <button class="btn btn-small" type="submit" title="For a newly trained Satsang Ishanga: no more monitor on their Monthly Satsangs, and they may monitor others">{% if teacher.experienced_override %}Unmark experienced{% else %}Mark experienced{% endif %}</button>
           </form>
         </div>
       {% endif %}
@@ -178,7 +178,7 @@
                   {% endif %}
                 </td>
                 <td>
-                  <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a>
+                  <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a>
                   <span class="sub">{{ program.program_type.category.name }}</span>
                 </td>
                 <td>{{ program.centre.name|default:"&mdash;" }}</td>
@@ -269,7 +269,7 @@
               <tr>
                 <td class="nowrap">{{ program.start_date|date:"j M Y" }}</td>
                 <td>
-                  <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.program_type.name }}</a>
+                  <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a>
                   <span class="sub">{{ program.program_type.category.name }}</span>
                 </td>
                 <td>{{ program.centre.name|default:"&mdash;" }}</td>

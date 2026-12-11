@@ -76,7 +76,7 @@
                 <td>
                   {% if which == 'pulled' %}
                     {% for p in row.pulled_out|slice:":2" %}
-                      <span class="sub">{{ p.kind }} {{ p.program.program_type.name }}, {{ p.when|date:"j M" }}{% if p.reason %}: “{{ p.reason }}”{% endif %}</span>
+                      <span class="sub">{{ p.kind }} {{ p.program.type_label }}, {{ p.when|date:"j M" }}{% if p.reason %}: “{{ p.reason }}”{% endif %}</span>
                     {% endfor %}
                   {% else %}{{ t.home_centre.name|default:"—" }}{% endif %}
                 </td>

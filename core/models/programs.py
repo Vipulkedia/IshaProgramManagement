@@ -74,6 +74,14 @@ class Program(models.Model):
         help_text="The centre's email for participants' questions, printed on the brief.",
     )
     notes = models.TextField(blank=True)
+    is_wave = models.BooleanField(
+        "Wave",
+        default=False,
+        help_text=(
+            "IE Completion only: a Wave run, shown as IEC-W. The old IEW is the same "
+            "format as IEC, so it became this switch (user, 2026-12-12)."
+        ),
+    )
     part_of = models.ForeignKey(
         "self",
         null=True,
@@ -92,7 +100,13 @@ class Program(models.Model):
         ordering = ["start_date", "centre__name"]
 
     def __str__(self):
-        return f"{self.program_type} @ {self.centre} on {self.start_date}"
+        return f"{self.type_label} @ {self.centre} on {self.start_date}"
+
+    @property
+    def type_label(self):
+        """The program's name as people say it: the type, or IEC-W for a Wave run."""
+        name = self.program_type.name
+        return f"{name}-W" if self.is_wave else name
 
     def clean(self):
         if self.end_date < self.start_date:
@@ -276,8 +290,9 @@ class TeacherSlot(models.Model):
         OBSERVING = "observing", "Observing"
         MONITORING = "monitoring", "Monitoring"
 
-    # Roles a newly trained Ishanga may not take: they lead, or they watch over others.
-    NEEDS_EXPERIENCE = {"conducting", "monitoring"}
+    # Roles a newly trained Ishanga may not take: watching over others. They may conduct
+    # (user, 2026-12-12); on a Monthly Satsang somebody then monitors them.
+    NEEDS_EXPERIENCE = {"monitoring"}
 
     program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name="teacher_slots")
     support_job = models.ForeignKey(

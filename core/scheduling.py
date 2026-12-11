@@ -140,7 +140,7 @@ def default_region():
 
 
 @transaction.atomic
-def create(program_type, rows, language=None, region=None):
+def create(program_type, rows, language=None, region=None, wave=False):
     """Add one program per row, set up as fully as one added in the back office.
 
     ``region`` is whose programs these are. A row at a real centre always takes its
@@ -160,6 +160,7 @@ def create(program_type, rows, language=None, region=None):
             language=language or program_type.default_language,
             start_date=row.start,
             end_date=row.end,
+            is_wave=bool(wave) and program_type.name == "IEC",
         )
         program.create_slots_from_template()
         support.create_jobs(program)

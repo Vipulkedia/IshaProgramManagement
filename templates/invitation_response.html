@@ -3,7 +3,7 @@
 
 {% block content %}
 <div class="page-head">
-  <h1>{{ invitation.teacher_slot.program.program_type.name }}</h1>
+  <h1>{{ invitation.teacher_slot.program.type_label }}</h1>
   <p>
     {{ invitation.teacher_slot.program.start_date|date:"j F Y" }}{% if invitation.teacher_slot.program.end_date != invitation.teacher_slot.program.start_date %} to {{ invitation.teacher_slot.program.end_date|date:"j F Y" }}{% endif %}
     {% if invitation.teacher_slot.program.centre %} &middot; {{ invitation.teacher_slot.program.centre.name }}{% endif %}

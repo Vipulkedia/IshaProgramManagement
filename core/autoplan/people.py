@@ -365,8 +365,9 @@ def support_deadline(profile, day, start=None):
 
 
 def ekadashi_deadline(profile, day):
-    """A Satsang Ishanga's 'at least one Ekadashi a year': the year's end, until done."""
-    if profile.rank < satsang_rank():
+    """A Satsang Ishanga's 'at least one Ekadashi a year': the year's end, until done.
+    Higher rungs (IE Completion and up) have none: they rarely do Ekadashi (user, 12 Dec 2026)."""
+    if profile.rank != satsang_rank():
         return None
     wanted = rules.get("pt-min-ekadashi-year", profile.region_id)
     if wanted <= 0:

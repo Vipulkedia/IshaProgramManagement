@@ -137,15 +137,17 @@ def sort_key(profile, program, slot, kind):
     if kind == EKADASHI:
         weekend = day.weekday() in (SATURDAY, SUNDAY)
         weekday_key = int(profile.weekday_free) if weekend else int(not profile.weekday_free)
-    sps_first = 0
+    lower_rung_first = 0  # SPS for satsang support; Satsang Ishangas for Ekadashi
     if kind == SATSANG and slot.role in SUPPORT_ROLES:
-        sps_first = 0 if profile.rank <= people.sps_rank() else 1
+        lower_rung_first = 0 if profile.rank <= people.sps_rank() else 1
+    elif kind == EKADASHI:
+        lower_rung_first = 0 if profile.rank <= people.satsang_rank() else 1
     at_home = program.centre_id == profile.home
     return (
         0 if practising(profile, kind, slot) else 1,
         0 if (profile.refused_home and at_home) else 1,
+        lower_rung_first,
         weekday_key,
-        sps_first,
         urgency(profile, kind, slot, day),
         len(profile.in_month(month)),
         -profile.months_since_at(program.centre_id, day),

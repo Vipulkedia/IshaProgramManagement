@@ -546,6 +546,8 @@ A new login role, **PT scheduling coordinator**, sees only the plan's three prog
 - **A month you planned by hand stays yours.** If the month already had Satsang or Practice Correction dates loaded from the sheet, the app does not add new ones. It fills the empty seats in them.
 - **Dates are never made twice.** A cancelled date is not made again.
 - **Ekadashi** is one person for the whole day at SS Shrine (South Delhi). People from the NCR centres can be picked for it. Both can be changed on the rules page.
+- **Ekadashi goes to Satsang Ishangas.** People above Satsang (IE Completion and up) rarely do it, so they come last and have no "1 Ekadashi a year" minimum (12 Dec 2026).
+- **A missing kind is a mistake, not a choice.** The loaded sheet had no Practice Correction in February 2027; the 12 dates (Sun 21 Feb) were made on 12 Dec 2026. April 2027 has no Satsang and gets them when April is built. The month page has **Cancel** on each date and **Cancel all** for one kind, for a month the region really does skip. Cancelled dates are never made again and can be brought back from the program page.
 - **Practice Correction conducting needs the Satsang rung**, because the region's sheet says so. The picker just follows each seat's training, so changing the seat changes the picker.
 - **The minimums start counting from the first build.** Someone with no history is not flagged on day one; their clock starts when the plan starts.
 - **A No sends no new invitation by itself.** The coordinator picks from the top 3 on Today.
@@ -561,7 +563,7 @@ A new login role, **PT scheduling coordinator**, sees only the plan's three prog
 
 ### Still needed from you
 
-1. Who is **free on weekdays** — only among the people who can do Ekadashi, since it is used for nothing else. Today that is the 35 Ishangas with Satsang or higher. Without it, weekday Ekadashis are still planned; free people just do not come first.
+1. Who is **free on weekdays** — only for the 31 Satsang Ishangas, since it is used only for Ekadashi. It is the "Weekday available" tab of *Data to fill - Dec 2026*. Without it, weekday Ekadashis are still planned; free people just do not come first.
 
 Later, not needed for the practice run:
 
@@ -570,6 +572,6 @@ Later, not needed for the practice run:
 Not needed:
 
 - **IE preference.** The plan does not place anyone on IE programs; they stay staffed by hand. The box on the teacher page is only a note for whoever staffs IE.
-- **Training dates.** Everyone holding Satsang on 12 Dec 2026 started as experienced, so nobody is "newly trained" today. Someone trained from now on is added with their date.
+- **Training dates.** Already loaded from the trainings file (37 recent SPS dates among them). SPS has no newly trained stage, so a new SPS Ishanga is planned like anyone else. Everyone holding Satsang on 12 Dec 2026 started as experienced, so nobody is "newly trained" today.
 
 Then the practice run: build January to March on a copy of the real data, look at it together, and fix what looks wrong.

@@ -343,6 +343,17 @@ class PickerTests(PlanFixture):
         ekadashi = models.Program.objects.get(program_type=self.ekadashi)
         self.assertEqual(self.conducting(ekadashi).invitations.get().teacher, free)
 
+    def test_ekadashi_goes_to_a_satsang_ishanga_before_anyone_higher(self):
+        weekday = next(self.month + timedelta(days=n) for n in range(7) if (self.month + timedelta(days=n)).weekday() == 2)
+        models.CalendarDay.objects.create(source="isha", uid="e", name="Ekadashi", start=weekday, end=weekday, is_ekadashi=True)
+        self.ishanga("Ira Higher", models.Training.objects.get(code="IEC"), self.south, free_on_weekdays=True)
+        satsang = self.ishanga("Sam Satsang", self.satsang_rung, self.south)
+        rules.put("pt-centres-satsang", "", region=self.region)
+        rules.put("pt-centres-pc", "", region=self.region)
+        self.build()
+        ekadashi = models.Program.objects.get(program_type=self.ekadashi)
+        self.assertEqual(self.conducting(ekadashi).invitations.get().teacher, satsang)
+
     def test_an_sps_ishanga_does_ekadashi_only_when_chosen(self):
         weekday = next(self.month + timedelta(days=n) for n in range(7) if (self.month + timedelta(days=n)).weekday() == 2)
         models.CalendarDay.objects.create(source="isha", uid="e", name="Ekadashi", start=weekday, end=weekday, is_ekadashi=True)
@@ -622,6 +633,18 @@ class ScreenTests(PlanFixture):
         self.assertContains(page, "The plan already balances everyone")
         response = self.client.post(reverse("centre_change", args=[invitation.token]), {"centre": self.dwarka.pk})
         self.assertContains(response, "Done: there was a free seat at Dwarka")
+
+    def test_cancelling_a_kind_for_a_month_sticks_when_built_again(self):
+        sending.build(self.region, self.month, today=self.today)
+        made = models.Program.objects.filter(program_type=self.pc).count()
+        self.assertGreater(made, 0)
+        page = self.client.get(reverse("pt_month", args=[f"{self.month:%Y-%m}"]) + f"?region={self.region.pk}")
+        self.assertContains(page, "Cancel all Practice Correction")
+        self.client.post(reverse("pt_cancel"), {"region": self.region.pk, "month": f"{self.month:%Y-%m}", "kind": "pc"})
+        self.assertEqual(models.Program.objects.filter(program_type=self.pc, status="cancelled").count(), made)
+        self.assertTrue(models.Program.objects.filter(program_type=self.satsang).exclude(status="cancelled").exists())
+        sending.build(self.region, self.month, today=self.today)
+        self.assertEqual(models.Program.objects.filter(program_type=self.pc).exclude(status="cancelled").count(), 0)
 
     def test_a_staffing_coordinator_does_not_see_the_part_time_plan(self):
         person = models.Person.objects.create(full_name="Sam Staff", email="sam@example.org")

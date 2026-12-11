@@ -167,6 +167,11 @@ def pt_month(request, month):
     if region is None:
         raise Http404("No region.")
     programs = list(sending.month_programs(region, month))
+    kinds = []
+    for program in programs:
+        kind = rules.kind_of(program)
+        if program.start_date > today and kind and kind not in [k for k, _, _ in kinds]:
+            kinds.append((kind, picker.kind_label(program), sum(1 for p in programs if rules.kind_of(p) == kind and p.start_date > today)))
     rows = []
     for program in programs:
         seats = seat_rows(program)
@@ -193,6 +198,7 @@ def pt_month(request, month):
             "month": month,
             "summary": month_summary(region, month, today),
             "rows": rows,
+            "kinds": kinds,
             "states": SEAT_STATE,
             "previous": add_months(month, -1),
             "next": add_months(month, 1),
@@ -216,6 +222,34 @@ def pt_build(request):
     messages.success(request, f"{month:%B %Y}: " + ", ".join(words) + ". Nobody has been told yet.")
     for note in made.notes + filled.notes:
         messages.warning(request, note)
+    return back_to_month(region, month)
+
+
+@access.requires(PTPLAN)
+@require_POST
+def pt_cancel(request):
+    """Cancel one date, or every date of one kind in a month (say, a month the region
+    skips). Cancelled dates are never made again; each can be brought back from its
+    program page."""
+    from . import lifecycle
+
+    region, _ = pt_region(request)
+    month = parse_month(request.POST.get("month"))
+    if region is None:
+        raise Http404("No region.")
+    today = timezone.localdate()
+    programs = [p for p in sending.month_programs(region, month) if p.start_date > today and p.status != "completed"]
+    if request.POST.get("program"):
+        programs = [p for p in programs if str(p.pk) == request.POST["program"]]
+    else:
+        kind = request.POST.get("kind", "")
+        programs = [p for p in programs if rules.kind_of(p) == kind]
+    for program in programs:
+        lifecycle.cancel(program, user=request.user, note="Cancelled from the part-time plan.")
+    if programs:
+        messages.success(request, f"{len(programs)} date(s) cancelled. They will not be made again.")
+    else:
+        messages.error(request, "Nothing to cancel.")
     return back_to_month(region, month)
 
 

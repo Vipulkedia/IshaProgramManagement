@@ -40,6 +40,19 @@
         <button class="btn btn-primary" type="submit">Send {{ summary.drafts }} request{{ summary.drafts|pluralize }}</button>
       </form>
     {% endif %}
+    {% if kinds %}
+      <details style="margin-top:.75rem">
+        <summary class="sub">Region skips something this month?</summary>
+        {% for kind, label, count in kinds %}
+          <form method="post" action="{% url 'pt_cancel' %}" style="display:inline"
+                onsubmit="return confirm('Cancel all {{ count }} {{ label }} date{{ count|pluralize }} in {{ month|date:"F" }}? Anyone on them is freed and told.');">
+            {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}"><input type="hidden" name="kind" value="{{ kind }}">
+            <button class="btn btn-small" type="submit">Cancel all {{ label }} ({{ count }})</button>
+          </form>
+        {% endfor %}
+        <p class="sub">Cancelled dates are not made again. Each can be brought back from its program page.</p>
+      </details>
+    {% endif %}
   </div>
 </div>
 
@@ -51,6 +64,13 @@
       <span class="note">
         {{ program.start_date|date:"D j M" }}{% if program.venue %} &middot; {{ program.venue.name }}{% endif %}
         {% if program.status == 'cancelled' %}<span class="pill pill-danger">cancelled</span>{% endif %}
+        {% if not summary.past and program.status != 'cancelled' %}
+          <form method="post" action="{% url 'pt_cancel' %}" style="display:inline"
+                onsubmit="return confirm('Cancel this date? Anyone on it is freed and told.');">
+            {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}"><input type="hidden" name="program" value="{{ program.pk }}">
+            <button class="btn btn-small" type="submit">Cancel</button>
+          </form>
+        {% endif %}
       </span>
     </div>
     <div class="card-body">

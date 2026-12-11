@@ -163,7 +163,8 @@
         <select id="ie_preference" name="ie_preference">
           <option value="">Not recorded</option>
           {% for value, label in ie_choices %}<option value="{{ value }}" {% if teacher.ie_preference == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select></p>
+        </select>
+        <span class="sub">A note for whoever staffs IE programs by hand. The part-time plan does not use it.</span></p>
       <input type="hidden" name="centres" value="1">
       <p><strong>Centres they go to besides their home centre</strong>
         <span class="sub">Leave all unticked to use the nearby list of their home centre{% if nearby_default %}: {% for c in nearby_default %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}.</span></p>

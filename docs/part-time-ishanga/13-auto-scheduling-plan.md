@@ -475,14 +475,14 @@ only, or Sunday only (practice correction). The coordinator sees it when placing
 ## 11. Data needed from you
 
 1. Satsang and SPS training for every part-timer. Today 34 of 76 have neither recorded.
-2. **Training dates** (at least month and year). Today there are none.
+2. ~~Training dates~~ Not needed: recent trainees already have dates, and everyone holding Satsang on 12 Dec 2026 counts as experienced.
 3. Home centre for everyone. Today 19 have none.
-4. Corrections to the nearby list (4c).
+4. ~~Corrections to the nearby list (4c).~~ The drawn list is accepted (12 Dec 2026).
 5. Ekadashi venues outside Delhi NCR (Kashi and others).
 6. Your short list of blocking festivals (or approve mine in section 8).
 7. Which part-timers are **free on weekdays** (not in a full-time job).
-8. Which SPS Ishangas **can do Ekadashi**.
-9. Each person's **IE program preference**: all days, weekend only, or Sunday only.
+8. Which SPS Ishangas **can do Ekadashi**. (Later.)
+9. ~~Each person's IE program preference~~ Not needed for the plan: IE stays staffed by hand. The teacher page keeps it as a note.
 
 ---
 
@@ -557,14 +557,19 @@ A new login role, **PT scheduling coordinator**, sees only the plan's three prog
 
 - In-person IEO target: **12** a year (was 6). Step 7 proctoring and the Step 6 webinar count; WhatsApp groups count as online.
 - Times: Satsang 7:30–9:30, Practice Correction 8:00–10:00, Ekadashi 5:30–17:30.
-- **A draft nearby list** for Delhi/UP centres. It is a guess from the map. Please correct it on the rules page.
+- **A nearby list** for Delhi/UP centres, drawn from the map. Accepted as it is (12 Dec 2026); the coordinator changes it on the rules page when needed.
 
 ### Still needed from you
 
-1. Correct the nearby list.
-2. Who is **free on weekdays**.
-3. Which SPS Ishangas **can do Ekadashi**.
-4. Each person's **IE preference**.
-5. Training dates, so "newly trained" is right for each person.
+1. Who is **free on weekdays** — only among the people who can do Ekadashi, since it is used for nothing else. Today that is the 35 Ishangas with Satsang or higher. Without it, weekday Ekadashis are still planned; free people just do not come first.
+
+Later, not needed for the practice run:
+
+- Which SPS Ishangas **can do Ekadashi**. Until then only Satsang Ishangas and higher are picked for it.
+
+Not needed:
+
+- **IE preference.** The plan does not place anyone on IE programs; they stay staffed by hand. The box on the teacher page is only a note for whoever staffs IE.
+- **Training dates.** Everyone holding Satsang on 12 Dec 2026 started as experienced, so nobody is "newly trained" today. Someone trained from now on is added with their date.
 
 Then the practice run: build January to March on a copy of the real data, look at it together, and fix what looks wrong.

@@ -108,7 +108,7 @@ class HistoryTests(AdminFixture):
         data["in_person_target"] = 9
         self.client.post(reverse("settings_page"), data)
         change = models.SettingChange.objects.get(key="in-person-target")
-        self.assertEqual((change.old_value, change.new_value, change.by), ("6", "9", self.person))
+        self.assertEqual((change.old_value, change.new_value, change.by), ("12", "9", self.person))
         response = self.client.get(reverse("settings_page"))
         self.assertContains(response, "Recent changes")
 

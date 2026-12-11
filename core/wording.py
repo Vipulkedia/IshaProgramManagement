@@ -483,12 +483,165 @@ MESSAGES["monthly_schedule"] = {
     ),
 }
 
+# ------------------------------------------------------------ the part-time plan
+
+MESSAGES["pt_reminder"] = {
+    "label": "Part-time plan: please answer",
+    "audience": "A part-timer who has not answered a planned date (5 and 4 weeks before)",
+    "words": {
+        **PERSON_WORDS,
+        **PROGRAM_WORDS,
+        "role": "The seat — conducting, supporting…",
+        "deadline": "The answer-by date, three weeks before",
+        "setup": "For a Satsang Ishanga on a Monthly Satsang: when the setup is. Empty otherwise",
+    },
+    EMAIL: (
+        "Please answer: {program}, {dates}",
+        "Namaskaram {name},\n\n"
+        "You are planned as {role} {role_word} for {program} at {centre}.\n"
+        "{setup}\n\n"
+        "{details}\n\n"
+        "Please answer Yes or No by {deadline}. If another centre suits you better this "
+        "once, you can ask for a centre change from the same link.\n\n" + SIGNATURE,
+    ),
+    CHAT: (
+        "",
+        "🔔 Namaskaram {name}, please answer for this date\n\n"
+        "{role} {role_word} · {program}\n"
+        "📍 {centre} · {venue}\n"
+        "📅 {dates}\n"
+        "🛠️ {setup}\n\n"
+        "Please answer by {deadline}.",
+    ),
+}
+
+MESSAGES["pt_swap_ask"] = {
+    "label": "Part-time plan: can you swap centres?",
+    "audience": "A part-timer asked to swap centres with somebody, once the coordinator has approved it",
+    "words": {
+        **PERSON_WORDS,
+        **PROGRAM_WORDS,
+        "asker": "The person who asked for the change",
+        "other_centre": "The centre you would go to instead",
+        "role": "The seat — conducting, supporting…",
+    },
+    EMAIL: (
+        "Could you do {other_centre} instead of {centre} on {start_date}?",
+        "Namaskaram {name},\n\n"
+        "{asker} has asked to be at {centre} on {start_date}. Would you swap with them? "
+        "You would be {role} at {other_centre} instead of {centre}: the same day and the "
+        "same duty.\n\n"
+        "Please answer Yes or No from the link below. If you say No, nothing changes for "
+        "you.\n\n" + SIGNATURE,
+    ),
+    CHAT: (
+        "",
+        "🔄 Namaskaram {name}, could you swap centres?\n\n"
+        "{asker} would like {centre} on {start_date}.\n"
+        "You would be {role} at {other_centre} instead — same day, same duty.\n"
+        "If you say No, nothing changes for you.",
+    ),
+}
+
+MESSAGES["pt_centre_answer"] = {
+    "label": "Part-time plan: your centre change",
+    "audience": "A part-timer who asked for a centre change, when there is news",
+    "words": {
+        **PERSON_WORDS,
+        **PROGRAM_WORDS,
+        "answer": "What happened: moved, swapped, or why not",
+    },
+    EMAIL: (
+        "Your centre change: {program}, {start_date}",
+        "Namaskaram {name},\n\n{answer}\n\n{details}\n\n" + SIGNATURE,
+    ),
+    CHAT: ("", "📍 Namaskaram {name}\n\n{answer}"),
+}
+
+MESSAGES["pt_said_no"] = {
+    "label": "Part-time plan: somebody said no",
+    "audience": "The PT scheduling coordinator and the admins, by email, at once",
+    "words": {
+        **PROGRAM_WORDS,
+        "name": "The coordinator's name",
+        "teacher": "Who said no",
+        "role": "The seat — conducting, supporting…",
+        "reason": "Their reason, in their words",
+        "urgency": "'This is an emergency: the program is in 5 days.' Empty otherwise",
+        "replacements": "The best three to ask instead, each with why",
+        "link": "The Today page",
+    },
+    EMAIL: (
+        "Said no: {teacher}, {program} {centre} {start_date}",
+        "{urgency}\n\n"
+        "{teacher} said no to being {role} at {program}, {centre}, on {start_date}.\n"
+        "Their reason: {reason}\n\n"
+        "Best to ask instead:\n{replacements}\n\n"
+        "Pick one on the Today page: {link}\n\n" + SIGNATURE,
+    ),
+    CHAT: (
+        "",
+        "⚠️ {urgency}\n"
+        "{teacher} said no — {role}, {program} · {centre} · {start_date}\n"
+        "Reason: {reason}\n\n"
+        "Best to ask instead:\n{replacements}",
+    ),
+}
+
+MESSAGES["pt_at_risk"] = {
+    "label": "Part-time plan: no answer by the deadline",
+    "audience": "The PT scheduling coordinator and the admins, by email, on the answer-by date",
+    "words": {
+        **PROGRAM_WORDS,
+        "name": "The coordinator's name",
+        "teacher": "Who has not answered",
+        "phone": "Their phone number, if we have it",
+        "role": "The seat — conducting, supporting…",
+        "replacements": "The best three to ask instead, each with why",
+        "link": "The Today page",
+    },
+    EMAIL: (
+        "At risk: {program} {centre} {start_date} — no answer from {teacher}",
+        "{teacher} has not answered for {role} at {program}, {centre}, on {start_date}, "
+        "and the answer-by date has passed. They stay on the plan, and the program is "
+        "marked at risk.\n\n"
+        "A call often settles it: {phone}\n\n"
+        "Or ask somebody else:\n{replacements}\n\n"
+        "Today page: {link}\n\n" + SIGNATURE,
+    ),
+    CHAT: (
+        "",
+        "⏳ At risk — {program} · {centre} · {start_date}\n"
+        "{teacher} has not answered ({role}). Call: {phone}\n\n"
+        "Or ask:\n{replacements}",
+    ),
+}
+
+MESSAGES["pt_coordinator"] = {
+    "label": "Part-time plan: for the coordinator",
+    "audience": "The PT scheduling coordinator and the admins: a month ready to send, what went out, a ready-to-conduct deadline",
+    "words": {
+        "name": "The coordinator's name",
+        "headline": "One line saying what it is about",
+        "text": "The details",
+        "link": "Where to act",
+    },
+    EMAIL: ("{headline}", "Namaskaram {name},\n\n{text}\n\n{link}\n\n" + SIGNATURE),
+    CHAT: ("", "📋 {headline}\n\n{text}"),
+}
+
 for _spec in (
     MESSAGES["no_reply"],
     MESSAGES["pulled_out"],
     MESSAGES["feedback"],
     MESSAGES["feedback_missing"],
     MESSAGES["monthly_schedule"],
+    MESSAGES["pt_reminder"],
+    MESSAGES["pt_swap_ask"],
+    MESSAGES["pt_centre_answer"],
+    MESSAGES["pt_said_no"],
+    MESSAGES["pt_at_risk"],
+    MESSAGES["pt_coordinator"],
 ):
     for _word, _meaning in COMMON_WORDS.items():
         _spec["words"].setdefault(_word, _meaning)
@@ -650,6 +803,14 @@ def sample_context(kind):
         "month": "December 2026",
         "schedule": "• Sun 13 Dec 2026 — Monthly Satsang · Sector 62 Community Hall\n    Conducting: Anita Sharma\n    Supporting: Bhavesh Rao",
         "job": "This is the 40-day WhatsApp group, from Mon 16 Nov 2026 to Fri 25 Dec 2026. It is online.",
+        "asker": "Kavita Jain",
+        "other_centre": "Gurugram",
+        "answer": "There was a free seat at Gurugram, so you have been moved there for this date. Your home centre stays the same.",
+        "replacements": "• Kavita Jain — furthest behind; not at Noida since Aug\n• Bhavesh Rao — nothing else this month",
+        "phone": "+91 98765 43210",
+        "link": "https://programs.example.org/staffing/",
+        "headline": "April 2027 is ready to send",
+        "text": "The plan for April 2027 has 31 programs and 52 people drafted. 2 programs are short.",
     }
     if kind == "venue_reminder":
         sample["count"] = "2 programs"

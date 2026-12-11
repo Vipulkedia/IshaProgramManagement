@@ -1,0 +1,169 @@
+{% comment %}
+  The PT scheduling coordinator's rows on Today (core/autoplan/today.py). Each row
+  clears itself when the problem is fixed. Needs: pt (the sections).
+{% endcomment %}
+{% if pt.said_no %}
+  <div class="card">
+    <div class="card-head"><h2>Said no</h2><span class="note">part-time plan — pick someone to ask instead</span></div>
+    <div class="card-body">
+      {% for inv in pt.said_no %}
+        {% with program=inv.teacher_slot.program %}
+          <div class="today-item is-danger">
+            <p><strong>{{ inv.teacher.person.full_name }}</strong> said no to {{ inv.teacher_slot.get_role_display|lower }} at
+              <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a> &middot; {{ program.centre.name }} &middot; {{ program.start_date|date:"D j M" }}</p>
+            {% if inv.reason %}<p class="sub">“{{ inv.reason }}”</p>{% endif %}
+            {% include "_pt_best.html" with slot=inv.teacher_slot best=inv.best %}
+          </div>
+        {% endwith %}
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+
+{% if pt.at_risk %}
+  <div class="card">
+    <div class="card-head"><h2>At risk</h2><span class="note">no answer by the answer-by date — they stay on unless you ask someone else</span></div>
+    <div class="card-body">
+      {% for inv in pt.at_risk %}
+        {% with program=inv.teacher_slot.program person=inv.teacher.person %}
+          <div class="today-item is-warn">
+            <p><strong>{{ person.full_name }}</strong> has not answered for {{ inv.teacher_slot.get_role_display|lower }} at
+              <a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a> &middot; {{ program.centre.name }} &middot; {{ program.start_date|date:"D j M" }}</p>
+            <p class="sub">
+              {% if person.whatsapp_number %}Call or message: <a href="tel:{{ person.whatsapp_number }}">{{ person.whatsapp_number }}</a>{% endif %}
+              {% if person.email %} &middot; <a href="mailto:{{ person.email }}">{{ person.email }}</a>{% endif %}
+            </p>
+            {% include "_pt_best.html" with slot=inv.teacher_slot best=inv.best %}
+          </div>
+        {% endwith %}
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+
+{% if pt.swaps %}
+  <div class="card">
+    <div class="card-head"><h2>Swap to approve</h2><span class="note">a centre change where the system found a swap</span></div>
+    <div class="card-body">
+      {% for r in pt.swaps %}
+        {% with program=r.invitation.teacher_slot.program %}
+          <div class="today-item">
+            <p><strong>{{ r.teacher.person.full_name }}</strong> asks for {{ r.wanted_centre.name }} instead of {{ program.centre.name }} on {{ program.start_date|date:"D j M" }} ({{ program.type_label }}).
+              <strong>{{ r.swap_with.teacher.person.full_name }}</strong> could swap.</p>
+            {% if r.note %}<p class="sub">“{{ r.note }}”</p>{% endif %}
+            <form method="post" action="{% url 'pt_swap' r.pk 'approve' %}" style="display:inline">
+              {% csrf_token %}<input type="hidden" name="next" value="{% url 'staffing' %}">
+              <button class="btn btn-small btn-primary" type="submit">Approve — ask {{ r.swap_with.teacher.person.full_name }}</button>
+            </form>
+            <form method="post" action="{% url 'pt_swap' r.pk 'turn-down' %}" style="display:inline">
+              {% csrf_token %}<input type="hidden" name="next" value="{% url 'staffing' %}">
+              <button class="btn btn-small" type="submit">Turn it down</button>
+            </form>
+          </div>
+        {% endwith %}
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+
+{% if pt.months_ready %}
+  <div class="card">
+    <div class="card-head"><h2>Month ready to send</h2><span class="note">built, looked over by nobody yet — nobody has been told</span></div>
+    <div class="card-body">
+      {% for plan in pt.months_ready %}
+        <div class="today-item">
+          <p><a class="row-link" href="{% url 'pt_month' plan.month|date:'Y-m' %}?region={{ plan.region_id }}">{{ plan.month|date:"F Y" }}</a> &middot; {{ plan.region.name }} &middot; {{ plan.draft_count }} draft{{ plan.draft_count|pluralize }} to send</p>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+
+{% if pt.festivals %}
+  <div class="card">
+    <div class="card-head"><h2>Festival flags</h2><span class="note">move the date, or keep it</span></div>
+    <div class="card-body">
+      {% for program in pt.festivals %}
+        <div class="today-item is-warn">
+          <p><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a> &middot; {{ program.centre.name }} &middot; {{ program.start_date|date:"D j M" }}</p>
+          {% for flag in program.flags %}<p class="sub">{{ flag }}</p>{% endfor %}
+          <form method="post" action="{% url 'pt_seen' %}" style="display:inline">
+            {% csrf_token %}<input type="hidden" name="key" value="festival:{{ program.pk }}:{{ program.start_date|date:'Y-m-d' }}"><input type="hidden" name="next" value="{% url 'staffing' %}">
+            <button class="btn btn-small" type="submit">Keep this date</button>
+          </form>
+          <a class="btn btn-small" href="{% url 'program_detail' program.pk %}">Move it</a>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+
+{% if pt.ready_deadlines %}
+  <div class="card">
+    <div class="card-head"><h2>Ready-to-conduct deadline</h2><span class="note">they did not press the button in time, so the plan now gives them conducting</span></div>
+    <div class="card-body">
+      {% for p in pt.ready_deadlines %}
+        <div class="today-item">
+          <p><a href="{% url 'teacher_detail' p.teacher.pk %}">{{ p.name }}</a> &middot; since {{ p.deadline|date:"j M Y" }}{% if p.teacher.person.whatsapp_number %} &middot; <a href="tel:{{ p.teacher.person.whatsapp_number }}">{{ p.teacher.person.whatsapp_number }}</a>{% endif %}</p>
+          {% include "_pt_seen.html" with key=p.seen_key %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+
+{% if pt.minimum_at_risk %}
+  <div class="card">
+    <div class="card-head"><h2>Minimum at risk</h2><span class="note">the plan has not fitted them in before their minimum runs out</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Who</th><th>Needs to</th><th>By</th><th></th></tr></thead>
+        <tbody>
+          {% for row in pt.minimum_at_risk %}
+            <tr>
+              <td><a href="{% url 'teacher_detail' row.profile.teacher.pk %}">{{ row.profile.name }}</a></td>
+              <td>{% if row.what == 'conduct' %}conduct a satsang{% else %}support a satsang{% endif %}</td>
+              <td class="nowrap">{{ row.deadline|date:"j M Y" }}</td>
+              <td class="num">{% include "_pt_seen.html" with key=row.key %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}
+
+{% if pt.due_ieo %}
+  <div class="card">
+    <div class="card-head"><h2>Due for IEO</h2><span class="note">no IEO work in nearly six months — IEO is placed by hand</span></div>
+    <div class="card-body">
+      <p>
+        {% for p in pt.due_ieo %}<a href="{% url 'teacher_detail' p.teacher.pk %}">{{ p.name }}</a> <span class="sub" style="display:inline">by {{ p.ieo_due|date:"j M" }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}
+      </p>
+    </div>
+  </div>
+{% endif %}
+
+{% if pt.refused %}
+  <div class="card">
+    <div class="card-head"><h2>Refused centre changes</h2><span class="note">for information — act only if you see a fix the system missed</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Who</th><th>Date</th><th>Asked for</th><th>What happened</th><th></th></tr></thead>
+        <tbody>
+          {% for r in pt.refused %}
+            {% with program=r.invitation.teacher_slot.program %}
+              <tr>
+                <td>{{ r.teacher.person.full_name }}</td>
+                <td class="nowrap">{{ program.start_date|date:"j M" }} &middot; {{ program.centre.name }}</td>
+                <td>{{ r.wanted_centre.name }}{% if r.note %}<span class="sub">“{{ r.note }}”</span>{% endif %}</td>
+                <td>{{ r.get_status_display }}</td>
+                <td class="num">{% include "_pt_seen.html" with key=r.seen_key %}</td>
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}

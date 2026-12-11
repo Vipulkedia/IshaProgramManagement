@@ -1070,3 +1070,16 @@ button.yc { font-family: inherit; }
 .add-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .picker-section { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-faint); margin: 16px 0 4px; }
 .inline-send { display: inline; }
+
+/* Part-time plan ---------------------------------------------------------- */
+.badge { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 600; }
+.pt-seat { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; padding: 4px 0; border-top: 1px dashed var(--line, #e5e0d8); }
+.pt-seat:first-child { border-top: 0; }
+.pt-seat .role { min-width: 150px; color: var(--muted, #6b6259); }
+.pt-why { color: var(--muted, #6b6259); font-size: 12px; }
+.pt-flag { color: var(--danger); font-size: 13px; }
+.pt-rule { display: grid; grid-template-columns: minmax(220px, 2fr) minmax(140px, 1fr) minmax(160px, 1.4fr); gap: 8px 14px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line, #e5e0d8); }
+.pt-rule:first-child { border-top: 0; }
+.pt-rule .sub { display: block; }
+.pt-checks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.pt-checks label { white-space: nowrap; font-weight: normal; }

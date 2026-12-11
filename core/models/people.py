@@ -181,6 +181,43 @@ class Teacher(models.Model):
             "coordinator."
         ),
     )
+    # For the part-time plan (docs/part-time-ishanga/13-auto-scheduling-plan.md).
+    free_on_weekdays = models.BooleanField(
+        default=False,
+        help_text=(
+            "Free on weekdays — not in a full-time job, or otherwise free. They come first "
+            "for an Ekadashi on a weekday, and are kept back on weekends."
+        ),
+    )
+    can_do_ekadashi = models.BooleanField(
+        "can do Ekadashi",
+        default=False,
+        help_text=(
+            "For an SPS Ishanga: chosen by the PT scheduling coordinator to lead Ekadashi "
+            "Sadhana. Satsang Ishangas and higher can always be given Ekadashi."
+        ),
+    )
+
+    class IePreference(models.TextChoices):
+        ALL_DAYS = "all", "All days"
+        WEEKEND = "weekend", "Weekends only"
+        SUNDAY = "sunday", "Sunday only (practice correction)"
+
+    ie_preference = models.CharField(
+        "IE program preference",
+        max_length=10,
+        choices=IePreference.choices,
+        blank=True,
+        help_text="Which days of an IE program they can support. Shown when placing them by hand.",
+    )
+    ready_to_conduct_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "A newly trained Satsang Ishanga pressed 'I'm ready to conduct' after their "
+            "support satsangs. From then on the plan gives them conducting first."
+        ),
+    )
     is_active = models.BooleanField(default=True)
     notes = models.TextField(blank=True)
 

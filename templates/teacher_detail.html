@@ -149,6 +149,36 @@
   </div>
 </div>
 
+{% if teacher.commitment == 'part_time' %}
+<div class="card">
+  <div class="card-head"><h2>Part-time planning</h2><span class="note">what the part-time plan needs to know</span></div>
+  <div class="card-body">
+    <form method="post" action="{% url 'teacher_planning' teacher.pk %}">
+      {% csrf_token %}
+      <p><label><input type="checkbox" name="free_on_weekdays" {% if teacher.free_on_weekdays %}checked{% endif %}> Free on weekdays</label>
+        <span class="sub">They come first for an Ekadashi on a weekday.</span></p>
+      <p><label><input type="checkbox" name="can_do_ekadashi" {% if teacher.can_do_ekadashi %}checked{% endif %}> Can do Ekadashi</label>
+        <span class="sub">For an SPS Ishanga. Satsang Ishangas can always be given Ekadashi.</span></p>
+      <p><label for="ie_preference">IE program preference</label>
+        <select id="ie_preference" name="ie_preference">
+          <option value="">Not recorded</option>
+          {% for value, label in ie_choices %}<option value="{{ value }}" {% if teacher.ie_preference == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></p>
+      <input type="hidden" name="centres" value="1">
+      <p><strong>Centres they go to besides their home centre</strong>
+        <span class="sub">Leave all unticked to use the nearby list of their home centre{% if nearby_default %}: {% for c in nearby_default %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}.</span></p>
+      <div class="pt-checks">
+        {% for c in region_centres %}{% if c.pk != teacher.home_centre_id %}
+          <label><input type="checkbox" name="additional_centres" value="{{ c.pk }}" {% if c in teacher.additional_centres.all %}checked{% endif %}> {{ c.name }}</label>
+        {% endif %}{% endfor %}
+      </div>
+      <p><button class="btn btn-small" type="submit">Save</button></p>
+    </form>
+    {% if teacher.ready_to_conduct_at %}<p class="sub">Pressed “I'm ready to conduct” on {{ teacher.ready_to_conduct_at|date:"j M Y" }}.</p>{% endif %}
+  </div>
+</div>
+{% endif %}
+
 <div class="card">
   <div class="card-head">
     <h2>Upcoming programs</h2>

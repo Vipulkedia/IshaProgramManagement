@@ -435,9 +435,19 @@ def place(slot, teacher, *, by=None, override_reason="", ask_now=False):
 
 
 def deadline_for(invitation, now):
-    """When a request sent ``now`` must be answered by, under the region's settings."""
+    """When a request sent ``now`` must be answered by, under the region's settings.
+
+    A request from the part-time plan is answered by its answer-by date, three weeks
+    before (core/autoplan) — unless that is already too close, when the usual rule applies.
+    """
     program = invitation.program
     slot = invitation.teacher_slot
+    if invitation.auto_planned and not slot.support_job_id:
+        from .autoplan.alerts import confirm_by
+
+        answer_by = confirm_by(slot.starts, program.region_id)
+        if answer_by > now + timedelta(days=1):
+            return answer_by
     deadline = Invitation.compute_deadline(
         slot.starts,
         sent_at=now,
@@ -660,7 +670,9 @@ def record_response(invitation, accepted, channel, reason=""):
         return False, f"This invitation is already {invitation.get_status_display().lower()}."
 
     program = invitation.program
-    if invitation.deadline_at and invitation.deadline_at <= timezone.now():
+    # A planned request is never closed by the clock: a late Yes clears "at risk", a
+    # late No works like any No (core/autoplan/alerts.py).
+    if not invitation.auto_planned and invitation.deadline_at and invitation.deadline_at <= timezone.now():
         invitation.expire()
         log(program, StaffingEvent.Kind.EXPIRED, slot=invitation.teacher_slot, teacher=invitation.teacher)
         notify.queue_proposal(invitation, reason="replied after the deadline")
@@ -684,7 +696,12 @@ def record_response(invitation, accepted, channel, reason=""):
         note=invitation.reason,
     )
     said = f"declined: “{invitation.reason}”" if invitation.reason else "declined"
-    notify.queue_proposal(invitation, reason=said)
+    if invitation.auto_planned:
+        from .autoplan import alerts
+
+        alerts.queue_said_no(invitation)
+    else:
+        notify.queue_proposal(invitation, reason=said)
     monitoring.sync(program)
     refresh_brief(program)
     return True, "Thank you for letting us know. We will ask someone else."
@@ -845,6 +862,7 @@ def unanswered(programs, now=None):
         Invitation.objects.filter(
             status=Invitation.Status.PENDING,
             sent_at__isnull=False,
+            auto_planned=False,  # planned dates have their own answer-by date and "at risk"
             teacher_slot__program__in=programs,
         )
         .select_related(

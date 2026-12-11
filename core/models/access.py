@@ -37,6 +37,7 @@ DELETE = "delete"
 LOCAL = "local"  # a centre representative's own details: venue, coordinators, timings
 NURTURE = "nurture"  # Ishangas as people: notes, active or not, marked experienced
 ADMIN = "admin"  # settings, logins, the message log, the back office
+PTPLAN = "ptplan"  # the part-time plan: build, send, its rules and its Today rows
 
 
 class Login(models.Model):
@@ -45,13 +46,14 @@ class Login(models.Model):
         STAFFING = "staffing", "Staffing coordinator"
         CENTRE_REP = "centre_rep", "Centre representative"
         NURTURING = "nurturing", "Ishanga nurturing coordinator"
+        PT_SCHEDULING = "pt_scheduling", "PT scheduling coordinator"
         TEACHER = "teacher", "Teacher"
         CUSTOM = "custom", "Custom"
 
     # The roles whose regions are ticked on the login itself. A centre representative's
     # comes from their centre and a teacher's from the region they serve; an admin has
     # every region.
-    TICKED_REGIONS = {"staffing", "nurturing", "custom"}
+    TICKED_REGIONS = {"staffing", "nurturing", "pt_scheduling", "custom"}
 
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="login"
@@ -151,7 +153,10 @@ class Login(models.Model):
     @property
     def abilities(self):
         if self.role == self.Role.ADMIN:
-            return {VIEW, ADD, EDIT, STAFF, DELETE, LOCAL, NURTURE, ADMIN}
+            return {VIEW, ADD, EDIT, STAFF, DELETE, LOCAL, NURTURE, ADMIN, PTPLAN}
+        if self.role == self.Role.PT_SCHEDULING:
+            # Creates the part-time programs and staffs them (decided 11 Dec 2026).
+            return {VIEW, ADD, EDIT, STAFF, PTPLAN}
         if self.role == self.Role.STAFFING:
             return {VIEW, STAFF}
         if self.role == self.Role.CENTRE_REP:
@@ -208,14 +213,25 @@ class Login(models.Model):
         """The centres this login is held to, or None for every centre."""
         if self.role == self.Role.CENTRE_REP:
             return set(self.person.centre_roles.values_list("centre_id", flat=True))
-        if self.role in {self.Role.STAFFING, self.Role.CUSTOM} and self.pk:
+        if self.role in {self.Role.STAFFING, self.Role.PT_SCHEDULING, self.Role.CUSTOM} and self.pk:
             ids = set(self.centres.values_list("pk", flat=True))
             return ids or None
         return None
 
     def program_type_ids(self):
-        """The program types this login is held to, or None for every type."""
+        """The program types this login is held to, or None for every type.
+
+        A PT scheduling coordinator with none ticked is held to the part-time plan's own
+        types — Monthly Satsang, Practice Correction, Ekadashi Sadhana.
+        """
         if self.role in {self.Role.STAFFING, self.Role.CUSTOM} and self.pk:
             ids = set(self.program_types.values_list("pk", flat=True))
             return ids or None
+        if self.role == self.Role.PT_SCHEDULING:
+            ids = set(self.program_types.values_list("pk", flat=True)) if self.pk else set()
+            if ids:
+                return ids
+            from core.autoplan.rules import plan_type_ids
+
+            return plan_type_ids()
         return None

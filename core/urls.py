@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, views_plan
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -10,6 +10,17 @@ urlpatterns = [
     path("assignments/<int:pk>/remove/", views.remove_assignment, name="remove_assignment"),
     path("assignments/<int:pk>/keep/", views.keep_assignment, name="keep_assignment"),
     path("plan/", views.plan, name="plan"),
+    path("pt/", views_plan.pt_plan, name="pt_plan"),
+    path("pt/rules/", views_plan.pt_rules, name="pt_rules"),
+    path("pt/build/", views_plan.pt_build, name="pt_build"),
+    path("pt/send/", views_plan.pt_send, name="pt_send"),
+    path("pt/calendars/", views_plan.pt_calendars, name="pt_calendars"),
+    path("pt/ask/", views_plan.pt_ask, name="pt_ask"),
+    path("pt/seen/", views_plan.pt_seen, name="pt_seen"),
+    path("pt/swaps/<int:pk>/<str:decision>/", views_plan.pt_swap, name="pt_swap"),
+    path("pt/<str:month>/", views_plan.pt_month, name="pt_month"),
+    path("my/ready/", views_plan.ready_to_conduct, name="ready_to_conduct"),
+    path("teachers/<int:pk>/planning/", views_plan.teacher_planning, name="teacher_planning"),
     path("nurture/", views.nurture_home, name="nurture_home"),
     path("ishangas/", views.ishangas, name="ishangas"),
     path("ishangas/message/", views.hand_message, name="hand_message"),
@@ -71,12 +82,15 @@ urlpatterns = [
     ),
     # No login: the token in the path is the teacher's authorisation. See the view.
     # Kept on its own prefix so it can never be shadowed by the coordinator routes above.
+    path("reply/<str:token>/centre/", views_plan.centre_change, name="centre_change"),
+    path("swap/<str:token>/", views_plan.swap_answer, name="swap_answer"),
     path(
         "reply/<str:token>/<str:decision>/",
         views.invitation_response,
         name="invitation_response",
     ),
     path("feedback/<str:token>/", views.feedback_form, name="feedback_form"),
+
     path(
         "reconfirm/<str:token>/<str:decision>/",
         views.reconfirm_response,

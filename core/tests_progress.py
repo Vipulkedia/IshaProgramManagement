@@ -22,6 +22,8 @@ class ProgressFixture(PlacingFixture):
     def setUpTestData(cls):
         super().setUpTestData()
         cls.online = models.Centre.objects.create(name="Online")
+        # These tests were written for a yearly target of 6 (the starting value is now 12).
+        models.Setting.put("in-person-target", "6")
 
     def satsang_on(self, centre, day):
         program = models.Program.objects.create(

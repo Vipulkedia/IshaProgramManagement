@@ -33,6 +33,35 @@
   </div>
 {% endif %}
 
+{% if swap_asks %}
+  <div class="card">
+    <div class="card-head"><h2>Could you swap centres?</h2></div>
+    <div class="card-body">
+      {% for r in swap_asks %}
+        <p>{{ r.teacher.person.full_name }} would like {{ r.swap_with.teacher_slot.program.centre.name }} on {{ r.swap_with.teacher_slot.program.start_date|date:"D j M" }}.
+          You would go to {{ r.invitation.teacher_slot.program.centre.name }} instead.
+          <a class="btn btn-small btn-primary" href="{% url 'swap_answer' r.token %}">Answer</a></p>
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+
+{% if stage %}
+  <div class="card">
+    <div class="card-head"><h2>Newly trained in Satsang</h2></div>
+    <div class="card-body">
+      {% if stage.stage == 'support' %}
+        <p>First you support {{ support_needed }} Monthly Satsangs, alongside experienced Ishangas. Done so far: <strong>{{ stage.supports_done }}</strong>{% if stage.supports_lined_up %}, with {{ stage.supports_lined_up }} more planned{% endif %}.</p>
+      {% elif stage.stage == 'waiting' %}
+        <p>You have supported {{ stage.supports_done }} satsangs. When you feel ready, press the button and you will be given satsangs to conduct, with an experienced Ishanga beside you at first.</p>
+        <form method="post" action="{% url 'ready_to_conduct' %}">{% csrf_token %}<button class="btn btn-primary" type="submit">I'm ready to conduct</button></form>
+      {% else %}
+        <p>You are ready to conduct. Until you are marked experienced, an experienced Ishanga will be beside you at each Monthly Satsang you conduct.</p>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+
 <div class="stats">
   <div class="stat {% if invitations %}is-warn{% endif %}">
     <div class="n">{{ invitations|length }}</div>
@@ -89,8 +118,9 @@
                 <td>{{ invitation.teacher_slot.get_role_display }}</td>
                 <td class="nowrap">{{ invitation.deadline_at|date:"j M, g:i A" }}</td>
                 <td class="nowrap">
-                  <a class="btn btn-small btn-primary" href="{% url 'invitation_response' invitation.token 'accept' %}">Accept</a>
-                  <a class="btn btn-small" href="{% url 'invitation_response' invitation.token 'decline' %}">Decline</a>
+                  <a class="btn btn-small btn-primary" href="{% url 'invitation_response' invitation.token 'accept' %}">{% if invitation.auto_planned %}Yes{% else %}Accept{% endif %}</a>
+                  <a class="btn btn-small" href="{% url 'invitation_response' invitation.token 'decline' %}">{% if invitation.auto_planned %}No{% else %}Decline{% endif %}</a>
+                  {% if invitation.auto_planned %}<a class="btn btn-small" href="{% url 'centre_change' invitation.token %}">Ask for a centre change</a>{% endif %}
                 </td>
               </tr>
             {% endwith %}
@@ -130,7 +160,10 @@
                 <span class="muted">&middot; hall not confirmed yet</span>
               {% endif %}
             </p>
-            <p><a class="btn btn-small" href="{% url 'pull_out' assignment.pk %}">I can't make it any more</a></p>
+            <p>
+              <a class="btn btn-small" href="{% url 'pull_out' assignment.pk %}">I can't make it any more</a>
+              {% if assignment.invitation_id in planned %}<a class="btn btn-small" href="{% url 'centre_change' assignment.invitation.token %}">Ask for a centre change</a>{% endif %}
+            </p>
             {% if assignment.others %}
               <dl class="definition">
                 {% for row in assignment.others %}
@@ -152,6 +185,18 @@
     <div class="empty">Nothing coming up just now.</div>
   {% endif %}
 </div>
+
+{% if my_requests %}
+  <div class="card">
+    <div class="card-head"><h2>Your centre change requests</h2></div>
+    <div class="card-body">
+      {% for r in my_requests %}
+        <p><strong>{{ r.invitation.teacher_slot.program.start_date|date:"D j M" }}</strong> &middot; {{ r.invitation.teacher_slot.program.type_label }}, asked for {{ r.wanted_centre.name }}
+          <span class="sub">{{ r.answer }}</span></p>
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
 
 <div class="card">
   <div class="card-head">

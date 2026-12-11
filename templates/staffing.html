@@ -7,6 +7,8 @@
   <p>What needs you now — each with its fix beside it — then every seat still empty.</p>
 </div>
 
+{% if pt %}{% include "_pt_today.html" %}{% endif %}
+
 {% if emergencies %}
   <div class="card">
     <div class="card-head"><h2>Emergencies</h2><span class="note">pulled out within a week — the seat is empty</span></div>

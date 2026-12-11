@@ -224,6 +224,17 @@ class SupportJobTemplate(models.Model):
     required_training = models.ForeignKey(
         "core.Training", null=True, blank=True, on_delete=models.PROTECT, related_name="job_templates"
     )
+    counts_towards = models.CharField(
+        max_length=20,
+        choices=ProgramType.CountsTowards.choices,
+        blank=True,
+        help_text=(
+            "Which yearly target a seat on this job counts towards. Empty: as before — "
+            "online, or as its program for in-person practice correction support. Step 7 "
+            "proctoring and the Pre-Step 7 webinar count towards the yearly goal of 12 "
+            "(decided 11 Dec 2026); the WhatsApp groups do not."
+        ),
+    )
     sort_order = models.PositiveSmallIntegerField(default=0)
 
     class Meta:

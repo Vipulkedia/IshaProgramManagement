@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}{{ month|date:"F Y" }} — Part-time plan{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>{{ month|date:"F Y" }}</h1>
+  <p>
+    <a href="{% url 'pt_month' previous|date:'Y-m' %}?region={{ region.pk }}">&larr; {{ previous|date:"F" }}</a>
+    &middot; <a href="{% url 'pt_plan' %}?region={{ region.pk }}">All months</a>
+    &middot; <a href="{% url 'pt_month' next|date:'Y-m' %}?region={{ region.pk }}">{{ next|date:"F" }} &rarr;</a>
+  </p>
+</div>
+
+<div class="stats">
+  <div class="stat is-teal"><div class="n">{{ summary.programs }}</div><div class="k">Programs</div></div>
+  <div class="stat is-ok"><div class="n">{{ summary.held }}/{{ summary.required }}</div><div class="k">Required seats held</div></div>
+  <div class="stat {% if summary.short %}is-danger{% endif %}"><div class="n">{{ summary.short }}</div><div class="k">Short</div></div>
+  <div class="stat {% if summary.drafts %}is-warn{% endif %}"><div class="n">{{ summary.drafts }}</div><div class="k">Drafts not sent</div></div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    {% if summary.plan.sent_at %}
+      <p>Sent on {{ summary.plan.sent_at|date:"j M Y" }}{% if summary.plan.sent_by %} by {{ summary.plan.sent_by.full_name }}{% endif %}. The plan now stays put: building again only fills empty seats.</p>
+      {% if summary.plan.held_back %}<p class="pt-flag">Held back: {{ summary.plan.held_back|linebreaksbr }}</p>{% endif %}
+    {% elif summary.plan.built_at %}
+      <p>Built on {{ summary.plan.built_at|date:"j M Y" }}. <strong>Nobody has been told yet.</strong> Look it over, change anyone on the program page, then send.</p>
+    {% else %}
+      <p>Not built yet.</p>
+    {% endif %}
+    {% if not summary.past %}
+      <form method="post" action="{% url 'pt_build' %}" style="display:inline">
+        {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+        <button class="btn" type="submit">{% if summary.plan.built_at %}Fill empty seats{% else %}Build {{ month|date:"F" }}{% endif %}</button>
+      </form>
+    {% endif %}
+    {% if summary.drafts %}
+      <form method="post" action="{% url 'pt_send' %}" style="display:inline">
+        {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+        <button class="btn btn-primary" type="submit">Send {{ summary.drafts }} request{{ summary.drafts|pluralize }}</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+{% for row in rows %}
+  {% with program=row.program %}
+  <div class="card">
+    <div class="card-head">
+      <h2><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a> &middot; {{ program.centre.name|default:"online" }}</h2>
+      <span class="note">
+        {{ program.start_date|date:"D j M" }}{% if program.venue %} &middot; {{ program.venue.name }}{% endif %}
+        {% if program.status == 'cancelled' %}<span class="pill pill-danger">cancelled</span>{% endif %}
+      </span>
+    </div>
+    <div class="card-body">
+      {% if row.flags and not row.kept %}
+        {% for flag in row.flags %}<p class="pt-flag">Near a festival: {{ flag }}</p>{% endfor %}
+        <form method="post" action="{% url 'pt_seen' %}" style="display:inline">
+          {% csrf_token %}<input type="hidden" name="key" value="festival:{{ program.pk }}:{{ program.start_date|date:'Y-m-d' }}"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button class="btn btn-small" type="submit">Keep this date</button>
+        </form>
+        <a class="btn btn-small" href="{% url 'program_detail' program.pk %}">Move it</a>
+      {% endif %}
+      {% for s in row.seats %}
+        <div class="pt-seat">
+          <span class="role">{{ s.seat.get_role_display }}{% if not s.seat.is_required %} <span class="sub">nice to have</span>{% endif %}</span>
+          {% if s.teacher %}
+            <strong>{{ s.teacher.person.full_name }}</strong>
+          {% endif %}
+          <span class="pill {{ s.pill }}">{{ s.label }}{% if s.declined and not s.teacher %}: {{ s.declined.teacher.person.full_name }}{% endif %}</span>
+          {% if s.why %}<span class="pt-why">{{ s.why }}</span>{% endif %}
+          {% if s.best %}
+            <span class="sub">Could fill it:</span>
+            {% for teacher, why in s.best %}
+              <form method="post" action="{% url 'pt_ask' %}" style="display:inline">
+                {% csrf_token %}
+                <input type="hidden" name="slot" value="{{ s.seat.pk }}"><input type="hidden" name="teacher" value="{{ teacher.pk }}">
+                <input type="hidden" name="why" value="{{ why }}"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button class="btn btn-small" type="submit" title="{{ why }}">{% if row.sent %}Ask{% else %}Draft{% endif %} {{ teacher.person.full_name }}</button>
+              </form>
+            {% endfor %}
+          {% elif s.state == 'empty' and s.seat.is_required %}
+            <span class="sub">Nobody free fits the rules. <a href="{% url 'slot_detail' s.seat.pk %}">See everyone</a>.</span>
+          {% endif %}
+        </div>
+      {% empty %}
+        <p class="muted">This program has no seats.</p>
+      {% endfor %}
+    </div>
+  </div>
+  {% endwith %}
+{% empty %}
+  <div class="card"><div class="empty">No part-time programs in {{ month|date:"F Y" }} yet. Press Build to make them.</div></div>
+{% endfor %}
+{% endblock %}

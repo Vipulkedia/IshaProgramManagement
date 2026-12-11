@@ -63,9 +63,25 @@ def seat_counts(slot):
 
         job = slot.support_job
         kind = counts_as(slot.program) if job.kind in IN_PERSON_JOBS else ONLINE
+        # The program type's job template may say otherwise: Step 7 proctoring and the
+        # Pre-Step 7 webinar count towards the yearly goal (decided 11 Dec 2026).
+        chosen = _job_counts(slot.program.program_type_id, job.kind)
+        if chosen:
+            kind = chosen
         return kind, job.start_date, job.end_date
     program = slot.program
     return counts_as(program), program.start_date, program.end_date
+
+
+def _job_counts(program_type_id, job_kind):
+    from .models import SupportJobTemplate
+
+    return (
+        SupportJobTemplate.objects.filter(program_type_id=program_type_id, kind=job_kind)
+        .values_list("counts_towards", flat=True)
+        .first()
+        or ""
+    )
 
 
 def in_person_target(region):

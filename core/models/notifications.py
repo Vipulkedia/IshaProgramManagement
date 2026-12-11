@@ -37,6 +37,12 @@ class Notification(models.Model):
         FEEDBACK_MISSING = "feedback_missing", "Feedback not shared"
         MONTHLY_SCHEDULE = "monthly_schedule", "Monthly schedule for a centre"
         SEND_FAILURES = "send_failures", "Messages that could not be sent"
+        PT_REMINDER = "pt_reminder", "Part-time plan: please answer"
+        PT_SAID_NO = "pt_said_no", "Part-time plan: somebody said no"
+        PT_AT_RISK = "pt_at_risk", "Part-time plan: no answer by the deadline"
+        PT_SWAP_ASK = "pt_swap_ask", "Part-time plan: can you swap centres?"
+        PT_CENTRE_ANSWER = "pt_centre_answer", "Part-time plan: your centre change"
+        PT_COORDINATOR = "pt_coordinator", "Part-time plan: for the coordinator"
 
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"

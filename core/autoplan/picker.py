@@ -1,0 +1,460 @@
+"""Choosing who does what: the part-time plan's picker (section 4 of the plan).
+
+**Hard rules — never broken.** Active and part time; serving the program's region;
+the seat's training; the program's language; not away (for a satsang a Satsang
+Ishanga's setup day counts too); not on anything else those days; the centre is their
+home centre or one near it; under every cap. For Ekadashi, a Satsang Ishanga or an
+SPS Ishanga ticked "can do Ekadashi". A newly trained Satsang Ishanga conducts a
+satsang only once they are ready (see :mod:`.people`); nobody newly trained monitors.
+
+**Order of choice — who comes first.** Most important first:
+
+1. Newly trained people who still need practice: their support satsangs, then their
+   first conducting.
+2. Somebody who asked for their home centre last time and could not have it, at their
+   home centre.
+3. *(Ekadashi only)* on a weekday, people free on weekdays; at a weekend, everyone else
+   — the weekday-free are kept for the days they are most needed.
+4. *(Support at a satsang)* SPS Ishangas before Satsang Ishangas.
+5. Closest to missing a minimum: conducting every 3 months, supporting every 3 months,
+   an Ekadashi a year.
+6. Nothing else that month — nobody gets a second duty while somebody free has none.
+7. Rotation: least recently at this centre.
+8. Furthest behind the yearly goal.
+9. Fewest duties this year.
+10. Home centre due (not there in 3 months), at their home centre.
+11. Name, to break ties.
+
+**Order of seats.** Conducting at every satsang first — the hardest to fill first — then
+the monitors newly trained conductors need, then Ekadashi, then Practice Correction.
+Then practice correction support at the satsangs: one each, then up to three each,
+then any SPS Ishanga still without a duty that month, up to seven each. Last, any other
+empty support seat. Every placement is a draft: nobody hears anything until the
+month is sent.
+"""
+
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+
+from django.db import transaction
+from django.utils import timezone
+
+from .. import inviting
+from ..models import Invitation, Program, TeacherSlot
+from . import people, rules
+from .months import first_of, in_month
+from .people import NEEDS_SUPPORT, NEVER, READY, SUPPORT_ROLES, Duty
+from .rules import EKADASHI, KIND_NAMES, PC, SATSANG
+
+SATURDAY, SUNDAY = 5, 6
+
+
+# ----------------------------------------------------------------------- the rules
+
+
+def why_not(profile, program, slot, kind, ekadashi_reach=None):
+    """Why this person cannot take this seat, or "" if they can. Hard rules and caps."""
+    region = program.region_id
+    if profile.region_id and region and profile.region_id != region:
+        return "serves another region"
+    if program.language_id and program.language_id not in profile.languages:
+        return "does not speak the language"
+    training = slot.required_training
+    if training is not None:
+        if training.kind == "ladder":
+            if profile.rank < (training.rank or 0):
+                return f"does not hold {training.name}"
+        elif training.pk not in profile.training_ids:
+            return f"does not hold {training.name}"
+    if slot.role in TeacherSlot.NEEDS_EXPERIENCE and profile.newly:
+        return "newly trained, so cannot monitor"
+    if kind == SATSANG and slot.role == "conducting" and profile.newly and profile.stage != READY:
+        return "newly trained, still doing their support satsangs"
+    if kind == EKADASHI and not profile.ekadashi_ok:
+        return "not chosen for Ekadashi"
+    if kind == EKADASHI:
+        if program.centre_id not in profile.reach and profile.home not in (ekadashi_reach or set()):
+            return "too far"
+    elif program.centre_id not in profile.reach:
+        return "too far" if profile.home else "has no home centre"
+    first = program.start_date
+    if people.setup_counts(profile.rank, program.program_type):
+        first -= timedelta(days=1)
+    if profile.is_away(first, program.end_date):
+        return "marked the day away"
+    if profile.busy(first, program.end_date):
+        return "already on something that day"
+    month = first_of(program.start_date)
+    caps_region = region
+    if len(profile.in_month(month)) >= rules.get("pt-max-duties-month", caps_region):
+        return "has their most duties this month"
+    if slot.role == "conducting":
+        if profile.conducting_in(month) >= rules.get("pt-max-conducting-month", caps_region):
+            return "has their most conducting this month"
+        if rules.get("pt-no-same-centre-running", caps_region) and kind in (SATSANG, PC):
+            from .months import add_months
+
+            if profile.conducted_at(program.centre_id, add_months(month, -1)) or profile.conducted_at(
+                program.centre_id, add_months(month, 1)
+            ):
+                return "conducted at this centre the month before or after"
+    if kind == EKADASHI and profile.ekadashi_in(month) >= rules.get("pt-max-ekadashi-month", caps_region):
+        return "has their most Ekadashi this month"
+    return ""
+
+
+def urgency(profile, kind, slot, day):
+    """Days until the minimum this seat serves runs out; NEVER when it serves none."""
+    deadline = None
+    if kind == SATSANG and slot.role == "conducting":
+        deadline = people.conduct_deadline(profile, day)
+    elif kind == SATSANG and slot.role in SUPPORT_ROLES:
+        deadline = people.support_deadline(profile, day)
+    elif kind == EKADASHI:
+        deadline = people.ekadashi_deadline(profile, day)
+    if deadline is None:
+        return NEVER * 10
+    return max(0, (deadline - day).days)
+
+
+def practising(profile, kind, slot):
+    """This seat is the practice a newly trained Ishanga still needs."""
+    if not profile.newly or kind != SATSANG:
+        return False
+    if slot.role in SUPPORT_ROLES:
+        return profile.stage == NEEDS_SUPPORT
+    if slot.role == "conducting":
+        return profile.stage == READY and profile.latest(
+            date.max, lambda d: d.kind == SATSANG and d.role == "conducting"
+        ) is None
+    return False
+
+
+def sort_key(profile, program, slot, kind):
+    day = program.start_date
+    month = first_of(day)
+    weekday_key = 0
+    if kind == EKADASHI:
+        weekend = day.weekday() in (SATURDAY, SUNDAY)
+        weekday_key = int(profile.weekday_free) if weekend else int(not profile.weekday_free)
+    sps_first = 0
+    if kind == SATSANG and slot.role in SUPPORT_ROLES:
+        sps_first = 0 if profile.rank <= people.sps_rank() else 1
+    at_home = program.centre_id == profile.home
+    return (
+        0 if practising(profile, kind, slot) else 1,
+        0 if (profile.refused_home and at_home) else 1,
+        weekday_key,
+        sps_first,
+        urgency(profile, kind, slot, day),
+        len(profile.in_month(month)),
+        -profile.months_since_at(program.centre_id, day),
+        -max(0, profile.shortfall - profile.placed_now),
+        profile.this_year(day),
+        0 if (at_home and people.home_due(profile, day)) else 1,
+        profile.name,
+    )
+
+
+def why_you(profile, program, slot, kind):
+    """A short line for the coordinator: why the plan chose this person."""
+    day = program.start_date
+    phrases = []
+    if practising(profile, kind, slot):
+        if slot.role in SUPPORT_ROLES:
+            phrases.append(
+                f"newly trained: support satsang {profile.supports_done + profile.supports_lined_up + 1} "
+                f"of {rules.get('pt-new-support-first', profile.region_id)}"
+            )
+        else:
+            phrases.append("newly trained, ready for a first conducting")
+    if profile.refused_home and program.centre_id == profile.home:
+        phrases.append("asked for their home centre last time")
+    if kind == EKADASHI and profile.weekday_free and day.weekday() < SATURDAY:
+        phrases.append("free on weekdays")
+    left = urgency(profile, kind, slot, day)
+    if left < NEVER:
+        if kind == EKADASHI:
+            phrases.append("no Ekadashi yet this year")
+        else:
+            what = "conduct" if slot.role == "conducting" else "support"
+            last = profile.latest(
+                day,
+                (lambda d: d.kind == SATSANG and d.role == "conducting")
+                if slot.role == "conducting"
+                else (lambda d: d.kind == SATSANG and d.role in SUPPORT_ROLES),
+            )
+            phrases.append(f"due to {what}: last {last:%b %Y}" if last else f"has not had a satsang to {what} yet")
+    if not profile.in_month(first_of(day)):
+        phrases.append("nothing else this month")
+    since = profile.months_since_at(program.centre_id, day)
+    centre = program.centre.name if program.centre_id else "this centre"
+    if since >= NEVER:
+        phrases.append(f"never at {centre} yet")
+    elif since >= 2:
+        last = profile.last_at(program.centre_id, day)
+        phrases.append(f"not at {centre} since {last:%b}")
+    behind = max(0, profile.shortfall - profile.placed_now)
+    if behind:
+        phrases.append(f"{behind} behind the yearly goal")
+    if program.centre_id == profile.home and people.home_due(profile, day):
+        phrases.append("home centre due")
+    return "; ".join(phrases[:3])[:200]
+
+
+# ------------------------------------------------------------------------ the run
+
+
+@dataclass
+class Filled:
+    placed: list = field(default_factory=list)
+    short: list = field(default_factory=list)  # (program, slot, reason)
+    notes: list = field(default_factory=list)
+    cannot_plan: list = field(default_factory=list)  # (profile, reason)
+
+
+def plan_programs(region, month, today=None):
+    today = today or timezone.localdate()
+    types = rules.types()
+    return list(
+        in_month(Program.objects.filter(region=region, program_type__in=types.values()), first_of(month))
+        .filter(start_date__gt=today, part_of__isnull=True)
+        .exclude(status__in=["cancelled", "completed"])
+        .select_related("program_type", "centre", "language", "region")
+        .order_by("start_date", "centre__name")
+    )
+
+
+def is_empty(slot):
+    return not slot.assignments.filter(withdrawn_at__isnull=True).exists() and not slot.invitations.filter(
+        status__in=[Invitation.Status.DRAFT, Invitation.Status.PENDING]
+    ).exists()
+
+
+def held(slot):
+    return not is_empty(slot)
+
+
+class Run:
+    """One fill of one month: profiles in memory, placements written as drafts."""
+
+    def __init__(self, region, month, today=None, by=None, programs=None):
+        self.region = region
+        self.month = first_of(month)
+        self.today = today or timezone.localdate()
+        self.by = by
+        self.kinds = {t.pk: kind for kind, t in rules.types().items()}
+        self.profiles = people.profiles(region, self.month, self.today)
+        self.reach_cache = {}
+        self.result = Filled()
+        if programs is None:
+            programs = plan_programs(region, self.month, self.today)
+        self.programs = programs
+        if programs:
+            sample = programs[0]
+            for profile in self.profiles.values():
+                profile.shortfall = self._shortfall(profile, sample)
+
+    def _shortfall(self, profile, program):
+        from .. import progress
+
+        return progress.shortfall_for(profile.teacher, program)
+
+    def kind(self, program):
+        return self.kinds.get(program.program_type_id, "")
+
+    def ekadashi_reach(self, program):
+        if program.centre_id not in self.reach_cache:
+            self.reach_cache[program.centre_id] = rules.ekadashi_reach(program.centre) if program.centre_id else set()
+        return self.reach_cache[program.centre_id]
+
+    def candidates(self, program, slot, only=None):
+        kind = self.kind(program)
+        reach = self.ekadashi_reach(program) if kind == EKADASHI else None
+        rows = []
+        for profile in self.profiles.values():
+            if only is not None and not only(profile):
+                continue
+            if why_not(profile, program, slot, kind, reach):
+                continue
+            rows.append(profile)
+        rows.sort(key=lambda p: sort_key(p, program, slot, kind))
+        return rows
+
+    def place(self, program, slot, only=None):
+        """Draft the best person for this seat. Returns the invitation, or None."""
+        kind = self.kind(program)
+        for profile in self.candidates(program, slot, only):
+            why = why_you(profile, program, slot, kind)
+            try:
+                invitation = inviting.place(slot, profile.teacher, by=self.by)
+            except ValueError:
+                continue
+            invitation.auto_planned = True
+            invitation.why = why
+            invitation.save(update_fields=["auto_planned", "why"])
+            first = program.start_date
+            if people.setup_counts(profile.rank, program.program_type):
+                first -= timedelta(days=1)
+            profile.duties.append(
+                Duty(
+                    program_id=program.pk, slot_id=slot.pk, day=program.start_date, first=first,
+                    last=program.end_date, centre_id=program.centre_id, kind=kind, role=slot.role,
+                    state=people.DRAFT,
+                )
+            )
+            profile.placed_now += 1
+            if kind == SATSANG and slot.role in SUPPORT_ROLES and profile.stage == NEEDS_SUPPORT:
+                profile.supports_lined_up += 1
+            self.result.placed.append(invitation)
+            return invitation
+        return None
+
+    # -------------------------------------------------------------- seat by seat
+
+    def empty_seats(self, program, role=None, required=None):
+        seats = program.teacher_slots.filter(support_job__isnull=True).order_by("sort_order", "pk")
+        if role is not None:
+            seats = seats.filter(role__in=role if isinstance(role, (set, list, tuple)) else [role])
+        if required is not None:
+            seats = seats.filter(is_required=required)
+        return [seat for seat in seats if is_empty(seat)]
+
+    def fill_required(self, programs, role):
+        """Fill one required role across programs, the fewest candidates first."""
+        todo = []
+        for program in programs:
+            for seat in self.empty_seats(program, role=role, required=True):
+                todo.append((program, seat))
+        todo.sort(key=lambda pair: (len(self.candidates(*pair)), pair[0].start_date, pair[0].centre.name if pair[0].centre_id else ""))
+        for program, seat in todo:
+            if self.place(program, seat) is None:
+                self.result.short.append((program, seat, self.short_reason(program, seat)))
+
+    def short_reason(self, program, slot):
+        kind = self.kind(program)
+        reach = self.ekadashi_reach(program) if kind == EKADASHI else None
+        reasons = {}
+        for profile in self.profiles.values():
+            reason = why_not(profile, program, slot, kind, reach)
+            if reason:
+                reasons[reason] = reasons.get(reason, 0) + 1
+        if not reasons:
+            return "nobody qualifies"
+        common = sorted(reasons.items(), key=lambda item: -item[1])[:2]
+        return "nobody free: " + ", ".join(f"{n} {why}" for why, n in common)
+
+    def support_count(self, program):
+        return sum(
+            1
+            for seat in program.teacher_slots.filter(support_job__isnull=True, role__in=SUPPORT_ROLES)
+            if held(seat)
+        )
+
+    def support_seat(self, program):
+        """An empty support seat on this satsang, adding a nice-to-have one if needed."""
+        empty = self.empty_seats(program, role=SUPPORT_ROLES, required=False) or self.empty_seats(
+            program, role=SUPPORT_ROLES
+        )
+        if empty:
+            return empty[0], False
+        last = program.teacher_slots.order_by("-sort_order").values_list("sort_order", flat=True).first()
+        seat = TeacherSlot.objects.create(
+            program=program,
+            role=TeacherSlot.Role.SUPPORTING,
+            required_training=inviting.training_for_new_seat(program, TeacherSlot.Role.SUPPORTING),
+            is_required=False,
+            sort_order=(last or 0) + 1,
+        )
+        return seat, True
+
+    def support_round(self, programs, up_to, only=None):
+        """Bring every satsang up to ``up_to`` support seats, one seat at a time, in turn."""
+        while True:
+            placed_any = False
+            for program in sorted(programs, key=lambda p: (self.support_count(p), p.start_date)):
+                if self.support_count(program) >= up_to:
+                    continue
+                seat, added = self.support_seat(program)
+                if self.place(program, seat, only=only) is None:
+                    if added:
+                        seat.delete()
+                    continue
+                placed_any = True
+            if not placed_any:
+                return
+
+    def fill(self):
+        by_kind = {}
+        for program in self.programs:
+            by_kind.setdefault(self.kind(program), []).append(program)
+        satsangs = by_kind.get(SATSANG, [])
+        self.fill_required(satsangs, "conducting")
+        self.fill_required(satsangs, "monitoring")
+        self.fill_required(by_kind.get(EKADASHI, []), "conducting")
+        self.fill_required(by_kind.get(PC, []), "conducting")
+        for program in self.programs:  # any other required seat a type carries
+            for seat in self.empty_seats(program, required=True):
+                if seat.role in {"conducting", "monitoring"}:
+                    continue
+                if self.place(program, seat) is None:
+                    self.result.short.append((program, seat, self.short_reason(program, seat)))
+        region = self.region
+        low = rules.get("pt-support-min", region)
+        ideal = max(low, rules.get("pt-support-ideal", region))
+        most = max(ideal, rules.get("pt-support-max", region))
+        self.support_round(satsangs, low)
+        self.support_round(satsangs, ideal)
+        month = self.month
+        self.support_round(satsangs, most, only=lambda p: not p.in_month(month))
+        for program in self.programs:  # other nice-to-have seats, within caps
+            if self.kind(program) == SATSANG:
+                continue
+            for seat in self.empty_seats(program, required=False):
+                self.place(program, seat)
+        for profile in self.profiles.values():
+            if not profile.home and not profile.reach:
+                self.result.cannot_plan.append((profile, "no home centre"))
+        return self.result
+
+
+@transaction.atomic
+def fill_month(region, month, today=None, by=None):
+    """Fill every empty seat of the month's part-time programs, as drafts. Returns Filled.
+
+    Seats that already hold somebody — drafted, asked, or said yes — are left alone, so
+    running it again only fills gaps.
+    """
+    return Run(region, month, today, by).fill()
+
+
+# --------------------------------------------------------------- after somebody says no
+
+
+def replacements(slot, limit=3, today=None):
+    """The best few people to ask instead, each with a why line: [(teacher, why)].
+
+    Same rules and order as the plan. Anybody who already said no to this seat is left
+    out; anybody lined up for something else that day is ruled out by the rules.
+    """
+    program = slot.program
+    if program.region_id is None:
+        return []
+    run = Run(program.region, program.start_date, today, programs=[program])
+    said_no = set(
+        slot.invitations.filter(status__in=[Invitation.Status.DECLINED, Invitation.Status.EXPIRED]).values_list(
+            "teacher_id", flat=True
+        )
+    )
+    kind = run.kind(program)
+    rows = []
+    for profile in run.candidates(program, slot, only=lambda p: p.teacher.pk not in said_no):
+        rows.append((profile.teacher, why_you(profile, program, slot, kind)))
+        if len(rows) >= limit:
+            break
+    return rows
+
+
+def kind_label(program):
+    kind = rules.kind_of(program)
+    return KIND_NAMES.get(kind, program.type_label)

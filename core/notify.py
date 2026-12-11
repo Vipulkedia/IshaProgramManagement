@@ -507,7 +507,7 @@ def queue_invitation_nudges(now=None):
     queued = 0
 
     pending = Invitation.objects.filter(
-        status=Invitation.Status.PENDING, sent_at__isnull=False
+        status=Invitation.Status.PENDING, sent_at__isnull=False, auto_planned=False
     ).select_related(
         "teacher__person",
         "teacher_slot",
@@ -551,8 +551,9 @@ def expire_invitations(now=None):
     now = now or timezone.now()
     expired = 0
 
+    # Planned part-time requests are not closed by the clock: see core/autoplan/alerts.py.
     overdue = Invitation.objects.filter(
-        status=Invitation.Status.PENDING, deadline_at__isnull=False, deadline_at__lte=now
+        status=Invitation.Status.PENDING, deadline_at__isnull=False, deadline_at__lte=now, auto_planned=False
     ).select_related(
         "teacher__person",
         "teacher_slot",
@@ -678,7 +679,7 @@ def queue_no_reply_alerts(now=None):
     now = now or timezone.now()
     queued = 0
     pending = Invitation.objects.filter(
-        status=Invitation.Status.PENDING, sent_at__isnull=False
+        status=Invitation.Status.PENDING, sent_at__isnull=False, auto_planned=False
     ).select_related(
         "teacher__person",
         "teacher_slot",
@@ -1000,6 +1001,7 @@ def queue_all(today=None):
     sent a reminder about itself.
     """
     from . import feedback, lifecycle
+    from .autoplan import alerts as autoplan_alerts
 
     today = today or timezone.localdate()
     done = {
@@ -1013,6 +1015,7 @@ def queue_all(today=None):
         "no-reply alerts": queue_no_reply_alerts(),
         "feedback requests and reminders": feedback.queue_reminders(today),
     }
+    done.update({f"part-time plan: {k}": v for k, v in autoplan_alerts.run(today).items()})
     # Last, so that a run which broke part-way is not counted as a day that ran.
     DailyTally.add(DailyTally.SWEEP, today)
     return done
@@ -1059,9 +1062,33 @@ def render(notification):
     elif notification.invitation_id and notification.kind in {
         Notification.Kind.INVITATION,
         Notification.Kind.NUDGE,
+        Notification.Kind.PT_REMINDER,
     }:
         if notification.invitation.is_open:
             actions = invitation_actions(notification.invitation)
+            if notification.invitation.auto_planned:
+                actions.append(
+                    Action(
+                        "Ask for a centre change",
+                        url=channels.site_url(f"/reply/{notification.invitation.token}/centre/"),
+                    )
+                )
+    elif notification.kind == Notification.Kind.PT_SWAP_ASK:
+        from .models import CentreChangeRequest
+
+        request = CentreChangeRequest.objects.filter(
+            swap_with__teacher__person=notification.person,
+            status=CentreChangeRequest.Status.SWAP_ASKED,
+            swap_with__teacher_slot__program_id=notification.program_id,
+        ).first()
+        if request is not None:
+            actions = [Action("Answer", url=channels.site_url(f"/swap/{request.token}/"))]
+    elif notification.kind in {
+        Notification.Kind.PT_SAID_NO,
+        Notification.Kind.PT_AT_RISK,
+        Notification.Kind.PT_COORDINATOR,
+    }:
+        actions = [Action("Open Today", url=channels.site_url("/staffing/"))]
     elif notification.kind == Notification.Kind.FEEDBACK and notification.program_id:
         from .models import Feedback
 
@@ -1155,7 +1182,11 @@ def out_of_date(notification, now):
     """Why this message should no longer go, or "" if it still should."""
     kind = notification.kind
     invitation = notification.invitation if notification.invitation_id else None
-    if invitation is not None and kind in {Notification.Kind.INVITATION, Notification.Kind.NUDGE}:
+    if invitation is not None and kind in {
+        Notification.Kind.INVITATION,
+        Notification.Kind.NUDGE,
+        Notification.Kind.PT_REMINDER,
+    }:
         if not invitation.is_open or (invitation.deadline_at and invitation.deadline_at <= now):
             return "Not sent: the invitation had already closed."
     program = notification.program if notification.program_id else None

@@ -33,9 +33,12 @@
             {# Order: today's work, then programs, then people, then looking back. #}
             <a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}active{% endif %}">What's due</a>
             {% if me.can_staff %}
-              <a href="{% url 'staffing' %}" class="{% if nav == 'staffing' %}active{% endif %}">Today</a>
+              <a href="{% url 'staffing' %}" class="{% if nav == 'staffing' %}active{% endif %}">Today{% if me.today_count %} <span class="badge" title="Waiting for you">{{ me.today_count }}</span>{% endif %}</a>
             {% endif %}
             <a href="{% url 'program_list' %}" class="{% if nav == 'programs' %}active{% endif %}">Programs</a>
+            {% if me.can_ptplan %}
+              <a href="{% url 'pt_plan' %}" class="{% if nav == 'ptplan' %}active{% endif %}">Part-time plan</a>
+            {% endif %}
             {% if me.can_staff %}
               <a href="{% url 'plan_centres' %}" class="{% if nav == 'plan' %}active{% endif %}">Plan</a>
               <a href="{% url 'teacher_list' %}" class="{% if nav == 'teachers' %}active{% endif %}">Teachers</a>

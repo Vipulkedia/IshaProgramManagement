@@ -61,6 +61,7 @@ class Invitation(models.Model):
         TELEGRAM = "telegram", "Telegram"
         WHATSAPP = "whatsapp", "WhatsApp"
         WEB = "web", "Entered by a coordinator"
+        PORTAL = "portal", "On their own page"
 
     teacher_slot = models.ForeignKey(
         "core.TeacherSlot", on_delete=models.CASCADE, related_name="invitations"
@@ -92,6 +93,24 @@ class Invitation(models.Model):
         related_name="placements",
     )
     created_at = models.DateTimeField(default=timezone.now)
+
+    # The part-time plan (core/autoplan). A planned request lives for months: it is
+    # answered by the confirm-by date (three weeks before), is reminded on its own
+    # weeks, and is never closed by the clock — a silent person stays on and the
+    # program is flagged "at risk" for the coordinator instead.
+    auto_planned = models.BooleanField(
+        default=False, help_text="Made by the part-time plan rather than by hand."
+    )
+    why = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text="Why the plan chose them, for the coordinator: 'furthest behind, not at Dwarka since August'.",
+    )
+    at_risk_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Still unanswered at the confirm-by date. A Yes clears it; a No works like any No.",
+    )
 
     class Meta:
         ordering = ["-sent_at"]
@@ -304,6 +323,8 @@ class StaffingEvent(models.Model):
         KEPT = "kept", "Kept after all"
         OVERRIDDEN = "overridden", "Placed although away"
         BACK_ON = "back_on", "Asked again — program back on"
+        AT_RISK = "at_risk", "No answer by the answer-by date — at risk"
+        MOVED = "moved", "Moved to another centre at their request"
         # Changes to the program itself, not to one seat. ``teacher`` is empty on these.
         CANCELLED = "cancelled", "Program cancelled"
         RESTORED = "restored", "Program brought back"

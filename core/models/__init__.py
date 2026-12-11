@@ -1,6 +1,7 @@
 """Domain models, grouped by area. See docs/schema.md for the design and CONTEXT.md for the vocabulary."""
 
 from .access import Login
+from .autoplan import CalendarDay, CentreChangeRequest, PlanMonth, PlanSeen
 from .briefing import BriefRecipient
 from .feedback import Feedback
 from .catalog import (
@@ -58,6 +59,8 @@ __all__ = [
     "AvailableDate",
     "BlackoutDate",
     "BriefRecipient",
+    "CalendarDay",
+    "CentreChangeRequest",
     "Centre",
     "CentreCoordinator",
     "ChatAccount",
@@ -72,6 +75,8 @@ __all__ = [
     "MessageTemplate",
     "Notification",
     "Person",
+    "PlanMonth",
+    "PlanSeen",
     "ProcessStage",
     "Program",
     "ProgramCategory",

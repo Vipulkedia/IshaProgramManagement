@@ -64,6 +64,17 @@ class Centre(models.Model):
     name = models.CharField(max_length=100)
     city = models.CharField(max_length=100, blank=True)
     timezone = models.CharField(max_length=64, default="Asia/Kolkata")
+    nearby = models.ManyToManyField(
+        "self",
+        blank=True,
+        symmetrical=False,
+        related_name="+",
+        help_text=(
+            "Centres close enough for somebody based here to go to. The part-time plan "
+            "rotates people among their home centre and these, unless a person has their "
+            "own list of extra centres."
+        ),
+    )
     is_active = models.BooleanField(default=True)
 
     class Meta:

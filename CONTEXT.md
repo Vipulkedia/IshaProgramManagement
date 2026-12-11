@@ -103,7 +103,7 @@ The fourth and fifth rungs, for the four-day and seven-day Inner Engineering for
 Whether a teacher may fill a given Teacher Slot. Computed, never stored. Hard gates: active; serving the Program's Region; qualification (HY Programs require an HYT; other slots require the slot's required Training); language; not **Newly Trained** for a Conducting or Monitoring seat; and not already on another Program those days. Everything else is soft: Blackout Dates and geography sort people lower but never hide them, since teachers travel.
 
 **Newly Trained**:
-A Satsang Ishanga not yet marked **experienced** (decided 12 Dec 2026). Only Satsang has this stage; SPS, IE Completion and higher, Hatha Yoga and the rest never do. There is no waiting time: they may conduct, and when they conduct a **Monthly Satsang** an experienced Ishanga with Satsang or higher must be there as **Monitoring**. They may not monitor others. It lasts until an Ishanga Nurturing Coordinator marks them experienced, however long that takes. Everybody holding Satsang on 12 Dec 2026 started as experienced. (Before go-live it also has to support 3 satsangs first: see the auto-scheduling plan.)
+A Satsang Ishanga not yet marked **experienced** (decided 12 Dec 2026). Only Satsang has this stage; SPS, IE Completion and higher, Hatha Yoga and the rest never do. There is no waiting time: they may conduct, and when they conduct a **Monthly Satsang** an experienced Ishanga with Satsang or higher must be there as **Monitoring**. They may not monitor others. It lasts until an Ishanga Nurturing Coordinator marks them experienced, however long that takes. Everybody holding Satsang on 12 Dec 2026 started as experienced. In the **Part-time Plan** they first support 3 satsangs, then say they are ready (a button, or by itself after 2 more months), and only then are given conducting.
 
 **Teacher Slot**:
 One teacher position on a Program — a **seat**: a role (Conducting, Supporting, Practice correction, **Observing** or **Monitoring**) plus its own required Training, and whether it is **required**. Required seats come from the Program Type's slot template and are what "Staffed" counts. Since 12 Dec 2026 only Conducting is required: Supporting is always nice to have, on every program and when added by hand, and a program goes ahead without it. The one other required seat is the Monitoring seat added for a newly trained Satsang Ishanga conducting a Monthly Satsang. A coordinator may add **extra** seats to any Program — another supporter, a newly trained Ishanga observing to learn, an experienced one monitoring them — which are welcome but never leave a Program short. A Monthly Satsang needs one Conducting (Satsang) and at least one Supporting (SPS) Ishanga, and its Satsang Ishangas also give the **setup day** before.
@@ -127,7 +127,7 @@ The Role that picks teachers, sends Invitations and follows them up, for the Reg
 _Avoid_: Allocator, scheduler
 
 **Yearly Target**:
-What each part-time Ishanga is expected to do: by default **6 programs in person a year** and **1 online a month**. The year is the **financial year, April to March** (decided 28 Nov 2026); the twelve online boxes run April to March too. Set per Region — the same for everybody in it; there are no personal targets. A Region may count in person by half of the financial year instead (April–September, October–March), or by calendar year. Full-time and Hatha Yoga teachers have none.
+What each part-time Ishanga is expected to do: by default **12 programs in person a year** (6 until 12 Dec 2026) and **1 online a month**. The year is the **financial year, April to March** (decided 28 Nov 2026); the twelve online boxes run April to March too. Set per Region — the same for everybody in it; there are no personal targets. A Region may count in person by half of the financial year instead (April–September, October–March), or by calendar year. Full-time and Hatha Yoga teachers have none.
 
 **Progress**:
 An Ishanga's year against the Yearly Target, worked out and never stored. In person counts what is **done** and what is **coming up** (accepted, or asked and not yet answered), in any role; Observing and Monitoring count unless the Region switches that off. A month online is **met** by programs done or accepted. A program at the Online centre counts online; each Program Type says which target it counts towards. **Did not attend**, marked by staff after a program, stops it counting. **Behind**: done plus coming up is below the target. **Quiet**: last volunteered over 90 days ago or never, nothing coming up, and not Newly Trained. The furthest behind are suggested first when choosing who to ask.
@@ -143,6 +143,19 @@ What a Conducting or Supporting part-time Ishanga shares after a program. Each P
 
 **Monthly Schedule**:
 One message per centre to its representatives: every program at the centre that month, with the people **confirmed** on it — never a draft or a request still waiting. Sent by staffing from Programs → Monthly schedule for centres.
+
+**PT Scheduling Coordinator**:
+The Role that runs the **Part-time Plan** for one Region: builds and sends each month, answers Said-no and at-risk alerts on Today, approves centre swaps, and keeps the part-time rules. Sees only the plan's three Program Types (Monthly Satsang, Practice Correction, Ekadashi Sadhana).
+
+**Part-time Plan**:
+The app's own draft of who does each Monthly Satsang, Practice Correction and Ekadashi Sadhana, three months ahead (built 12 Dec 2026; switched off until go-live). It is made of ordinary Programs, Teacher Slots and draft Invitations, each with a short **why** line; nobody is told until the coordinator presses Send. Its rules — caps, minimums, support numbers, deadlines — live on the "Part-time rules" page, per Region.
+_Avoid_: Roster, rota, auto-schedule
+
+**Auto-planned Invitation**:
+An Invitation the Part-time Plan made. Its answer is due **3 weeks** before the date, with reminders at 5 and 4 weeks. It never runs out: an unanswered one is marked **at risk** for the coordinator instead. A No goes to the coordinator with the 3 best people to ask instead. The Ishanga may ask for a **centre change**: the app moves them to a free seat, or offers a swap the coordinator approves.
+
+**Nearby Centres**:
+The centres a part-time Ishanga may be planned at besides their Home Centre — a list kept per centre on the part-time rules page (one-way: Gurugram near Dwarka does not make Dwarka near Gurugram). A person's own list on their teacher page replaces their centre's.
 
 **Ishanga Nurturing Coordinator**:
 The Role that looks after part-time Ishangas as people, in their Regions: who is behind their yearly target, who has gone quiet, who is newly trained, what their feedback says. They place nobody — that is the Staffing Coordinator's job. (The part-time design calls this the "Regional Coordination Team".)

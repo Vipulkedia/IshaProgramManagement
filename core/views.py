@@ -51,6 +51,7 @@ from . import (
     telegram_bot,
     wording,
 )
+from . import views_plan
 from .access import ADD, ADMIN, EDIT, LOCAL, NURTURE, STAFF, VIEW
 from .forms import AddProgramsForm, LocalDetailsForm, MessageTemplateForm, SettingsForm
 
@@ -926,6 +927,9 @@ def teacher_detail(request, pk):
                 provider=models.ChatAccount.Provider.TELEGRAM
             ).first(),
             "telegram_ready": channels.telegram.is_configured(),
+            "ie_choices": models.Teacher.IePreference.choices,
+            "region_centres": models.Centre.objects.filter(region=teacher.serving_region_id, is_active=True).order_by("name"),
+            "nearby_default": teacher.home_centre.nearby.order_by("name") if teacher.home_centre_id else [],
         },
     )
 
@@ -967,11 +971,19 @@ def staffing(request):
             status__in=[models.Invitation.Status.DRAFT, models.Invitation.Status.PENDING]
         ).select_related("teacher__person").first()
 
+    pt = None
+    if access.can(request.user, access.PTPLAN):
+        from .autoplan import today as pt_today
+
+        login = access.login_for(request.user)
+        pt = pt_today.sections(mine, login.region_ids())
+
     return render(
         request,
         "staffing.html",
         {
             "nav": "staffing",
+            "pt": pt,
             "emergencies": emergencies,
             "short": short,
             "unanswered": unanswered,
@@ -1302,6 +1314,7 @@ def my_programs(request):
             ),
             "dates_kind": dates.kind_for(teacher),
             "has_dates": dates.upcoming(teacher, dates.kind_for(teacher)).exists(),
+            **views_plan.my_plan_context(teacher, today),
         },
     )
 

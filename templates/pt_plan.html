@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Part-time plan — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Part-time plan</h1>
+  <p>Monthly Satsang, Practice Correction and Ekadashi, planned {{ ahead }} month{{ ahead|pluralize }} ahead. Build a month, look it over, then send it.</p>
+</div>
+
+{% if regions|length > 1 %}
+  <form method="get" class="filters">
+    <div class="field">
+      <label for="region">Region</label>
+      <select id="region" name="region" onchange="this.form.submit()">
+        {% for r in regions %}<option value="{{ r.pk }}" {% if region and region.pk == r.pk %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <noscript><button class="btn" type="submit">Show</button></noscript>
+  </form>
+{% endif %}
+
+{% if not region %}
+  <div class="card"><div class="empty">You have no region to plan for.</div></div>
+{% else %}
+
+<div class="card">
+  <div class="card-head">
+    <h2>Months</h2>
+    <span class="note">
+      {% if planning_on %}Each new month is built by itself on the 1st{% if auto_send %} and sent by itself{% else %}; you press Send{% endif %}.
+      {% else %}Months are built only when you press Build.{% endif %}
+      <a href="{% url 'pt_rules' %}?region={{ region.pk }}">Part-time rules</a>
+    </span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Month</th><th class="num">Programs</th><th class="num">Required seats held</th><th class="num">Short</th><th class="num">Drafts not sent</th><th>State</th><th></th></tr></thead>
+      <tbody>
+        {% for m in months %}
+          <tr>
+            <td><a class="row-link" href="{% url 'pt_month' m.month|date:'Y-m' %}?region={{ region.pk }}">{{ m.month|date:"F Y" }}</a></td>
+            <td class="num">{{ m.programs }}</td>
+            <td class="num">{{ m.held }} / {{ m.required }}</td>
+            <td class="num">{% if m.short %}<span class="pill pill-danger">{{ m.short }}</span>{% else %}0{% endif %}</td>
+            <td class="num">{{ m.drafts }}</td>
+            <td>
+              {% if m.plan.sent_at %}<span class="pill pill-ok">sent {{ m.plan.sent_at|date:"j M" }}</span>
+              {% elif m.plan.built_at %}<span class="pill pill-warn">built {{ m.plan.built_at|date:"j M" }} — not sent</span>
+              {% else %}<span class="pill pill-quiet">not built</span>{% endif %}
+              {% if m.plan.hand_planned %}<span class="sub">{% if m.plan.hand_planned == "satsang" %}Satsang was{% elif m.plan.hand_planned == "pc" %}Practice Correction was{% else %}Satsang and Practice Correction were{% endif %} already in the region's schedule</span>{% endif %}
+            </td>
+            <td class="num nowrap">
+              {% if not m.past %}
+                <form method="post" action="{% url 'pt_build' %}" style="display:inline">
+                  {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ m.month|date:'Y-m' }}">
+                  <button class="btn btn-small" type="submit" title="Makes missing programs and drafts people into empty seats. Nobody is told.">{% if m.plan.built_at %}Fill gaps{% else %}Build{% endif %}</button>
+                </form>
+              {% endif %}
+              {% if m.drafts %}
+                <form method="post" action="{% url 'pt_send' %}" style="display:inline">
+                  {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ m.month|date:'Y-m' }}">
+                  <button class="btn btn-small btn-primary" type="submit" title="Everyone drafted this month gets their request, by Telegram and email.">Send {{ m.drafts }}</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>What the plan works from</h2></div>
+  <div class="card-body">
+    <p><strong>{{ pool_count }}</strong> part-time Ishanga{{ pool_count|pluralize }} in {{ region.name }} can be planned.</p>
+    {% for name, type, centres in kinds %}
+      <p>
+        <strong>{{ name }}</strong>:
+        {% if not type %}<span class="pill pill-danger">no program type found</span>
+        {% elif centres %}{% for c in centres %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+        {% else %}<span class="pill pill-warn">no centre ticked</span>{% endif %}
+      </p>
+    {% endfor %}
+    <div>
+      Calendars last read: {{ calendar_date|date:"j M Y"|default:"never" }} &middot; {{ ekadashi_known }} Ekadashi day{{ ekadashi_known|pluralize }} known ahead.
+      <form method="post" action="{% url 'pt_calendars' %}" style="display:inline">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="btn btn-small" type="submit">Read the calendars again</button>
+      </form>
+    </div>
+    {% if no_home %}
+      <p class="pt-flag">
+        {{ no_home|length }} can't be planned — no home centre or extra centres:
+        {% for t in no_home %}<a href="{% url 'teacher_detail' t.pk %}">{{ t.person.full_name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.
+      </p>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

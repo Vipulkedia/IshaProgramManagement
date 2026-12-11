@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Ask for a centre change — Isha{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>{{ program.type_label }}</h1>
+  <p>{{ program.start_date|date:"l j F Y" }} &middot; {{ program.centre.name }} &middot; you are the {{ invitation.teacher_slot.get_role_display|lower }}</p>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <p>Namaskaram {{ invitation.teacher.person.full_name }}.</p>
+    {% if done %}
+      <p><strong>{{ done.answer }}</strong></p>
+      {% if done.status == 'refused' and invitation.status == 'pending' %}
+        <p>
+          <a class="btn btn-primary" href="{% url 'invitation_response' invitation.token 'accept' %}">Yes, I will do it at {{ program.centre.name }}</a>
+          <a class="btn" href="{% url 'invitation_response' invitation.token 'decline' %}">No, I can't make it</a>
+        </p>
+      {% endif %}
+    {% elif problem %}
+      <p>{{ problem }}</p>
+    {% elif open_request %}
+      <p>{{ open_request.answer }}</p>
+    {% elif not options %}
+      <p>There is no other centre holding {{ program.type_label }} that day, so there is nowhere to move to. Please answer Yes or No.</p>
+    {% else %}
+      <p class="note">
+        The plan already balances everyone's centres and gives you your home centre regularly.
+        Changing this one means asking someone else to move. If you still need it, choose a centre — just for this date. Your home centre stays the same.
+      </p>
+      <form method="post">
+        {% csrf_token %}
+        <p>
+          <label for="centre"><strong>Where would suit you on {{ program.start_date|date:"j M" }}?</strong></label><br>
+          <select id="centre" name="centre" required>
+            <option value="">Choose a centre</option>
+            {% for p in options %}<option value="{{ p.centre.pk }}">{{ p.centre.name }}</option>{% endfor %}
+          </select>
+        </p>
+        <p>
+          <label for="note">Why, in a few words (optional)</label><br>
+          <textarea id="note" name="note" rows="2" maxlength="300" style="width:100%"></textarea>
+        </p>
+        {% if error %}<p class="field-error">{{ error }}</p>{% endif %}
+        <button class="btn" type="submit">Send anyway</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

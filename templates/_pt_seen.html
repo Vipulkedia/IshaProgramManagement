@@ -1,0 +1,4 @@
+<form method="post" action="{% url 'pt_seen' %}" style="display:inline">
+  {% csrf_token %}<input type="hidden" name="key" value="{{ key }}"><input type="hidden" name="next" value="{% url 'staffing' %}">
+  <button class="btn btn-small" type="submit">Seen</button>
+</form>

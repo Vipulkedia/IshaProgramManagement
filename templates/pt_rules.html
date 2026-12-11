@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Part-time rules — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Part-time rules</h1>
+  <p>Every number the part-time plan works to, for {{ region.name }}. A change applies the next time a month is built; months already sent stay as they are.</p>
+</div>
+
+{% if regions|length > 1 %}
+  <form method="get" class="filters">
+    <div class="field">
+      <label for="region">Region</label>
+      <select id="region" name="region" onchange="this.form.submit()">
+        {% for r in regions %}<option value="{{ r.pk }}" {% if region.pk == r.pk %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <noscript><button class="btn" type="submit">Show</button></noscript>
+  </form>
+{% endif %}
+
+<form method="post" action="?region={{ region.pk }}">
+  {% csrf_token %}
+  <input type="hidden" name="region" value="{{ region.pk }}">
+
+  {% for group, items in groups %}
+    <div class="card">
+      <div class="card-head"><h2>{{ group }}</h2></div>
+      <div class="card-body">
+        {% for item in items %}
+          {% with rule=item.rule %}
+          <div class="pt-rule">
+            <label for="{{ rule.key }}">
+              {{ rule.label }}
+              {% if rule.help %}<span class="sub">{{ rule.help }}</span>{% endif %}
+              {% if item.shared %}<span class="sub">The same for every region{% if not is_admin %} — only an admin changes it{% endif %}.</span>{% endif %}
+            </label>
+            <div>
+              {% if rule.kind == 'bool' %}
+                <input type="checkbox" id="{{ rule.key }}" name="{{ rule.key }}" {% if item.value %}checked{% endif %} {% if item.shared and not is_admin %}disabled{% endif %}>
+              {% elif rule.kind == 'int' %}
+                <input type="number" id="{{ rule.key }}" name="{{ rule.key }}" value="{{ item.value }}" min="{{ rule.low }}" max="{{ rule.high }}" style="width:6em" {% if item.shared and not is_admin %}disabled{% endif %}>
+              {% else %}
+                <input type="text" id="{{ rule.key }}" name="{{ rule.key }}" value="{{ item.value }}" style="width:100%" {% if item.shared and not is_admin %}disabled{% endif %}>
+              {% endif %}
+              {% if item.error %}<span class="field-error">{{ item.error }}</span>{% endif %}
+            </div>
+            <div class="sub">
+              Starting value: {{ item.default }}.
+              {% if item.change %}Changed by {{ item.change.who|default:"someone" }} on {{ item.change.at|date:"j M Y" }}.{% endif %}
+              {% if item.own %}
+                <button class="btn btn-small" type="submit" name="reset" value="{{ rule.key }}" formnovalidate>Reset to default</button>
+              {% endif %}
+            </div>
+          </div>
+          {% endwith %}
+        {% endfor %}
+        {% if group == "Caps — the most one person gets" %}
+          <p class="sub">The yearly goal — duties each part-timer aims for, used for fairness — is on <a href="{% url 'settings_page' %}?region={{ region.pk }}">Settings</a> as the in-person target (12 a year from Dec 2026).</p>
+        {% endif %}
+      </div>
+    </div>
+  {% endfor %}
+
+  <div class="card">
+    <div class="card-head"><h2>Where each is held</h2><span class="note">every month, at the centres ticked</span></div>
+    <div class="card-body">
+      {% for kind, name, ticked in kind_rows %}
+        <p><strong>{{ name }}</strong></p>
+        <div class="pt-checks">
+          {% for c in centres %}
+            <label><input type="checkbox" name="centres-{{ kind }}" value="{{ c.pk }}" {% if c.pk in ticked %}checked{% endif %}> {{ c.name }}</label>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if ekadashi_centres %}
+    <div class="card">
+      <div class="card-head"><h2>Ekadashi</h2><span class="note">which hall, and whose people can be given it</span></div>
+      <div class="card-body">
+        {% for e in ekadashi_centres %}
+          <p><strong>{{ e.centre.name }}</strong> &middot; hall
+            <select name="ekadashi-venue-{{ e.centre.pk }}">
+              <option value="">— none —</option>
+              {% for v in e.venues %}<option value="{{ v.pk }}" {% if e.venue and e.venue.pk == v.pk %}selected{% endif %}>{{ v.name }}</option>{% endfor %}
+            </select>
+          </p>
+          <p class="sub">People whose home centre is ticked can be given Ekadashi here:</p>
+          <div class="pt-checks">
+            {% for c in centres %}
+              <label><input type="checkbox" name="ekadashi-reach-{{ e.centre.pk }}" value="{{ c.pk }}" {% if c.pk in e.reach %}checked{% endif %}> {{ c.name }}</label>
+            {% endfor %}
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-head"><h2>Nearby centres</h2><span class="note">people are rotated among their home centre and these — a starting guess, please correct it</span></div>
+    <div class="card-body">
+      <p class="sub">A person with their own list of extra centres (on their page) uses that list instead.</p>
+      {% for c in centres %}
+        <details>
+          <summary><strong>{{ c.name }}</strong>: {% for n in c.nearby.all %}{{ n.name }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">none — stands alone</span>{% endfor %}</summary>
+          <div class="pt-checks">
+            {% for other in centres %}{% if other.pk != c.pk %}
+              <label><input type="checkbox" name="nearby-{{ c.pk }}" value="{{ other.pk }}" {% if other in c.nearby.all %}checked{% endif %}> {{ other.name }}</label>
+            {% endif %}{% endfor %}
+          </div>
+        </details>
+      {% endfor %}
+    </div>
+  </div>
+
+  <p><button class="btn btn-primary" type="submit">Save</button></p>
+</form>
+{% endblock %}

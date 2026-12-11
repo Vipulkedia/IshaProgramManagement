@@ -20,7 +20,7 @@ from django.http import Http404
 from django.shortcuts import redirect
 
 from .models import Assignment, Invitation, Login, Program
-from .models.access import ADD, ADMIN, DELETE, EDIT, LOCAL, NURTURE, STAFF, VIEW
+from .models.access import ADD, ADMIN, DELETE, EDIT, LOCAL, NURTURE, PTPLAN, STAFF, VIEW
 
 __all__ = [
     "ADD",
@@ -29,6 +29,7 @@ __all__ = [
     "EDIT",
     "LOCAL",
     "NURTURE",
+    "PTPLAN",
     "STAFF",
     "VIEW",
     "can",
@@ -237,6 +238,7 @@ def staffing_audience(program):
     logins = Login.objects.filter(
         Q(role=Login.Role.ADMIN)
         | Q(role=Login.Role.STAFFING)
+        | Q(role=Login.Role.PT_SCHEDULING)
         | Q(role=Login.Role.CUSTOM, can_edit=True),
         person__isnull=False,
         person__is_active=True,
@@ -245,6 +247,23 @@ def staffing_audience(program):
     for login in logins:
         if not login.is_admin and not can(login.user, STAFF, program):
             continue
+        if login.person_id not in seen:
+            seen.add(login.person_id)
+            people.append(login.person)
+    return people
+
+
+def pt_audience(region_id):
+    """Who hears about the part-time plan in a region: its PT scheduling coordinators,
+    and the admins as their backup (decided 11 Dec 2026)."""
+    people, seen = [], set()
+    logins = Login.objects.filter(
+        Q(role=Login.Role.ADMIN) | Q(role=Login.Role.PT_SCHEDULING, regions=region_id),
+        person__isnull=False,
+        person__is_active=True,
+        user__is_active=True,
+    ).select_related("person")
+    for login in logins.order_by("role", "person__full_name"):
         if login.person_id not in seen:
             seen.add(login.person_id)
             people.append(login.person)

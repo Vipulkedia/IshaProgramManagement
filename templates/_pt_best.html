@@ -1,0 +1,17 @@
+{% comment %}The best few to ask instead, each a one-tap Ask. Needs: slot, best [(teacher, why)].{% endcomment %}
+{% if best %}
+  <div class="best-free">
+    <span class="sub">Best to ask:</span>
+    {% for teacher, why in best %}
+      <form method="post" action="{% url 'pt_ask' %}" style="display:inline">
+        {% csrf_token %}
+        <input type="hidden" name="slot" value="{{ slot.pk }}"><input type="hidden" name="teacher" value="{{ teacher.pk }}">
+        <input type="hidden" name="why" value="{{ why }}"><input type="hidden" name="next" value="{% url 'staffing' %}">
+        <button class="btn btn-small" type="submit" title="{{ why }}">Ask {{ teacher.person.full_name }}</button>
+      </form>
+    {% endfor %}
+    <a class="btn btn-small" href="{% url 'slot_detail' slot.pk %}">Everyone else</a>
+  </div>
+{% else %}
+  <p class="sub">Nobody else fits the rules that day — <a href="{% url 'slot_detail' slot.pk %}">see everyone</a>.</p>
+{% endif %}

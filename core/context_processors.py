@@ -31,6 +31,20 @@ def me(request):
             "can_view": access.VIEW in abilities,
             "can_staff": access.STAFF in abilities,
             "can_nurture": access.NURTURE in abilities,
+            "can_ptplan": access.PTPLAN in abilities,
+            "today_count": today_count(request, login, abilities),
         },
         "region_name": region_label(login),
     }
+
+
+def today_count(request, login, abilities):
+    """The number on the Today link for a PT scheduling coordinator: rows to act on."""
+    if access.PTPLAN not in abilities:
+        return 0
+    try:
+        from .autoplan import today
+
+        return today.badge(access.programs_for(request.user), login.region_ids())
+    except Exception:  # noqa: BLE001 — a badge must never break a page
+        return 0

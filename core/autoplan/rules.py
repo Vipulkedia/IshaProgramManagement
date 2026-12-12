@@ -65,6 +65,9 @@ RULES = [
     Rule("pt-home-fair-share", "Give each Satsang Ishanga a fair share of satsangs at their home centre", "bool", True, PREFER,
          "The centre's satsangs in the year, shared among the Satsang Ishangas who live there. "
          "12 satsangs and 4 Ishangas: about 3 each, spread over the year. Followed when possible, never forced."),
+    Rule("pt-home-share-most", "…but never more than this share of the centre's satsangs (%)", "int", 50, PREFER,
+         "So a centre with only one Satsang Ishanga still sees others: with 50, that person gets about 6 of 12.",
+         low=1, high=100),
     Rule("pt-no-same-centre-running", "Avoid conducting at the same centre two months running", "bool", True, PREFER,
          "Somebody else at that centre comes first. If nobody else can, the same person is still placed."),
     Rule("pt-min-conduct-months", "Satsang Ishanga: conduct a satsang at least once in (months)", "int", 3, MINIMUMS, low=1, high=24),

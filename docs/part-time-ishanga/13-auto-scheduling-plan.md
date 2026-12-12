@@ -52,7 +52,7 @@ This replaces today's way, where Ishangas offer first and staff place them.
 | 23 | Ekadashi stays **assigned**, not opted into. | Agreed |
 | 24 | Each person can store an **IE program preference**: all days, weekend only, or Sunday only (practice correction). | Agreed |
 | 25 | **Target: 12 duties a year** (1 a month) for each part-timer. Any mix of the duties that count, not 12 satsangs. WhatsApp and Mandala groups don't count. What counts is a setting (4f). | Agreed |
-| 26 | **Home centre fair share** (replaces "home centre once in 3 months"). A centre's satsangs in the year are shared among the Satsang Ishangas who live there. 12 satsangs and 4 Ishangas: each gets about 3 at home. A wish, not a rule (4b). | Agreed 12 Dec 2026 |
+| 26 | **Home centre fair share** (replaces "home centre once in 3 months"). A centre's satsangs in the year are shared among the Satsang Ishangas who live there. 12 satsangs and 4 Ishangas: each gets about 3 at home. One person's share is at most **half** the centre's satsangs. A wish, not a rule (4b). | Agreed 12 Dec 2026 |
 | 27 | **Same centre two months running** (conducting) is avoided when possible. It is no longer a hard rule. | Agreed 12 Dec 2026 |
 
 ---
@@ -109,7 +109,7 @@ Today's order, with two new steps added:
 1. **New: newly trained people who still need practice** (section 5).
 2. **New: due for a minimum** (4f). People closest to missing a minimum come first. For example, a Satsang Ishanga who hasn't conducted in 2 months goes ahead of one who conducted last month.
 3. Nothing else that month. Nobody gets a second duty while someone free has none.
-4. **New: home centre fair share** (satsang conducting, 12 Dec 2026). Take the centre's satsangs in the year and share them among the Satsang Ishangas who live there. 12 satsangs and 4 Ishangas make about 3 each. The share is spread over the year: 1 by the 4th month, 2 by the 8th, 3 by the 12th. Someone behind on their share comes first at their home centre, and last at other centres. It is a wish, not a rule: if it can't be met, the plan still goes ahead. The coordinator can switch it off.
+4. **New: home centre fair share** (satsang conducting, 12 Dec 2026). Take the centre's satsangs in the year and share them among the Satsang Ishangas who live there. 12 satsangs and 4 Ishangas make about 3 each. One person's share is at most **half** the centre's satsangs, so a centre with only one Satsang Ishanga still sees others (6 of 12, not 12). The share is spread over the year: 1 by the 4th month, 2 by the 8th, 3 by the 12th. Someone behind on their share comes first at their home centre, and last at other centres. It is a wish, not a rule: if it can't be met, the plan still goes ahead. The coordinator can switch it off.
 5. **New: not the same centre two months running** (conducting). Someone else comes first. If nobody else can do it, the same person is still placed (12 Dec 2026: not a hard rule).
 6. **New: rotation.** People who have been at this centre least recently come first.
 7. Furthest behind their yearly goal (today's rule).
@@ -560,7 +560,7 @@ A new login role, **PT scheduling coordinator**, sees only the plan's three prog
 
 ### Changed on 12 Dec 2026 (after the build)
 
-- **Home centre fair share** replaces "home centre at least once in 3 months" (4b). On the real data for 2027: Gurugram has 9 Satsang Ishangas for 12 satsangs (about 1 each), South Delhi 6 (2 each), North Delhi 5 (about 2 each), Noida and West Delhi 3 (4 each), Central Delhi 2 for 7 satsangs (about 3 each). Dwarka, East Delhi, Faridabad, Kanpur and South Lucknow have 1 each, so that person's share is all 12.
+- **Home centre fair share** replaces "home centre at least once in 3 months" (4b). On the real data for 2027: Gurugram has 9 Satsang Ishangas for 12 satsangs (about 1 each), South Delhi 6 (2 each), North Delhi 5 (about 2 each), Noida and West Delhi 3 (4 each), Central Delhi 2 for 7 satsangs (about 3 each). Dwarka, East Delhi, Faridabad, Kanpur and South Lucknow have 1 each. Their share is capped at half: 6 of 12 (user, 12 Dec 2026). The half is a setting, and it's a wish like the rest.
 - **Same centre two months running** is now a wish, not a hard rule.
 - **No support seat is a must**, not even the 1st. The "support seats a satsang must have" setting is gone.
 - On the rules page, both wishes sit in a new group, "Preferences — followed when possible, never forced", each with an on/off switch.

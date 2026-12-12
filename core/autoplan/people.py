@@ -439,9 +439,11 @@ def set_home_shares(region, around, found):
     for profile in found.values():
         if profile.home and can_conduct(profile):
             living[profile.home] = living.get(profile.home, 0) + 1
+    most = rules.get("pt-home-share-most", region) / 100  # half, so a lone Ishanga still rotates
     for profile in found.values():
         if profile.home and can_conduct(profile):
-            profile.home_share = satsangs.get(profile.home, 0) / living[profile.home]
+            held = satsangs.get(profile.home, 0)
+            profile.home_share = min(held / living[profile.home], held * most)
 
 
 def home_conducted(profile, day):

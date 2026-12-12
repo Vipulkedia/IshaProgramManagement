@@ -334,6 +334,12 @@ class PickerTests(PlanFixture):
         self.assertEqual(shares["Home0 Person"], 3, "12 satsangs a year, 4 Satsang Ishangas")
         self.assertEqual(shares["Sid Sps"], 0)
 
+    def test_a_lone_ishangas_home_share_is_at_most_half_the_centres_satsangs(self):
+        self.ishanga("Lone Person", self.satsang_rung, self.dwarka)
+        found = people.profiles(self.region, self.month, self.today)
+        people.set_home_shares(self.region, self.month, found)
+        self.assertEqual(next(iter(found.values())).home_share, 6, "half of 12, not all 12")
+
     def test_the_one_due_to_conduct_comes_before_one_who_conducted_recently(self):
         recent = self.ishanga("Aarav Recent", self.satsang_rung, self.dwarka)
         due = self.ishanga("Zoya Due", self.satsang_rung, self.dwarka)

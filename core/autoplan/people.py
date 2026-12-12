@@ -89,6 +89,7 @@ class Profile:
     refused_home: bool = False
     placed_now: int = 0
     satsang_trained_on: date = None
+    home_share: float = 0  # fair share of satsangs at the home centre this year
 
     # ------------------------------------------------------------ what they have on
 
@@ -389,10 +390,79 @@ def ieo_deadline(profile, today, start=None):
     return add_months(last, months)
 
 
-def home_due(profile, day):
-    """Their home centre is due: not there in the last N-1 months, nor this month."""
-    if not profile.home:
-        return False
-    every = rules.get("pt-home-every-months", profile.region_id)
-    last = profile.last_at(profile.home, first_of(add_months(first_of(day), 1)))
-    return last is None or months_between(last, day) >= every - 1
+# ------------------------------------------------------- home centre: a fair share
+
+
+def can_conduct(profile):
+    """A Satsang Ishanga or higher who is past any practice period."""
+    return profile.rank >= satsang_rank() and profile.stage not in {NEEDS_SUPPORT, WAITING}
+
+
+def satsangs_a_year(region, around):
+    """{centre id: Monthly Satsangs at it in the year around ``around``}.
+
+    Months already built count what is there (a cancelled date does not count). A month
+    not built yet counts one for each centre ticked for satsangs on the rules page.
+    """
+    from ..models import Program
+
+    satsang = rules.program_type(SATSANG)
+    if satsang is None:
+        return {}
+    first, last = progress.year_around(around, region)
+    counts, built = {}, set()
+    rows = Program.objects.filter(
+        program_type=satsang, region=region, start_date__gte=first, start_date__lte=last, part_of__isnull=True
+    ).values_list("start_date", "centre_id", "status")
+    for day, centre, status in rows:
+        built.add(first_of(day))
+        if centre and status != "cancelled":
+            counts[centre] = counts.get(centre, 0) + 1
+    ticked = [centre.pk for centre in rules.centres_for(SATSANG, region)]
+    month = first_of(first)
+    while month <= last:
+        if month not in built:
+            for centre in ticked:
+                counts[centre] = counts.get(centre, 0) + 1
+        month = add_months(month, 1)
+    return counts
+
+
+def set_home_shares(region, around, found):
+    """Each Satsang Ishanga's fair share of satsangs at their home centre this year
+    (user, 12 Dec 2026): the centre's satsangs shared among the Satsang Ishangas who live
+    there. 12 satsangs and 4 Ishangas make 3 each. A wish, not a rule: see the picker."""
+    if not rules.get("pt-home-fair-share", region):
+        return
+    satsangs = satsangs_a_year(region, around)
+    living = {}
+    for profile in found.values():
+        if profile.home and can_conduct(profile):
+            living[profile.home] = living.get(profile.home, 0) + 1
+    for profile in found.values():
+        if profile.home and can_conduct(profile):
+            profile.home_share = satsangs.get(profile.home, 0) / living[profile.home]
+
+
+def home_conducted(profile, day):
+    """Satsangs they conduct at their home centre in the year around ``day``: done, said
+    yes, asked or drafted, earlier or later in the year."""
+    first, last = progress.year_around(day, profile.region_id)
+    return sum(
+        1
+        for d in profile.seats()
+        if d.kind == SATSANG and d.role == "conducting" and d.centre_id == profile.home and first <= d.day <= last
+    )
+
+
+def home_behind(profile, day):
+    """How far short of their fair share of home satsangs they are, by ``day``'s month.
+
+    The share is spread over the year, so 3 a year means 1 due by the 4th month, 2 by
+    the 8th, 3 by the 12th. 0 when they are on track or have no share.
+    """
+    if not profile.home_share:
+        return 0
+    first, _ = progress.year_around(day, profile.region_id)
+    due_by_now = profile.home_share * (months_between(first, day) + 1) / 12
+    return max(0, due_by_now - home_conducted(profile, day))

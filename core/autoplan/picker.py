@@ -19,16 +19,21 @@ satsang only once they are ready (see :mod:`.people`); nobody newly trained moni
 5. Closest to missing a minimum: conducting every 3 months, supporting every 3 months,
    an Ekadashi a year.
 6. Nothing else that month — nobody gets a second duty while somebody free has none.
-7. Rotation: least recently at this centre.
-8. Furthest behind the yearly goal.
-9. Fewest duties this year.
-10. Home centre due (not there in 3 months), at their home centre.
-11. Name, to break ties.
+7. *(Satsang conducting)* home centre fair share: the centre's satsangs in the year,
+   shared among the Satsang Ishangas who live there, spread over the year. Somebody
+   behind on theirs comes first at home and last elsewhere (user, 12 Dec 2026).
+8. *(Conducting)* not at the same centre the month before or after. A wish, not a
+   rule: the same person is still placed if nobody else can (user, 12 Dec 2026).
+9. Rotation: least recently at this centre.
+10. Furthest behind the yearly goal.
+11. Fewest duties this year.
+12. Name, to break ties.
 
 **Order of seats.** Conducting at every satsang first — the hardest to fill first — then
 the monitors newly trained conductors need, then Ekadashi, then Practice Correction.
-Then practice correction support at the satsangs: one each, then up to three each,
-then any SPS Ishanga still without a duty that month, up to seven each. Last, any other
+Then practice correction support at the satsangs, one seat at a time in turn, up to
+three each, then any SPS Ishanga still without a duty that month, up to seven each.
+No support seat is a must (user, 12 Dec 2026). Last, any other
 empty support seat. Every placement is a draft: nobody hears anything until the
 month is sent.
 """
@@ -42,7 +47,7 @@ from django.utils import timezone
 from .. import inviting
 from ..models import Invitation, Program, TeacherSlot
 from . import people, rules
-from .months import first_of, in_month
+from .months import add_months, first_of, in_month
 from .people import NEEDS_SUPPORT, NEVER, READY, SUPPORT_ROLES, Duty
 from .rules import EKADASHI, KIND_NAMES, PC, SATSANG
 
@@ -91,13 +96,6 @@ def why_not(profile, program, slot, kind, ekadashi_reach=None):
     if slot.role == "conducting":
         if profile.conducting_in(month) >= rules.get("pt-max-conducting-month", caps_region):
             return "has their most conducting this month"
-        if rules.get("pt-no-same-centre-running", caps_region) and kind in (SATSANG, PC):
-            from .months import add_months
-
-            if profile.conducted_at(program.centre_id, add_months(month, -1)) or profile.conducted_at(
-                program.centre_id, add_months(month, 1)
-            ):
-                return "conducted at this centre the month before or after"
     if kind == EKADASHI and profile.ekadashi_in(month) >= rules.get("pt-max-ekadashi-month", caps_region):
         return "has their most Ekadashi this month"
     return ""
@@ -143,6 +141,10 @@ def sort_key(profile, program, slot, kind):
     elif kind == EKADASHI:
         lower_rung_first = 0 if profile.rank <= people.satsang_rank() else 1
     at_home = program.centre_id == profile.home
+    home_key = 0  # behind on their home share: first at home, last elsewhere
+    if kind == SATSANG and slot.role == "conducting":
+        behind = people.home_behind(profile, day)
+        home_key = -behind if at_home else behind
     return (
         0 if practising(profile, kind, slot) else 1,
         0 if (profile.refused_home and at_home) else 1,
@@ -150,11 +152,24 @@ def sort_key(profile, program, slot, kind):
         weekday_key,
         urgency(profile, kind, slot, day),
         len(profile.in_month(month)),
+        home_key,
+        1 if conducted_running(profile, program, slot, kind) else 0,
         -profile.months_since_at(program.centre_id, day),
         -max(0, profile.shortfall - profile.placed_now),
         profile.this_year(day),
-        0 if (at_home and people.home_due(profile, day)) else 1,
         profile.name,
+    )
+
+
+def conducted_running(profile, program, slot, kind):
+    """They conduct at this centre the month before or after — best avoided, not barred."""
+    if slot.role != "conducting" or kind not in (SATSANG, PC):
+        return False
+    if not rules.get("pt-no-same-centre-running", program.region_id):
+        return False
+    month = first_of(program.start_date)
+    return profile.conducted_at(program.centre_id, add_months(month, -1)) or profile.conducted_at(
+        program.centre_id, add_months(month, 1)
     )
 
 
@@ -189,6 +204,12 @@ def why_you(profile, program, slot, kind):
             phrases.append(f"due to {what}: last {last:%b %Y}" if last else f"has not had a satsang to {what} yet")
     if not profile.in_month(first_of(day)):
         phrases.append("nothing else this month")
+    if kind == SATSANG and slot.role == "conducting" and program.centre_id == profile.home:
+        if people.home_behind(profile, day) > 0:
+            phrases.append(
+                f"home centre: {people.home_conducted(profile, day)} of about "
+                f"{round(profile.home_share)} this year"
+            )
     since = profile.months_since_at(program.centre_id, day)
     centre = program.centre.name if program.centre_id else "this centre"
     if since >= NEVER:
@@ -199,8 +220,6 @@ def why_you(profile, program, slot, kind):
     behind = max(0, profile.shortfall - profile.placed_now)
     if behind:
         phrases.append(f"{behind} behind the yearly goal")
-    if program.centre_id == profile.home and people.home_due(profile, day):
-        phrases.append("home centre due")
     return "; ".join(phrases[:3])[:200]
 
 
@@ -247,6 +266,7 @@ class Run:
         self.by = by
         self.kinds = {t.pk: kind for kind, t in rules.types().items()}
         self.profiles = people.profiles(region, self.month, self.today)
+        people.set_home_shares(region, self.month, self.profiles)
         self.reach_cache = {}
         self.result = Filled()
         if programs is None:
@@ -402,10 +422,8 @@ class Run:
                 if self.place(program, seat) is None:
                     self.result.short.append((program, seat, self.short_reason(program, seat)))
         region = self.region
-        low = rules.get("pt-support-min", region)
-        ideal = max(low, rules.get("pt-support-ideal", region))
+        ideal = rules.get("pt-support-ideal", region)
         most = max(ideal, rules.get("pt-support-max", region))
-        self.support_round(satsangs, low)
         self.support_round(satsangs, ideal)
         month = self.month
         self.support_round(satsangs, most, only=lambda p: not p.in_month(month))

@@ -45,6 +45,7 @@ class Rule:
 
 SENDING = "Building and sending"
 CAPS = "Caps — the most one person gets"
+PREFER = "Preferences — followed when possible, never forced"
 MINIMUMS = "Minimums — the least each person does"
 SEATS = "Practice correction support at each satsang"
 NEW = "Newly trained Satsang Ishangas"
@@ -60,17 +61,19 @@ RULES = [
     Rule("pt-months-ahead", "Months each part-timer sees ahead", "int", 3, SENDING, low=1, high=12),
     Rule("pt-max-conducting-month", "Conducting a month, at most", "int", 1, CAPS, low=0, high=10),
     Rule("pt-max-duties-month", "All duties a month, at most", "int", 2, CAPS, low=0, high=10),
-    Rule("pt-no-same-centre-running", "No conducting at the same centre two months running", "bool", True, CAPS),
     Rule("pt-max-ekadashi-month", "Ekadashi a month, at most", "int", 1, CAPS, low=0, high=10),
-    Rule("pt-home-every-months", "Home centre at least once in (months)", "int", 3, CAPS, low=1, high=24),
+    Rule("pt-home-fair-share", "Give each Satsang Ishanga a fair share of satsangs at their home centre", "bool", True, PREFER,
+         "The centre's satsangs in the year, shared among the Satsang Ishangas who live there. "
+         "12 satsangs and 4 Ishangas: about 3 each, spread over the year. Followed when possible, never forced."),
+    Rule("pt-no-same-centre-running", "Avoid conducting at the same centre two months running", "bool", True, PREFER,
+         "Somebody else at that centre comes first. If nobody else can, the same person is still placed."),
     Rule("pt-min-conduct-months", "Satsang Ishanga: conduct a satsang at least once in (months)", "int", 3, MINIMUMS, low=1, high=24),
     Rule("pt-min-ekadashi-year", "Satsang Ishanga: Ekadashi at least this many a year", "int", 1, MINIMUMS, low=0, high=12),
     Rule("pt-min-support-months", "SPS Ishanga: support a satsang at least once in (months)", "int", 3, MINIMUMS, low=1, high=24),
     Rule("pt-min-ieo-months", "Everybody: IEO work at least once in (months)", "int", 6, MINIMUMS,
          "IEO is still placed by hand. This only puts people who are due on Today.", low=1, high=24),
-    Rule("pt-support-min", "Support seats a satsang must have", "int", 1, SEATS,
-         "The plan fills this many at every satsang first. Supporting is still never what makes a program short.", low=0, high=7),
-    Rule("pt-support-ideal", "…then fill every satsang up to", "int", 3, SEATS, low=0, high=7),
+    Rule("pt-support-ideal", "Fill every satsang, in turn, up to", "int", 3, SEATS,
+         "None is a must: an empty support seat never makes a program short.", low=0, high=7),
     Rule("pt-support-max", "…then place idle SPS Ishangas, up to", "int", 7, SEATS, low=0, high=12),
     Rule("pt-new-support-first", "Support satsangs before conducting", "int", 3, NEW, low=0, high=12),
     Rule("pt-ready-months", "Months to press 'I'm ready to conduct' before it happens by itself", "int", 2, NEW, low=0, high=24),
@@ -87,7 +90,7 @@ RULES = [
 ]
 
 BY_KEY = {rule.key: rule for rule in RULES}
-GROUPS = [SENDING, CAPS, MINIMUMS, SEATS, NEW, ANSWERS, FESTIVALS, TYPES]
+GROUPS = [SENDING, CAPS, PREFER, MINIMUMS, SEATS, NEW, ANSWERS, FESTIVALS, TYPES]
 
 # Settings that are shared by every region: which program types the plan is about.
 SHARED_ONLY = {"pt-type-satsang", "pt-type-pc", "pt-type-ekadashi"}

@@ -34,7 +34,7 @@ This replaces today's way, where Ishangas offer first and staff place them.
 | 5 | They must say Yes at least **3 weeks** before the date. | Agreed |
 | 6 | Reminders at 5 weeks and 4 weeks before. Silence at 3 weeks alerts the coordinator. | Agreed |
 | 7 | A **No** alerts the coordinator at once, with the best replacements listed. **A person decides.** | Agreed |
-| 8 | Conducting seats are a must. Support seats are nice to have. **Exception:** each satsang must have at least 1 practice correction support seat filled (4e). | Agreed |
+| 8 | Conducting seats are a must. Support seats are nice to have. **No support seat is a must**, not even the 1st at a satsang (changed 12 Dec 2026). | Agreed |
 | 9 | Caps on how much one person gets. The coordinator can change the caps. | Agreed |
 | 10 | People rotate across nearby centres. Staying at one centre has no special value. | Agreed |
 | 11 | A centre change is one-off ("put me elsewhere this once"). The app discourages it but still allows it. | Agreed |
@@ -45,13 +45,15 @@ This replaces today's way, where Ishangas offer first and staff place them.
 | 16 | Messages go by email and Telegram. | Agreed |
 | 17 | Ekadashi in Delhi NCR: only at SSC Chattarpur (South Delhi centre). Kashi and others to confirm. | Agreed |
 | 18 | **Minimums** for each person, alongside the caps (section 4f). Someone close to missing a minimum is picked first. | Agreed |
-| 19 | Each satsang gets **1 to 7 practice correction support seats** for SPS Ishangas. 1 is a must; about 3 is ideal; up to 7 so nobody sits idle (4e). | Agreed |
+| 19 | Each satsang gets **up to 7 practice correction support seats** for SPS Ishangas. None is a must; about 3 is ideal; up to 7 so nobody sits idle (4e). | Agreed |
 | 20 | Ekadashi is done by **Satsang Ishangas and chosen SPS Ishangas** only. The weekday rule stays (section 8). | Agreed |
 | 21 | Satsang Ishangas do **at least one Ekadashi a year**. | Agreed |
 | 22 | IEO stays staffed by hand, but each person's IEO work is **tracked** against a minimum of once in 6 months. | Agreed |
 | 23 | Ekadashi stays **assigned**, not opted into. | Agreed |
 | 24 | Each person can store an **IE program preference**: all days, weekend only, or Sunday only (practice correction). | Agreed |
 | 25 | **Target: 12 duties a year** (1 a month) for each part-timer. Any mix of the duties that count, not 12 satsangs. WhatsApp and Mandala groups don't count. What counts is a setting (4f). | Agreed |
+| 26 | **Home centre fair share** (replaces "home centre once in 3 months"). A centre's satsangs in the year are shared among the Satsang Ishangas who live there. 12 satsangs and 4 Ishangas: each gets about 3 at home. A wish, not a rule (4b). | Agreed 12 Dec 2026 |
+| 27 | **Same centre two months running** (conducting) is avoided when possible. It is no longer a hard rule. | Agreed 12 Dec 2026 |
 
 ---
 
@@ -106,11 +108,13 @@ Today's order, with two new steps added:
 
 1. **New: newly trained people who still need practice** (section 5).
 2. **New: due for a minimum** (4f). People closest to missing a minimum come first. For example, a Satsang Ishanga who hasn't conducted in 2 months goes ahead of one who conducted last month.
-3. **New: rotation.** People who have been at this centre least recently come first. "Don't give the same centre two months running" is a cap (4d).
-4. Furthest behind their yearly goal (today's rule).
-5. Fewest duties this year (today's rule).
-6. **New: home centre at least once in any 3 months.** If they're due, their home centre comes first.
-7. Name, to break ties.
+3. Nothing else that month. Nobody gets a second duty while someone free has none.
+4. **New: home centre fair share** (satsang conducting, 12 Dec 2026). Take the centre's satsangs in the year and share them among the Satsang Ishangas who live there. 12 satsangs and 4 Ishangas make about 3 each. The share is spread over the year: 1 by the 4th month, 2 by the 8th, 3 by the 12th. Someone behind on their share comes first at their home centre, and last at other centres. It is a wish, not a rule: if it can't be met, the plan still goes ahead. The coordinator can switch it off.
+5. **New: not the same centre two months running** (conducting). Someone else comes first. If nobody else can do it, the same person is still placed (12 Dec 2026: not a hard rule).
+6. **New: rotation.** People who have been at this centre least recently come first.
+7. Furthest behind their yearly goal (today's rule).
+8. Fewest duties this year (today's rule).
+9. Name, to break ties.
 
 *Suggested, for Ekadashi:* the weekday rule (section 8) comes **before** "due for a minimum".
 So a person in a full-time job meets their once-a-year Ekadashi on a weekend Ekadashi, not a
@@ -151,29 +155,28 @@ into.
 |---|---|
 | Conducting a month, at most | 1 |
 | All duties a month, at most | 2 |
-| Same centre two months running (conducting) | Not allowed |
+| Same centre two months running (conducting) | Avoided when possible. Not a hard rule (12 Dec 2026). |
 | Ekadashi a month, at most | 1 |
-| Home centre at least once in | 3 months |
+| Home centre | A fair share of the centre's satsangs (4b). A wish, not a cap (12 Dec 2026). |
 | Setup the day before a satsang | Part of the satsang, not a separate duty |
 | Newly trained: support satsangs before conducting | 3 |
 | Newly trained: time to press "Ready to conduct" after the last support satsang | 2 months |
-| Satsang: practice correction support seats | 1 to 7 (ideal 3) |
+| Satsang: practice correction support seats | Up to 7 (ideal 3). None is a must. |
 
 ### 4e. Support seats
 
 **Practice correction support at each satsang (Agreed):**
 
-- Each satsang has **1 to 7** practice correction support seats, for SPS Ishangas.
-- **The 1st seat is a must.** A satsang with no one in it is marked "short", like a missing conductor.
+- Each satsang has **up to 7** practice correction support seats, for SPS Ishangas.
+- **No seat is a must, not even the 1st** (changed 12 Dec 2026). A satsang with no supporter is never marked "short".
 - **About 3 is ideal.** Up to 7 are allowed, because it's better to engage every SPS Ishanga than to leave them idle.
-- **How many each satsang gets depends on who lives near it.** The system uses the same nearby-centre groups as for conductors (4c). A centre with many SPS Ishangas close by gets more seats. A centre far from others gets fewer, but never fewer than 1.
+- **How many each satsang gets depends on who lives near it.** The system uses the same nearby-centre groups as for conductors (4c). A centre with many SPS Ishangas close by gets more seats. A centre far from others gets fewer, and may get none.
 
 **How the system fills them (Suggested):**
 
-1. First, give every satsang its 1 must-have seat.
-2. Then fill each satsang up to 3.
-3. Then place any SPS Ishanga who still has no duty that month, up to 7 a satsang.
-4. Caps still apply (at most 2 duties a month).
+1. Fill the satsangs one seat at a time, in turn, up to 3 each. So seats spread evenly.
+2. Then place any SPS Ishanga who still has no duty that month, up to 7 a satsang.
+3. Caps still apply (at most 2 duties a month).
 
 *Suggested:* SPS Ishangas come first for these seats. A Satsang Ishanga who isn't conducting
 that day can fill a gap if no SPS Ishanga is free.
@@ -416,7 +419,7 @@ own. A new region starts with the default values.
 Every major variable lives on one page that the PT coordinator can edit, per region:
 
 - The caps in 4d, and the minimums in 4f.
-- Practice correction support seats at a satsang (1 to 7, ideal 3).
+- Practice correction support seats at a satsang (up to 7, ideal 3).
 - The yearly goal (Q8): **12 duties a year** to start. It is used for **fairness**: people furthest below it are picked first.
 - Which duties count toward it (4f). Kept per program type and per IEO support job.
 - Newly trained: support satsangs before conducting (3) and time to press "Ready to conduct" (2 months).
@@ -554,6 +557,13 @@ A new login role, **PT scheduling coordinator**, sees only the plan's three prog
 - **The answer deadline is 3 weeks before the date.** Planned invitations do not expire. When the 3 weeks pass with no answer, the seat shows "at risk".
 - **Reminders go at 5 and 4 weeks before**, by email and Telegram, with the same Yes / No / centre change buttons.
 - **Calendars** come from the Isha calendar (Ekadashi) and the Google India holidays calendar (festivals). They refresh once a day when the plan runs.
+
+### Changed on 12 Dec 2026 (after the build)
+
+- **Home centre fair share** replaces "home centre at least once in 3 months" (4b). On the real data for 2027: Gurugram has 9 Satsang Ishangas for 12 satsangs (about 1 each), South Delhi 6 (2 each), North Delhi 5 (about 2 each), Noida and West Delhi 3 (4 each), Central Delhi 2 for 7 satsangs (about 3 each). Dwarka, East Delhi, Faridabad, Kanpur and South Lucknow have 1 each, so that person's share is all 12.
+- **Same centre two months running** is now a wish, not a hard rule.
+- **No support seat is a must**, not even the 1st. The "support seats a satsang must have" setting is gone.
+- On the rules page, both wishes sit in a new group, "Preferences — followed when possible, never forced", each with an on/off switch.
 
 ### First values the app put in (please check)
 

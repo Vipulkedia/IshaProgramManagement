@@ -290,6 +290,50 @@ class PickerTests(PlanFixture):
         picker.fill_month(self.region, self.month, self.today)
         self.assertEqual(self.conducting(program).invitations.get().teacher, bina)
 
+    def test_the_same_centre_two_months_running_is_a_wish_not_a_rule(self):
+        asha = self.ishanga("Asha Gupta", self.satsang_rung, self.gurugram)
+        before = self.satsang_at(self.gurugram, sunday(add_months(self.month, -1), 1))
+        inviting.place(self.conducting(before), asha)
+        program = self.satsang_at(self.gurugram)
+        filled = picker.fill_month(self.region, self.month, self.today)
+        self.assertEqual(self.conducting(program).invitations.get().teacher, asha, "nobody else can, so Asha again")
+        self.assertEqual(filled.short, [])
+
+    def home_share_setup(self):
+        """Asha lives in Gurugram, Bina in Dwarka. Each last conducted at their own home
+        two months ago, so rotation alone would send each to the other's centre."""
+        asha = self.ishanga("Asha Gupta", self.satsang_rung, self.gurugram)
+        bina = self.ishanga("Bina Rao", self.satsang_rung, self.dwarka)
+        back = sunday(add_months(self.month, -2), 1)
+        inviting.place(self.conducting(self.satsang_at(self.gurugram, back)), asha)
+        inviting.place(self.conducting(self.satsang_at(self.dwarka, back)), bina)
+        return asha, bina, self.satsang_at(self.gurugram), self.satsang_at(self.dwarka)
+
+    def test_a_fair_share_of_satsangs_at_the_home_centre_comes_first(self):
+        asha, bina, gurugram, dwarka = self.home_share_setup()
+        picker.fill_month(self.region, self.month, self.today)
+        mine = self.conducting(gurugram).invitations.get()
+        self.assertEqual(mine.teacher, asha)
+        self.assertEqual(self.conducting(dwarka).invitations.get().teacher, bina)
+        self.assertIn("home centre", mine.why)
+
+    def test_the_home_share_can_be_switched_off(self):
+        asha, bina, gurugram, dwarka = self.home_share_setup()
+        rules.put("pt-home-fair-share", "False", region=self.region)
+        picker.fill_month(self.region, self.month, self.today)
+        self.assertEqual(self.conducting(gurugram).invitations.get().teacher, bina, "rotation alone")
+        self.assertEqual(self.conducting(dwarka).invitations.get().teacher, asha)
+
+    def test_the_home_share_is_the_centres_satsangs_shared_among_those_who_live_there(self):
+        for n in range(4):
+            self.ishanga(f"Home{n} Person", self.satsang_rung, self.gurugram)
+        self.ishanga("Sid Sps", self.sps, self.gurugram)  # cannot conduct, so not counted
+        found = people.profiles(self.region, self.month, self.today)
+        people.set_home_shares(self.region, self.month, found)
+        shares = {p.name: p.home_share for p in found.values()}
+        self.assertEqual(shares["Home0 Person"], 3, "12 satsangs a year, 4 Satsang Ishangas")
+        self.assertEqual(shares["Sid Sps"], 0)
+
     def test_the_one_due_to_conduct_comes_before_one_who_conducted_recently(self):
         recent = self.ishanga("Aarav Recent", self.satsang_rung, self.dwarka)
         due = self.ishanga("Zoya Due", self.satsang_rung, self.dwarka)
@@ -303,7 +347,7 @@ class PickerTests(PlanFixture):
         self.assertEqual(invitation.teacher, due)
         self.assertIn("due to conduct", invitation.why)
 
-    def test_support_seats_go_one_each_then_up_to_three_sps_first(self):
+    def test_support_seats_go_in_turn_up_to_three_sps_first(self):
         for centre in (self.gurugram, self.dwarka):
             self.ishanga(f"Lead {centre.name}", self.satsang_rung, centre)
             self.satsang_at(centre)
@@ -313,7 +357,7 @@ class PickerTests(PlanFixture):
             models.Invitation.objects.filter(teacher_slot__role="supporting", status="draft", teacher_slot__program=p).count()
             for p in models.Program.objects.filter(program_type=self.satsang)
         )
-        self.assertEqual(counts, [2, 3], "five SPS: everybody gets one first, then up to three")
+        self.assertEqual(counts, [2, 3], "five SPS, one seat at a time in turn, up to three")
         placed = set(models.Invitation.objects.filter(teacher_slot__role="supporting").values_list("teacher_id", flat=True))
         self.assertEqual(placed, {t.pk for t in spses})
         self.assertFalse(

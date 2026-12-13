@@ -1,0 +1,207 @@
+
+Centres
+  added: 4
+    - Karnal (Delhi/UP)
+    - Sonipat (Delhi/UP)
+    - Panipat (Delhi/UP)
+    - Meerut (Delhi/UP)
+
+Trainings
+  added: 1
+    - Shivanga (standalone)
+
+Teachers
+  updated by ID: 80
+  training dates set: 51
+  Satsang Ishangas starting as experienced: 39
+  phones set or changed: 79
+  emails set: 76
+  made inactive: 11
+  added: 59
+  trainings added: 64
+  new rows matched to a teacher already in the app: 5
+  existing people made teachers: 1
+    - Britty Baby inactive (Out of the region (Questions tab, Q1, Dec 2026).)
+    - Karuna Kandra inactive (In active)
+    - Maa Sandhya inactive (Not in region)
+    - Pooja inactive (In active)
+    - Preeti Khatri inactive (In active)
+    - Rahul Dwivedi inactive (In active)
+    - Satyam Chauhan = Satyam Chauhan (already in the app; merged)
+    - Akash Shah inactive (Still active? = No)
+    - Arun Negi = Arun Negi (already in the app; merged)
+    - Aryan Mishra = Aryan Mishra (already in the app; merged)
+    - Sai Deepthi = Sai Deepthi Burra (already in the app; merged)
+    - Nishant Raj inactive (Inactive and now moved to ashram as Kshetrangna)
+    - Saheb inactive (In active)
+    - Ojaskara = Ojaskara (already in the app; merged)
+    - Ekta Khanna: already in the app as Ekta Khanna, now a teacher too
+    - Ekta Khanna inactive (Still active? = No)
+    - Chitrika inactive (As of now she is inactive, have to make her active)
+
+Catalog
+  default seats changed: 49
+  renamed: 4
+  category changed: 1
+  retired: 8
+  merged: 2
+  removed with their programs: 3
+    - Guru Pooja: conducting (Guru Pooja) -> conducting (Guru Pooja), supporting nice-to-have
+    - Shoonya Intensive: conducting (Shoonya Intensive) -> conducting (Shoonya Intensive), supporting (SPS) nice-to-have
+    - Bhairavi Sadhana: conducting (Devi Sevaka) -> conducting (Devi Sevaka), supporting (Devi Sevaka) nice-to-have
+    - Children Rituals: conducting (Devi Sevaka) -> conducting (Devi Sevaka), supporting (Devi Sevaka) nice-to-have
+    - Devi Darshan: conducting (Devi Sevaka) -> conducting (Devi Sevaka), supporting (Devi Sevaka) nice-to-have
+    - Dussehra (Vidya arambham): conducting (Devi Sevaka) -> conducting (Devi Sevaka), supporting (Devi Sevaka) nice-to-have
+    - Navratri Sadhana (Devi week): conducting (Devi Sevaka) -> conducting (Devi Sevaka), supporting (Devi Sevaka) nice-to-have
+    - Navratri Utsav: conducting (Devi Sevaka) -> conducting (Devi Sevaka), supporting (Devi Sevaka) nice-to-have
+    - Sadhguru Sannidhi Pooja: conducting (Devi Sevaka) -> conducting (Devi Sevaka), supporting (Devi Sevaka) nice-to-have
+    - Yantra Recipients Meet: conducting (Devi Sevaka) -> conducting (Devi Sevaka), supporting (Devi Sevaka) nice-to-have
+    - Guru Purnima Celebration: conducting -> no seats
+    - HYT Regional Meet: conducting -> conducting (Hatha Yoga Teacher)
+    - renamed: Mahashivratri -> Mahashivratri celebration
+    - Mahashivratri celebration: conducting -> no seats
+    - Purnima Utsav: category Events -> Devi
+    - Purnima Utsav: conducting -> conducting (Devi Sevaka), supporting (Devi Sevaka) nice-to-have
+    - renamed: Sadhguru Darshan -> Sadhguru Darshan streaming
+    - Sadhguru Darshan streaming: conducting -> no seats
+    - Shivanga Initiation: conducting -> conducting (Shivanga)
+    - 21 Day Hatha Yoga Program: conducting (Hatha Yoga Teacher) -> conducting (Hatha Yoga Teacher), supporting nice-to-have
+    - Angamardana: conducting (Hatha Yoga Teacher) -> conducting (Hatha Yoga Teacher), supporting nice-to-have
+    - Bhastrika Kriya: conducting (Hatha Yoga Teacher) -> conducting (Hatha Yoga Teacher), supporting nice-to-have
+    - Bhuta Shuddhi: conducting (Hatha Yoga Teacher) -> conducting (Hatha Yoga Teacher), supporting nice-to-have
+    - Eye Care Practices: conducting (Hatha Yoga Teacher) -> conducting (Hatha Yoga Teacher), supporting nice-to-have
+    - Hatha Yoga for Children: conducting (Hatha Yoga Teacher) -> conducting (Hatha Yoga Teacher), supporting nice-to-have
+    - Jala Neti: conducting (Hatha Yoga Teacher) -> conducting (Hatha Yoga Teacher), supporting nice-to-have
+    - Shanmukhi Mudra: conducting (Hatha Yoga Teacher) -> conducting (Hatha Yoga Teacher), supporting nice-to-have
+    - Surya Kriya: conducting (Hatha Yoga Teacher) -> conducting (Hatha Yoga Teacher), supporting nice-to-have
+    - Surya Kriya Review: conducting (Hatha Yoga Teacher) -> conducting (Hatha Yoga Teacher), supporting nice-to-have
+    - Yogasanas: conducting (Hatha Yoga Teacher) -> conducting (Hatha Yoga Teacher), supporting nice-to-have
+    - Yogasanas Guided: conducting (Hatha Yoga Teacher) -> conducting (Hatha Yoga Teacher), supporting nice-to-have
+    - Yogasanas Review: conducting (Hatha Yoga Teacher) -> conducting (Hatha Yoga Teacher), supporting nice-to-have
+    - IE 4D: conducting (IE 4D) -> conducting (IE 4D), supporting (SPS) nice-to-have
+    - IE 7D: conducting (IE 7D) -> conducting (IE 7D), supporting (SPS) nice-to-have
+    - IE 8D (Student): conducting (IE 7D) -> conducting (IE 7D), supporting (SPS) nice-to-have
+    - IEC: conducting (IE Completion) -> conducting (IE Completion), supporting (SPS) nice-to-have
+    - IEO: conducting (IE Completion) -> conducting (IE Completion), supporting (SPS) nice-to-have
+    - Ishanga Meet: conducting -> conducting (IE 4D)
+    - Potluck: conducting -> conducting (IE 4D)
+    - Pre-Samyama Meet: conducting (IE 4D), supporting (Hatha Yoga Teacher), practice correction (Satsang), practice correction (Satsang), practice correction (Satsang), practice correction (Satsang) -> conducting (IE 4D), supporting (SPS) nice-to-have
+    - Influencer Satsang: conducting -> conducting (IE 4D)
+    - Guru Pooja Correction: conducting (Guru Pooja) -> conducting (SPS)
+    - Guru Pooja Review: conducting (Guru Pooja) -> conducting (SPS)
+    - Monthly Satsang: conducting (Satsang), supporting (SPS) -> conducting (Satsang), supporting (SPS) nice-to-have
+    - Residential Sadhana Upgrade (2 days): conducting (IE Completion) -> conducting (IE Completion), supporting (SPS) nice-to-have
+    - Sadhana Day: conducting (SPS) -> conducting (IE Completion), supporting (SPS) nice-to-have
+    - Samyama Satsang: conducting -> conducting (IE Completion), supporting (SPS) nice-to-have
+    - Shambhavi Practice Correction: conducting (SPS) -> conducting (Satsang), supporting (SPS) nice-to-have
+    - renamed: Shivanga Spurthi -> Shivanga Spurthi streaming
+    - Shivanga Spurthi streaming: conducting -> conducting (Shivanga), supporting (Shivanga) nice-to-have
+    - Devi Abhishekam Training: conducting (Devi Sevaka) -> conducting (Devi Sevaka), supporting (Devi Sevaka) nice-to-have
+    - renamed: SPS Training -> SPS Training orientation
+    - SPS Training orientation: conducting -> conducting (IE Completion)
+    - YogaVeera Training: conducting -> conducting (IE Completion)
+    - retired: Kashi Krama
+    - retired: Gramotsavam
+    - retired: Isha Vidhya Marathon
+    - retired: Media/Influencer Retreat
+    - retired: Prithvi Prem Seva
+    - retired: Rally for Rivers Day
+    - retired: World Nature Conservation Day
+    - retired: World Soil Day
+    - IEW -> IEC (Wave = yes): 11 programs moved, IEW removed
+    - Guru Purnima -> Guru Purnima Celebration: 4 programs moved, Guru Purnima removed
+    - removed: Ishanga Training (14 Jan 2027 Isha Yoga Center)
+    - removed: Satsang Training (14 Jan 2027 Isha Yoga Center)
+    - removed: Ecstasy of Enlightenment (08 Jan 2027 Delhi/UP)
+    - kept as it is, with no teachers: Devi Seva Training
+    - kept as it is, with no teachers: Lap of Master
+
+Programs ahead
+  supporting seats made nice-to-have: 55
+  supporting seats added: 141
+  programs whose empty seats changed: 145
+  empty conducting seats changed: 49
+  empty conducting seats removed: 3
+
+Support jobs
+  job templates added: 1
+  IE 4D practice correction support added to IE 4D programs ahead: 76
+    - IE 4D practice correction support: last day, 1 day, 1 seat, SPS
+
+Settings
+  added: 1
+    - monitor-new-satsang = yes
+
+Logins
+  added: 5
+  role changed: 1
+    - Vipul Kedia: Admin (new)
+    - Uloopi: Teacher -> Admin
+    - Mansi Gandhi: Staffing coordinator (new)
+    - Himani Rathore: Staffing coordinator (new)
+    - Himani Rathore: staffing limited to Sadhana Support (part-time) programs until the PT coordinator role is built
+    - Arundhati Rajesh: Ishanga nurturing coordinator (new)
+    - Mahima Jain: Ishanga nurturing coordinator (new)
+
+Centre representatives
+  emails changed to the organisation address: 5
+  people added: 18
+  emails set: 15
+  added: 29
+  removed (the person stays in the app): 13
+  old rep records with no other role made inactive: 11
+    - renamed 'Nimai95' -> 'Nimai Bansal'
+    - new person: Amit Ranjan
+    - new person: Shayla Chopra
+    - renamed 'Shayla  Meera' -> 'Meera Gupta'
+    - new person: Monika Uppal
+    - new person: Tarun Narayan
+    - new person: Muskan Joshi
+    - renamed 'Shalinitandon46' -> 'Shalini Tandon'
+    - new person: Kunwar Singh
+    - new person: Neha Kapoor
+    - new person: Shilpa Mehrotra
+    - new person: Sanjeev Verma
+    - renamed 'Sahilmakol' -> 'Sahil Makol'
+    - new person: Ishita Agrawal
+    - renamed 'Mohit36244' -> 'Mohit Gupta'
+    - new person: Vandana Mallick
+    - renamed 'Snigdha' -> 'Snigdha Bajaj'
+    - new person: Monica Thapar
+    - new person: Meenakshi Tandon
+    - new person: Ritu Agarwal
+    - new person: Swati Yadav
+    - new person: Kavita Srivastava
+    - new person: Rajesh B Kola
+    - new person: Anusree Mondal
+    - no longer a rep: Ishadelhihy Snigdha07 (South Delhi)
+    - no longer a rep: Ekta Khanna (Central Delhi)
+    - no longer a rep: Dr Rahul 2812 (Gurugram)
+    - no longer a rep: Garv Sachdeva (Gurugram)
+    - no longer a rep: Pankajinvincible (Faridabad)
+    - no longer a rep: Prakhar994 (East Delhi)
+    - no longer a rep: Ritu Tandon (West Delhi)
+    - no longer a rep: Reenakansal (Dwarka)
+    - no longer a rep: Nimeshrai008 (Kashi)
+    - no longer a rep: Amitkeshari81 (Kashi)
+    - no longer a rep: Pujaupadhyay2004 (Prayagraj)
+    - no longer a rep: Rahul Dwivedi (South Lucknow)
+    - no longer a rep: Gitikabharti66 (South Lucknow)
+
+Step owners
+  set: 21
+  emails changed to the organisation address: 1
+  people added: 1
+  emails set: 1
+    - new person: Samta Lochab
+    - categories with no owner for any step: Devi, Events, Outreach, Training
+
+Still to check
+    - Jyoti Jain: no trainings
+    - IEO @ Online on 2026-12-19: Rohan Sharma is on the conducting seat but does not hold IE Completion, which it now needs; left in place
+    - IEO @ Online on 2027-01-30: Rohan Sharma is on the conducting seat but does not hold IE Completion, which it now needs; left in place
+    - IEO @ Online on 2027-03-13: Rohan Sharma is on the conducting seat but does not hold IE Completion, which it now needs; left in place
+    - Ghaziabad: no representative named; the old ones are kept
+    - Neha Chaurasiya: same phone as teacher Neha Chaurasia; treated as the same person
+
+Loaded.

@@ -1160,3 +1160,16 @@ button.yc { font-family: inherit; }
   .tc-notes li { padding: 7px 14px; }
   .tc-optout input[type="text"] { min-width: 0; width: 100%; }
 }
+
+/* ============================================================ quarter plan */
+.qp-steps { margin: 0; padding: 6px 20px 14px 40px; }
+.qp-steps li { padding: 10px 0; border-top: 1px solid var(--stone); display: flex; justify-content: space-between; align-items: center; gap: 10px 18px; flex-wrap: wrap; }
+.qp-steps li:first-child { border-top: 0; }
+.qp-steps li > div { flex: 1 1 360px; }
+.qp-steps .sub { display: block; font-size: 12.5px; color: var(--ink-quiet); }
+.qp-grid td { vertical-align: top; }
+.qp-chip { display: inline-block; margin: 1px 0; padding: 1px 7px; border-radius: 4px; font-size: 12px; border: 1px solid var(--stone); white-space: nowrap; }
+.qp-confirmed { background: var(--saffron); border-color: var(--saffron); color: #fff; }
+.qp-asked { background: var(--warn-tint); border-color: var(--warn); color: var(--warn); }
+.qp-draft { background: var(--teal-tint); border: 1px dashed var(--teal); color: var(--teal); }
+.plan-table .seats .sub { display: block; font-size: 12px; color: var(--ink-quiet); }

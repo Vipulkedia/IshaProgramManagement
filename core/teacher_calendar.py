@@ -9,8 +9,10 @@ Every teacher, part time and full time, sees on one page:
   the centres near it (their own list if they have one, else their centre's), and the
   Online centre. A full-time teacher sees the whole region, but not the part-time
   plan's three programs (Monthly Satsang, Practice Correction, Ekadashi Sadhana),
-  which only part-timers are planned for (user, 14 Dec 2026). Programs they are
-  already on, or have been asked about, always show, wherever they are;
+  which only part-timers are planned for (user, 14 Dec 2026). Hatha Yoga programs
+  show only to Hatha Yoga teachers — and to every one of them in the region,
+  wherever they live, because Hatha Yoga teachers travel (user, 14 Dec 2026).
+  Programs they are already on, or have been asked about, always show;
 - **their days away**, each stretch with its reason.
 
 What they can do here is say no, never yes: "I can't do this one" on a program, and
@@ -29,6 +31,7 @@ from datetime import date, timedelta
 from django.utils import timezone
 
 from . import dates
+from .models.access import HY_CATEGORY
 from .models import (
     Assignment,
     CalendarDay,
@@ -88,20 +91,23 @@ class Fit:
     others: set
     languages: set
     newly: bool
+    hatha_yoga: bool = False
 
     @classmethod
     def of(cls, teacher):
-        rank, others = 0, set()
+        rank, others, hatha_yoga = 0, set(), False
         for training in teacher.trainings.all():
             if training.kind == Training.Kind.LADDER:
                 rank = max(rank, training.rank or 0)
             else:
                 others.add(training.pk)
+                hatha_yoga = hatha_yoga or training.kind == Training.Kind.HY
         return cls(
             rank=rank,
             others=others,
             languages=set(teacher.languages.values_list("pk", flat=True)),
             newly=teacher.is_newly_trained(),
+            hatha_yoga=hatha_yoga,
         )
 
     def seat(self, slot):
@@ -117,6 +123,8 @@ class Fit:
         return True
 
     def program(self, program, slots):
+        if program.is_hatha_yoga and not self.hatha_yoga:
+            return False
         if program.language_id and program.language_id not in self.languages:
             return False
         return any(self.seat(slot) for slot in slots)
@@ -179,11 +187,13 @@ def programs_for(teacher, today=None):
             from .autoplan import rules
 
             found = found.exclude(program_type_id__in=rules.plan_type_ids())
+        if teacher.trainings.filter(kind=Training.Kind.HY).exists():
+            found = found | Program.objects.filter(region_id=region, program_type__category__code=HY_CATEGORY, **span)
     found = found | Program.objects.filter(pk__in=set(mine) | set(asked))
     found = (
         found.exclude(status=Program.Status.CANCELLED)
         .filter(part_of__isnull=True)
-        .select_related("program_type", "centre", "venue", "language")
+        .select_related("program_type__category", "centre", "venue", "language")
         .prefetch_related("teacher_slots__required_training", "teacher_slots__assignments")
         .order_by("start_date", "program_type__name", "pk")
         .distinct()

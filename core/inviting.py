@@ -357,6 +357,8 @@ def blocks(teacher, slot):
         return "serves another region"
     if program.language_id and not teacher.speaks(program.language):
         return f"does not teach in {program.language.name}"
+    if program.is_hatha_yoga and not teacher.is_hatha_yoga_teacher:
+        return "is not a Hatha Yoga teacher"
     if slot.required_training and not teacher.qualifies_for(slot.required_training):
         return f"does not hold {slot.required_training.name}"
     if slot.role in TeacherSlot.NEEDS_EXPERIENCE and teacher.is_newly_trained(on=slot.starts):

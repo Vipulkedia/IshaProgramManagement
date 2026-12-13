@@ -73,6 +73,15 @@
   </div>
 
   <div class="card">
+    <div class="card-head"><h2>Quarter plan</h2><span class="note">full-time teachers, a quarter at a time</span></div>
+    <div class="card-body form-grid">
+      {% include "_field.html" with field=form.quarter_plan_types %}
+      {% include "_field.html" with field=form.quarter_rest_days %}
+      {% include "_field.html" with field=form.quarter_answer_days %}
+    </div>
+  </div>
+
+  <div class="card">
     <div class="card-head"><h2>Yearly targets</h2><span class="note">the same for every part-time Ishanga in the region</span></div>
     <div class="card-body form-grid">
       {% include "_field.html" with field=form.in_person_target %}

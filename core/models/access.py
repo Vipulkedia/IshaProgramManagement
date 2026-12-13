@@ -37,6 +37,10 @@ DELETE = "delete"
 LOCAL = "local"  # a centre representative's own details: venue, coordinators, timings
 NURTURE = "nurture"  # Ishangas as people: notes, active or not, marked experienced
 ADMIN = "admin"  # settings, logins, the message log, the back office
+# The Hatha Yoga category's code. Its programs are staffed apart, by the HY staffing
+# coordinator, and only Hatha Yoga teachers see or take them (user, 14 Dec 2026).
+HY_CATEGORY = "HY"
+
 PTPLAN = "ptplan"  # the part-time plan: build, send, its rules and its Today rows
 
 
@@ -44,6 +48,7 @@ class Login(models.Model):
     class Role(models.TextChoices):
         ADMIN = "admin", "Admin"
         STAFFING = "staffing", "Staffing coordinator"
+        HY_STAFFING = "hy_staffing", "HY staffing coordinator"
         CENTRE_REP = "centre_rep", "Centre representative"
         NURTURING = "nurturing", "Ishanga nurturing coordinator"
         PT_SCHEDULING = "pt_scheduling", "PT scheduling coordinator"
@@ -53,7 +58,7 @@ class Login(models.Model):
     # The roles whose regions are ticked on the login itself. A centre representative's
     # comes from their centre and a teacher's from the region they serve; an admin has
     # every region.
-    TICKED_REGIONS = {"staffing", "nurturing", "pt_scheduling", "custom"}
+    TICKED_REGIONS = {"staffing", "hy_staffing", "nurturing", "pt_scheduling", "custom"}
 
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="login"
@@ -157,7 +162,7 @@ class Login(models.Model):
         if self.role == self.Role.PT_SCHEDULING:
             # Creates the part-time programs and staffs them (decided 11 Dec 2026).
             return {VIEW, ADD, EDIT, STAFF, PTPLAN}
-        if self.role == self.Role.STAFFING:
+        if self.role in {self.Role.STAFFING, self.Role.HY_STAFFING}:
             return {VIEW, STAFF}
         if self.role == self.Role.CENTRE_REP:
             return {VIEW, LOCAL}
@@ -213,7 +218,7 @@ class Login(models.Model):
         """The centres this login is held to, or None for every centre."""
         if self.role == self.Role.CENTRE_REP:
             return set(self.person.centre_roles.values_list("centre_id", flat=True))
-        if self.role in {self.Role.STAFFING, self.Role.PT_SCHEDULING, self.Role.CUSTOM} and self.pk:
+        if self.role in {self.Role.STAFFING, self.Role.HY_STAFFING, self.Role.PT_SCHEDULING, self.Role.CUSTOM} and self.pk:
             ids = set(self.centres.values_list("pk", flat=True))
             return ids or None
         return None
@@ -223,8 +228,20 @@ class Login(models.Model):
 
         A PT scheduling coordinator with none ticked is held to the part-time plan's own
         types — Monthly Satsang, Practice Correction, Ekadashi Sadhana.
+
+        Hatha Yoga is staffed apart (user, 14 Dec 2026): an HY staffing coordinator with
+        none ticked has every Hatha Yoga type, and a staffing coordinator with none
+        ticked has every type *but* Hatha Yoga.
         """
-        if self.role in {self.Role.STAFFING, self.Role.CUSTOM} and self.pk:
+        from .catalog import ProgramType
+
+        if self.role == self.Role.HY_STAFFING:
+            ids = set(self.program_types.values_list("pk", flat=True)) if self.pk else set()
+            return ids or set(ProgramType.objects.filter(category__code=HY_CATEGORY).values_list("pk", flat=True))
+        if self.role == self.Role.STAFFING:
+            ids = set(self.program_types.values_list("pk", flat=True)) if self.pk else set()
+            return ids or set(ProgramType.objects.exclude(category__code=HY_CATEGORY).values_list("pk", flat=True))
+        if self.role == self.Role.CUSTOM and self.pk:
             ids = set(self.program_types.values_list("pk", flat=True))
             return ids or None
         if self.role == self.Role.PT_SCHEDULING:

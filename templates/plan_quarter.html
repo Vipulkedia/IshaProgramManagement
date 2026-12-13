@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Quarter plan{% if label %} · {{ label }}{% endif %} — Program Management{% endblock %}
+
+{% block content %}
+{% include "_plan_switch.html" %}
+{% if no_region %}
+  <div class="empty">You have no region to plan. Ask an admin to tick one on your login.</div>
+{% else %}
+<div class="page-head">
+  <h1>Quarter plan &middot; {{ label }}</h1>
+  <p>Full-time teachers, a quarter at a time: {{ types|default:"no program types set" }}, Conducting seats. The system suggests; you adjust; nobody hears anything until you press Send.</p>
+  <nav class="tc-tabs" aria-label="Quarters">
+    {% for q, name in quarters %}
+      <a class="tc-tab{% if q == first %} is-current{% endif %}" href="?q={{ q|date:'Y-m' }}&amp;region={{ region.pk }}"{% if q == first %} aria-current="page"{% endif %}>{{ name }}</a>
+    {% endfor %}
+  </nav>
+  {% if regions|length > 1 %}
+    <form method="get" class="inline-form" style="margin-top:10px">
+      <input type="hidden" name="q" value="{{ first|date:'Y-m' }}">
+      <select name="region" onchange="this.form.submit()">
+        {% for r in regions %}<option value="{{ r.pk }}"{% if r.pk == region.pk %} selected{% endif %}>{{ r.name }}</option>{% endfor %}
+      </select>
+    </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>Steps</h2><span class="note">about twelve weeks before the quarter begins</span></div>
+  <ol class="qp-steps">
+    <li>
+      <div><strong>Ask for days away.</strong> One message to every full-time teacher: please mark the days you can't teach, days in other regions too.
+        {% if asked_for_dates %}<span class="sub">Asked on {{ asked_for_dates.queued_at|date:"j M Y" }}.</span>{% endif %}</div>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="ask"><input type="hidden" name="q" value="{{ first|date:'Y-m' }}"><input type="hidden" name="region" value="{{ region.pk }}">
+        <button class="btn btn-small" type="submit">{% if asked_for_dates %}Ask again{% else %}Ask them{% endif %}</button></form>
+    </li>
+    <li>
+      <div><strong>Suggest a quarter plan.</strong> Drafts every empty seat at once: hardest seats first, each to whoever has the fewest days this quarter, with at least {{ rest_days }} days' rest between one person's programs where possible.</div>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="suggest"><input type="hidden" name="q" value="{{ first|date:'Y-m' }}"><input type="hidden" name="region" value="{{ region.pk }}">
+        <button class="btn btn-small" type="submit">Suggest a quarter plan</button></form>
+    </li>
+    <li>
+      <div><strong>Adjust.</strong> Tap a seat below to change who is in it. Each teacher's days are counted underneath.</div>
+    </li>
+    <li>
+      <div><strong>Send.</strong> Each teacher gets one message with all their programs: yes to all, or one by one.</div>
+      {% if drafts %}
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="send"><input type="hidden" name="q" value="{{ first|date:'Y-m' }}"><input type="hidden" name="region" value="{{ region.pk }}">
+          <button class="btn btn-small btn-primary" type="submit">Send {{ drafts }} draft{{ drafts|pluralize }}</button></form>
+      {% else %}<span class="sub">No drafts to send.</span>{% endif %}
+    </li>
+  </ol>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>Programs</h2><span class="note">{{ rows|length }} in {{ label }}</span></div>
+  {% if rows %}
+    <div class="table-wrap">
+      <table class="plan-table">
+        <thead><tr><th>Date</th><th>Program</th><th>Where</th><th>Conducting</th></tr></thead>
+        <tbody>
+          {% for row in rows %}
+            {% with program=row.program %}
+              <tr>
+                <td class="nowrap">{{ program.start_date|date:"D j M" }}{% if program.end_date != program.start_date %} &ndash; {{ program.end_date|date:"j M" }}{% endif %}</td>
+                <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a></td>
+                <td>{{ program.centre.name|default:"Online" }}{% if program.language %}<span class="sub">{{ program.language.name }}</span>{% endif %}</td>
+                <td>
+                  <div class="seats">
+                    {% for seat in row.seats %}
+                      <a class="seat seat-{{ seat.state }}" href="{% url 'slot_detail' seat.slot.pk %}" data-pick="{% url 'slot_pick' seat.slot.pk %}" title="{{ seat.label }}">
+                        <span class="seat-dot">{% if seat.who %}{{ seat.who.person.full_name|slice:":1" }}{% endif %}</span>
+                        <span class="seat-text">
+                          <span class="seat-role">{{ seat.label }}</span>
+                          <span class="seat-who">{% if seat.who %}{{ seat.who.person.full_name }}{% else %}nobody yet{% endif %}</span>
+                        </span>
+                      </a>
+                      {% if seat.why %}<span class="sub">{{ seat.why }}</span>{% endif %}
+                    {% empty %}<span class="sub">no Conducting seat</span>{% endfor %}
+                  </div>
+                </td>
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">No {{ types }} programs in {{ label }} that you look after.</div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>Full-time teachers</h2><span class="note">everything they hold or are drafted for this quarter; days counted</span></div>
+  {% if teachers %}
+    <div class="table-wrap">
+      <table class="qp-grid">
+        <thead><tr><th>Teacher</th>{% for m in months %}<th>{{ m|date:"F" }}</th>{% endfor %}<th class="num">Days</th><th class="num">Away</th></tr></thead>
+        <tbody>
+          {% for row in teachers %}
+            <tr>
+              <td><a class="row-link" href="{% url 'teacher_detail' row.teacher.pk %}">{{ row.teacher.person.full_name }}</a></td>
+              {% for month in row.months %}
+                <td>
+                  {% for program, state in month %}
+                    <span class="qp-chip qp-{{ state }}" title="{{ state }}">{{ program.type_label }} &middot; {{ program.centre.name|default:"Online" }} &middot; {{ program.start_date|date:"j M" }}</span>
+                  {% empty %}<span class="sub">&mdash;</span>{% endfor %}
+                </td>
+              {% endfor %}
+              <td class="num"><strong>{{ row.days }}</strong></td>
+              <td class="num">{% if row.away %}{{ row.away }}{% else %}&mdash;{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="legend"><span class="qp-chip qp-confirmed">Confirmed</span> <span class="qp-chip qp-asked">Asked</span> <span class="qp-chip qp-draft">Draft — not sent</span></p>
+  {% else %}
+    <div class="empty">No full-time teachers who could take these programs.</div>
+  {% endif %}
+</div>
+{% include "_seat_picker.html" %}
+{% endif %}
+{% endblock %}

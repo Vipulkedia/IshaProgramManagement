@@ -59,7 +59,7 @@ A trained volunteer who conducts non-Hatha-Yoga Programs. Holds a set of Trainin
 _Avoid_: Non-HY teacher, Sewaka (see open question), instructor
 
 **Hatha Yoga Teacher (HYT)**:
-A certified teacher for Hatha Yoga Programs. Certification is binary — any HYT can conduct any HY Program, with no levels. 15 serve the region, several based outside it. A person may be both an HYT and an Ishanga.
+A certified teacher for Hatha Yoga Programs. Certification is binary — any HYT can conduct any HY Program, with no levels. 15 serve the region, several based outside it. A person may be both an HYT and an Ishanga. Only HYTs see Hatha Yoga Programs or can be placed on them, whatever a seat's own training says, and every HYT sees every HY Program in the Region, wherever they live (decided 14 Dec 2026). HY is staffed apart, by the **HY Staffing Coordinator**.
 _Avoid_: HY Ishanga, HY level
 
 **Teacher**:
@@ -123,7 +123,7 @@ The Role that does everything, in every Region: every Program, the back office, 
 _Avoid_: Regional coordinator, data steward, superuser
 
 **Staffing Coordinator**:
-The Role that picks teachers, sends Invitations and follows them up, for the Regions, Program Types and Centres they are given. Told by email when an Invitation is declined or runs out.
+The Role that picks teachers, sends Invitations and follows them up, for the Regions, Program Types and Centres they are given — every type but Hatha Yoga when none are ticked, since HY has its own HY Staffing Coordinator. Told by email when an Invitation is declined or runs out.
 _Avoid_: Allocator, scheduler
 
 **Yearly Target**:
@@ -143,6 +143,17 @@ What a Conducting or Supporting part-time Ishanga shares after a program. Each P
 
 **Monthly Schedule**:
 One message per centre to its representatives: every program at the centre that month, with the people **confirmed** on it — never a draft or a request still waiting. Sent by staffing from Programs → Monthly schedule for centres.
+
+**HY Staffing Coordinator**:
+The Role that staffs Hatha Yoga Programs, and only those, in their Regions (14 Dec 2026). The same powers as a Staffing Coordinator; told about HY declines and silences instead of them. A Staffing Coordinator with no Program Types ticked now covers every type *except* Hatha Yoga.
+_Avoid_: HY coordinator (ambiguous with centre roles)
+
+**Quarter Plan**:
+The staffing coordinator's plan for **full-time** teachers, one financial quarter at a time (April–June, July–September, October–December, January–March), on Plan → Quarter (built 14 Dec 2026). It covers the Conducting seats of the types in the rule `quarter-plan-types` — IE 4D to start. Five steps: **ask** full-timers to mark days away; **suggest** — every empty seat drafted at once, the seats with fewest people free first, each to whoever has the fewest days that quarter, with `quarter-rest-days` (7) between one person's programs unless nobody rested is free; **adjust**; **send** — one message per teacher; **answers**. Suggested, never automatic: nobody hears anything until Send.
+_Avoid_: Roster, auto-schedule (that is the Part-time Plan)
+
+**Quarter Bundle**:
+One teacher's requests from a Quarter Plan, sent as one message with one link: "Yes to all", or one by one. Each request is still its own Invitation, so reminders, briefs, Today and pull-outs work as for any other. Bundled requests never run out; they are nudged together on the usual days, and still unanswered after `quarter-answer-days` (7) the coordinators are told once for the whole bundle.
 
 **PT Scheduling Coordinator**:
 The Role that runs the **Part-time Plan** for one Region: builds and sends each month, answers Said-no and at-risk alerts on Today, approves centre swaps, and keeps the part-time rules. Sees only the plan's three Program Types (Monthly Satsang, Practice Correction, Ekadashi Sadhana).

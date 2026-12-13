@@ -646,6 +646,86 @@ for _spec in (
     for _word, _meaning in COMMON_WORDS.items():
         _spec["words"].setdefault(_word, _meaning)
 
+# The quarter plan for full-time teachers (core/quarterplan.py, 14 Dec 2026).
+QUARTER_WORDS = {
+    "quarter": "The quarter, e.g. April–June 2027",
+    "link": "The link to open",
+}
+
+MESSAGES["quarter_dates"] = {
+    "label": "Quarter plan: please mark your days away",
+    "audience": "Full-time teachers, before their quarter is planned",
+    "words": {**PERSON_WORDS, **QUARTER_WORDS},
+    EMAIL: (
+        "Your days away for {quarter}",
+        "Namaskaram {name},\n\n"
+        "We are about to plan {quarter}. Please mark the days you cannot teach — "
+        "including days you are in another region — on your calendar:\n{link}\n\n"
+        "You can also say \"I can't do this one\" on any program there.\n\n" + SIGNATURE,
+    ),
+    CHAT: (
+        "",
+        "🗓️ Namaskaram {name}, we are planning {quarter}.\n"
+        "Please mark the days you can't teach (days in other regions too) on your calendar.",
+    ),
+}
+
+MESSAGES["quarter_plan"] = {
+    "label": "Quarter plan: your programs",
+    "audience": "A full-time teacher, with every program planned for them in the quarter",
+    "words": {
+        **PERSON_WORDS,
+        **QUARTER_WORDS,
+        "count": "How many programs, e.g. 2 programs",
+        "programs": "The programs, one a line: IE 4D, Noida, 8–11 Apr",
+    },
+    EMAIL: (
+        "Your {quarter} plan: {count}",
+        "Namaskaram {name},\n\n"
+        "Here is your plan for {quarter}:\n{programs}\n\n"
+        "Please say yes to all of them, or go through them one by one:\n{link}\n\n" + SIGNATURE,
+    ),
+    CHAT: (
+        "",
+        "🙏 Namaskaram {name}, your {quarter} plan: {count}\n\n{programs}\n\n"
+        "Accept all, or go through them one by one.",
+    ),
+}
+
+MESSAGES["quarter_nudge"] = {
+    "label": "Quarter plan: please answer",
+    "audience": "A full-time teacher who has not answered their quarter plan",
+    "words": {**PERSON_WORDS, **QUARTER_WORDS, "count": "How many are still waiting, e.g. 2 programs"},
+    EMAIL: (
+        "Please answer: your {quarter} plan",
+        "Namaskaram {name},\n\n"
+        "{count} in your {quarter} plan still need your answer:\n{link}\n\n" + SIGNATURE,
+    ),
+    CHAT: ("", "🔔 Namaskaram {name}, {count} in your {quarter} plan still need your answer."),
+}
+
+MESSAGES["quarter_at_risk"] = {
+    "label": "Quarter plan: no answer yet",
+    "audience": "Staffing coordinators, by email, once a quarter plan has waited a week",
+    "words": {
+        "name": "The coordinator's name",
+        **QUARTER_WORDS,
+        "teacher": "The teacher who has not answered",
+        "count": "How many programs are waiting",
+        "days_waiting": "How many days it has been",
+    },
+    EMAIL: (
+        "No answer yet: {teacher}, {quarter} plan",
+        "{teacher} has not answered {count} in their {quarter} plan after {days_waiting} days. "
+        "A phone call may help, or plan somebody else from the quarter plan:\n{link}\n\n" + SIGNATURE,
+    ),
+    CHAT: ("", "⏳ {teacher} has not answered {count} in their {quarter} plan for {days_waiting} days."),
+}
+
+for _kind in ("quarter_dates", "quarter_plan", "quarter_nudge", "quarter_at_risk"):
+    for _word, _meaning in COMMON_WORDS.items():
+        MESSAGES[_kind]["words"].setdefault(_word, _meaning)
+
 KIND_CHOICES = [(kind, spec["label"]) for kind, spec in MESSAGES.items()]
 
 WORD = re.compile(r"\{(\w+)\}")
@@ -795,6 +875,7 @@ def sample_context(kind):
         "milestone": "Venue confirmation",
         "programs": "• 14 Nov 2026 — Sadhana Support, Noida\n• 21 Nov 2026 — Sadhana Support, Gurugram",
         "count": "2",
+        "quarter": "April–June 2027",
         "months": "3",
         "urgency": "is due in 7 days",
         "due_date": "07 Nov 2026",

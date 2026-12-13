@@ -130,6 +130,14 @@ class Program(models.Model):
         return (self.end_date - self.start_date).days + 1
 
     @property
+    def is_hatha_yoga(self):
+        """A Hatha Yoga program: only Hatha Yoga teachers see it or take it, whatever its
+        seats say, and the HY staffing coordinator staffs it (user, 14 Dec 2026)."""
+        from .access import HY_CATEGORY
+
+        return self.program_type.category.code == HY_CATEGORY
+
+    @property
     def filled_slot_count(self):
         """Slots holding a live assignment.
 
@@ -342,7 +350,8 @@ class TeacherSlot(models.Model):
         return assignment.teacher if assignment else None
 
     def eligible_teachers(self):
-        """Teachers passing the hard gates: region, training and language.
+        """Teachers passing the hard gates: region, training and language — and for a
+        Hatha Yoga program, being a Hatha Yoga teacher, whatever the seat says.
 
         Region is a gate because full-time teachers are posted to one region at a time,
         and a coordinator here should not have to scroll past everybody serving
@@ -363,6 +372,8 @@ class TeacherSlot(models.Model):
         if self.program.language_id:
             candidates = candidates.filter(languages=self.program.language_id)
         candidates = candidates.distinct()
+        if self.program.is_hatha_yoga:
+            candidates = candidates.filter(trainings__kind="hy").distinct()
         if self.required_training is not None:
             candidates = [t for t in candidates if t.qualifies_for(self.required_training)]
         if self.role in self.NEEDS_EXPERIENCE:

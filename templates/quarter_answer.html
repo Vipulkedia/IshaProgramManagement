@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Your {{ label }} plan — Isha{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Your {{ label }} plan</h1>
+  <p>Namaskaram {{ bundle.teacher.person.full_name }}. Here is what we have planned for you. Say yes to all, or go through them one by one.</p>
+</div>
+
+{% if waiting|length > 1 %}
+  <div class="card">
+    <div class="card-body">
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="all">
+        <button class="btn btn-primary" type="submit">Yes to all {{ waiting|length }}</button>
+        <span class="muted">or answer each one below.</span>
+      </form>
+    </div>
+  </div>
+{% endif %}
+
+<div class="card">
+  <ul class="tc-list">
+    {% for invitation in invitations %}
+      {% with program=invitation.teacher_slot.program %}
+      <li class="tc-row {% if invitation.status == 'accepted' %}state-on{% elif invitation.status == 'pending' %}state-asked{% endif %}">
+        <div class="tc-row-main">
+          <span class="tc-when">{{ program.start_date|date:"D j M Y" }}{% if program.end_date != program.start_date %} &ndash; {{ program.end_date|date:"D j M" }}{% endif %}</span>
+          <strong>{{ program.type_label }}</strong>
+          <span class="sub">{{ program.centre.name|default:"Online" }}{% if program.language %} &middot; {{ program.language.name }}{% endif %} &middot; {{ invitation.teacher_slot.get_role_display }}</span>
+        </div>
+        <div class="tc-row-act">
+          {% if invitation.status == 'pending' %}
+            <form method="post" class="inline-form">
+              {% csrf_token %}<input type="hidden" name="action" value="yes"><input type="hidden" name="invitation" value="{{ invitation.pk }}">
+              <button class="btn btn-small btn-primary" type="submit">Yes</button>
+            </form>
+            <details class="tc-optout">
+              <summary class="btn btn-small">I can't</summary>
+              <form method="post">
+                {% csrf_token %}<input type="hidden" name="action" value="no"><input type="hidden" name="invitation" value="{{ invitation.pk }}">
+                <label for="why-{{ invitation.pk }}">Why? A few words is enough.</label>
+                <input id="why-{{ invitation.pk }}" type="text" name="reason" maxlength="300" required>
+                <button class="btn btn-small" type="submit">Send</button>
+              </form>
+            </details>
+          {% elif invitation.status == 'accepted' %}
+            <span class="pill status-staffed">Yes &mdash; confirmed</span>
+          {% elif invitation.status == 'declined' %}
+            <span class="pill pill-quiet">You said you can't{% if invitation.reason %}: &ldquo;{{ invitation.reason }}&rdquo;{% endif %}</span>
+          {% else %}
+            <span class="pill pill-quiet">{{ invitation.get_status_display }}</span>
+          {% endif %}
+        </div>
+      </li>
+      {% endwith %}
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

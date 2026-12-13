@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_plan
+from . import views, views_plan, views_quarter
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -37,6 +37,7 @@ urlpatterns = [
     path("plan/suggest/", views.plan_suggest, name="plan_suggest"),
     path("plan/jobs/", views.plan_jobs, name="plan_jobs"),
     path("plan/year/", views.plan_year, name="plan_year"),
+    path("plan/quarter/", views_quarter.plan_quarter, name="plan_quarter"),
     path("plan/centres/", views.plan_centres, name="plan_centres"),
     path("plan/centres/<int:pk>/add/", views.centre_add, name="centre_add"),
     path("plan/programs/<int:pk>/pick/", views.program_pick, name="program_pick"),
@@ -86,6 +87,7 @@ urlpatterns = [
     # Kept on its own prefix so it can never be shadowed by the coordinator routes above.
     path("reply/<str:token>/centre/", views_plan.centre_change, name="centre_change"),
     path("swap/<str:token>/", views_plan.swap_answer, name="swap_answer"),
+    path("quarter/<str:token>/", views_quarter.quarter_answer, name="quarter_answer"),
     path(
         "reply/<str:token>/<str:decision>/",
         views.invitation_response,

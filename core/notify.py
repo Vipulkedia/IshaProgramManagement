@@ -506,8 +506,9 @@ def queue_invitation_nudges(now=None):
     now = now or timezone.now()
     queued = 0
 
+    # A quarter plan's requests are nudged together, once per bundle (core/quarterplan.py).
     pending = Invitation.objects.filter(
-        status=Invitation.Status.PENDING, sent_at__isnull=False, auto_planned=False
+        status=Invitation.Status.PENDING, sent_at__isnull=False, auto_planned=False, bundle__isnull=True
     ).select_related(
         "teacher__person",
         "teacher_slot",
@@ -678,8 +679,9 @@ def queue_no_reply_alerts(now=None):
     """
     now = now or timezone.now()
     queued = 0
+    # A quarter plan's silent bundles are reported once each, by core/quarterplan.py.
     pending = Invitation.objects.filter(
-        status=Invitation.Status.PENDING, sent_at__isnull=False, auto_planned=False
+        status=Invitation.Status.PENDING, sent_at__isnull=False, auto_planned=False, bundle__isnull=True
     ).select_related(
         "teacher__person",
         "teacher_slot",
@@ -1016,6 +1018,9 @@ def queue_all(today=None):
         "feedback requests and reminders": feedback.queue_reminders(today),
     }
     done.update({f"part-time plan: {k}": v for k, v in autoplan_alerts.run(today).items()})
+    from . import quarterplan
+
+    done.update({f"quarter plan: {k}": v for k, v in quarterplan.run().items()})
     # Last, so that a run which broke part-way is not counted as a day that ran.
     DailyTally.add(DailyTally.SWEEP, today)
     return done
@@ -1089,6 +1094,16 @@ def render(notification):
         Notification.Kind.PT_COORDINATOR,
     }:
         actions = [Action("Open Today", url=channels.site_url("/staffing/"))]
+    elif notification.kind in {Notification.Kind.QUARTER_PLAN, Notification.Kind.QUARTER_NUDGE}:
+        from . import quarterplan
+
+        bundle = quarterplan.bundle_for_notification(notification)
+        if bundle is not None and bundle.open_invitations.exists():
+            actions = [Action("See my programs", url=quarterplan.bundle_link(bundle))]
+    elif notification.kind == Notification.Kind.QUARTER_DATES:
+        actions = [Action("Open my calendar", url=channels.site_url("/my/calendar/"))]
+    elif notification.kind == Notification.Kind.QUARTER_AT_RISK:
+        actions = [Action("Open the quarter plan", url=channels.site_url("/plan/quarter/"))]
     elif notification.kind == Notification.Kind.FEEDBACK and notification.program_id:
         from .models import Feedback
 

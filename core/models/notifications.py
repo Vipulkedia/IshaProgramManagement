@@ -43,6 +43,10 @@ class Notification(models.Model):
         PT_SWAP_ASK = "pt_swap_ask", "Part-time plan: can you swap centres?"
         PT_CENTRE_ANSWER = "pt_centre_answer", "Part-time plan: your centre change"
         PT_COORDINATOR = "pt_coordinator", "Part-time plan: for the coordinator"
+        QUARTER_DATES = "quarter_dates", "Quarter plan: please mark your days away"
+        QUARTER_PLAN = "quarter_plan", "Quarter plan: your programs"
+        QUARTER_NUDGE = "quarter_nudge", "Quarter plan: please answer"
+        QUARTER_AT_RISK = "quarter_at_risk", "Quarter plan: no answer yet"
 
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"

@@ -51,7 +51,7 @@ from .programs import (
     SupportJob,
     TeacherSlot,
 )
-from .workflow import Assignment, Invitation, ProgramOptOut, ShortlistEntry, StaffingEvent
+from .workflow import Assignment, Invitation, ProgramOptOut, QuarterBundle, ShortlistEntry, StaffingEvent
 
 __all__ = [
     "Assignment",
@@ -68,6 +68,7 @@ __all__ = [
     "HandMessage",
     "Invitation",
     "ProgramOptOut",
+    "QuarterBundle",
     "JobKind",
     "Language",
     "Login",

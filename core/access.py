@@ -238,6 +238,7 @@ def staffing_audience(program):
     logins = Login.objects.filter(
         Q(role=Login.Role.ADMIN)
         | Q(role=Login.Role.STAFFING)
+        | Q(role=Login.Role.HY_STAFFING)
         | Q(role=Login.Role.PT_SCHEDULING)
         | Q(role=Login.Role.CUSTOM, can_edit=True),
         person__isnull=False,

@@ -111,6 +111,16 @@ class Invitation(models.Model):
         blank=True,
         help_text="Still unanswered at the confirm-by date. A Yes clears it; a No works like any No.",
     )
+    # The quarter plan (core/quarterplan.py): every request in one teacher's quarter is
+    # sent as one message, and answered on one page. Each is still its own invitation.
+    bundle = models.ForeignKey(
+        "core.QuarterBundle",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="invitations",
+        help_text="Sent with the rest of this teacher's quarter, in one message.",
+    )
 
     class Meta:
         ordering = ["-sent_at"]
@@ -297,6 +307,40 @@ class Assignment(models.Model):
                 "is_emergency",
             ]
         )
+
+
+class QuarterBundle(models.Model):
+    """One full-time teacher's quarter, sent as one message (14 Dec 2026).
+
+    The quarter plan drafts a quarter's seats at once; Send turns each teacher's drafts
+    into requests together and sends them one message — "Your April–June plan: two
+    programs" — with one link. On that page they say yes to all, or go through them one
+    by one. The requests never run out: still unanswered after a week, the coordinators
+    are told once, for the whole bundle.
+    """
+
+    teacher = models.ForeignKey("core.Teacher", on_delete=models.CASCADE, related_name="quarter_bundles")
+    region = models.ForeignKey("core.Region", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    first = models.DateField(help_text="The first day of the quarter: 1 April, 1 July, 1 October or 1 January.")
+    token = models.CharField(max_length=64, unique=True, editable=False)
+    sent_at = models.DateTimeField(default=timezone.now)
+    sent_by = models.ForeignKey("core.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    at_risk_at = models.DateTimeField(null=True, blank=True, help_text="When the coordinators were told it has gone unanswered.")
+
+    class Meta:
+        ordering = ["-sent_at"]
+
+    def __str__(self):
+        return f"{self.teacher}: quarter from {self.first:%b %Y}"
+
+    def save(self, *args, **kwargs):
+        if not self.token:
+            self.token = secrets.token_urlsafe(32)
+        super().save(*args, **kwargs)
+
+    @property
+    def open_invitations(self):
+        return self.invitations.filter(status=Invitation.Status.PENDING)
 
 
 class ProgramOptOut(models.Model):

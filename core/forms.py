@@ -295,6 +295,18 @@ class SettingsForm(forms.Form):
         min_value=1, max_value=30,
         label="Tell staffing when a request has had no answer for (days)",
     )
+    quarter_plan_types = forms.CharField(
+        max_length=200, required=False,
+        label="Quarter plan: program types it drafts (names, separated by commas)",
+    )
+    quarter_rest_days = forms.IntegerField(
+        min_value=0, max_value=60, required=False,
+        label="Quarter plan: days of rest between one person's programs",
+    )
+    quarter_answer_days = forms.IntegerField(
+        min_value=1, max_value=60, required=False,
+        label="Quarter plan: tell staffing when a teacher has not answered for (days)",
+    )
     emergency_window_days = forms.IntegerField(
         min_value=0, max_value=30,
         label="A teacher pulling out this many days before a program, or closer, is an emergency",
@@ -332,6 +344,9 @@ class SettingsForm(forms.Form):
         "venue_reminder_urgent_within_days": "venue-reminder-urgent-within-days",
         "no_reply_alert_days": "no-reply-alert-days",
         "emergency_window_days": "emergency-window-days",
+        "quarter_plan_types": "quarter-plan-types",
+        "quarter_rest_days": "quarter-rest-days",
+        "quarter_answer_days": "quarter-answer-days",
         "in_person_target": "in-person-target",
         "in_person_period": "in-person-period",
         "online_target_per_month": "online-target-per-month",
@@ -341,6 +356,8 @@ class SettingsForm(forms.Form):
     def current(cls, region=None):
         """The form's starting values: the shared ones, or what one region works to."""
         initial = {field: Setting.get(key, "", region=region) for field, key in cls.KEYS.items()}
+        for field, default in (("quarter_plan_types", "IE 4D"), ("quarter_rest_days", "7"), ("quarter_answer_days", "7")):
+            initial[field] = initial[field] or default
         initial["program_reminders_on"] = Setting.get_bool("program-reminders-on", True, region=region)
         initial["count_observing"] = Setting.get_bool("count-observing", True, region=region)
         lead = Setting.get_int("brief-lead-days", 0, region=region)
@@ -350,6 +367,18 @@ class SettingsForm(forms.Form):
 
     def clean_program_reminder_days(self):
         return day_list(self.cleaned_data["program_reminder_days"])
+
+    # Left empty, the quarter plan's rules keep their usual values.
+    def clean_quarter_plan_types(self):
+        return (self.cleaned_data.get("quarter_plan_types") or "").strip() or "IE 4D"
+
+    def clean_quarter_rest_days(self):
+        value = self.cleaned_data.get("quarter_rest_days")
+        return 7 if value is None else value
+
+    def clean_quarter_answer_days(self):
+        value = self.cleaned_data.get("quarter_answer_days")
+        return 7 if value is None else value
 
     def clean_invitation_nudge_days(self):
         return day_list(self.cleaned_data["invitation_nudge_days"])

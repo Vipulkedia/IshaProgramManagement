@@ -134,6 +134,9 @@ SETTINGS = [
     ("draft-or-ask-days", "14", "Placing somebody on a program this many days away or closer asks them at once; further out it is a draft until Send"),
     ("no-reply-alert-days", "5", "Tell staffing when a request has had no answer for this many days"),
     ("emergency-window-days", "7", "A teacher pulling out this many days before a program, or closer, is an emergency"),
+    ("quarter-plan-types", "IE 4D", "The quarter plan for full-time teachers drafts the Conducting seats of these program types, names separated by commas"),
+    ("quarter-rest-days", "7", "The quarter plan leaves at least this many days between one person's programs, unless nobody rested is free"),
+    ("quarter-answer-days", "7", "Tell staffing when a teacher has not answered their quarter plan for this many days"),
     ("brief-lead-days", "0", "Circulate the program brief this many days before a program starts. 0 means never automatically — briefs then go out only when somebody presses Circulate. Set it to 7 to match the region's own habit"),
 ]
 

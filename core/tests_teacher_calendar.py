@@ -58,6 +58,18 @@ class WhoSeesWhatTests(CalendarFixture):
         self.teacher.save()
         self.assertEqual(set(self.shown(self.teacher)), {self.program, self.far})
 
+    def test_a_full_timer_does_not_see_the_part_time_plans_programs(self):
+        from core.autoplan import rules
+
+        satsang = models.ProgramType.objects.create(category=self.category, name=rules.get(f"pt-type-{rules.SATSANG}"))
+        models.Program.objects.filter(pk=self.far.pk).update(program_type=satsang)
+        self.teacher.commitment = models.Teacher.Commitment.FULL_TIME
+        self.teacher.serving_region = self.region
+        self.teacher.save()
+        self.assertEqual(set(self.shown(self.teacher)), {self.program})
+        inviting.send_invitation(self.far.teacher_slots.get(), self.teacher)
+        self.assertIn(self.far, self.shown(self.teacher), "unless they are asked or on it")
+
     def test_a_program_they_are_on_is_shown_wherever_it_is(self):
         slot = self.far.teacher_slots.get()
         invitation = inviting.send_invitation(slot, self.teacher)

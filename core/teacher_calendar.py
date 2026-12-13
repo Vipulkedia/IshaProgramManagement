@@ -7,8 +7,10 @@ Every teacher, part time and full time, sees on one page:
 - **the programs they could take** — in their region, with a seat their trainings and
   languages fit. A part-time teacher sees their own area only: their home centre and
   the centres near it (their own list if they have one, else their centre's), and the
-  Online centre. A full-time teacher sees the whole region. Programs they are already
-  on, or have been asked about, always show, wherever they are;
+  Online centre. A full-time teacher sees the whole region, but not the part-time
+  plan's three programs (Monthly Satsang, Practice Correction, Ekadashi Sadhana),
+  which only part-timers are planned for (user, 14 Dec 2026). Programs they are
+  already on, or have been asked about, always show, wherever they are;
 - **their days away**, each stretch with its reason.
 
 What they can do here is say no, never yes: "I can't do this one" on a program, and
@@ -173,6 +175,10 @@ def programs_for(teacher, today=None):
         if centres is not None:
             # Online has no region of its own: every region runs programs there.
             found = found.filter(centre_id__in=centres) | found.filter(centre__region__isnull=True)
+        else:
+            from .autoplan import rules
+
+            found = found.exclude(program_type_id__in=rules.plan_type_ids())
     found = found | Program.objects.filter(pk__in=set(mine) | set(asked))
     found = (
         found.exclude(status=Program.Status.CANCELLED)

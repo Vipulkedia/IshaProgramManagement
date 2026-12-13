@@ -1,12 +1,15 @@
 """Ekadashi dates and festivals, from two public calendars (decided 11 Dec 2026).
 
-1. **Isha's own calendar** — the Ekadashi days, and festival *ranges* such as
-   "Navaratri at Linga Bhairavi, 11–20 Oct".
-2. **Google's "Holidays in India"** — public holidays and observances, 2021–2031.
+1. **Isha's calendar** — a trimmed copy kept in the project,
+   ``data/isha-calendar-trimmed.ics`` (user, 13 Dec 2026): Ekadashi (Vaikuntha
+   Ekadashi too), Amavasya and Purnima Meditation, and Shivaratri. Isha's full online
+   calendar is no longer used.
+2. **Google's "Holidays in India"** — public holidays and observances, 2021–2031,
+   fetched from the web.
 
-Both are fetched as iCalendar files and copied into :class:`~core.models.CalendarDay`,
-replacing what was there, so the plan reads them from the database and never waits on
-the network. If a fetch fails, the last copy stays.
+Both are copied into :class:`~core.models.CalendarDay`, replacing what was there, so the
+plan reads them from the database and never waits on the network. If a calendar cannot
+be read, the last copy stays.
 
 Only a short list of **blocking festivals** matters (the rule ``pt-blocking-festivals``);
 both calendars carry hundreds of entries that do not, like "Linga Snanam". Spelling
@@ -20,6 +23,7 @@ import re
 import urllib.request
 from datetime import date, datetime, timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -29,9 +33,10 @@ from . import rules
 logger = logging.getLogger(__name__)
 
 SOURCES = {
-    CalendarDay.Source.ISHA: "https://calendar.google.com/calendar/ical/ishacalendar%40gmail.com/public/basic.ics",
     CalendarDay.Source.INDIA: "https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics",
 }
+
+ISHA_FILE = settings.BASE_DIR / "data" / "isha-calendar-trimmed.ics"
 
 # Only keep what the plan could ever need: a year back, and as far ahead as given.
 KEEP_BACK_DAYS = 400
@@ -90,6 +95,30 @@ def is_ekadashi(name):
     return "ekadashi" in name.lower()
 
 
+# Isha's calendar, trimmed (user, 13 Dec 2026). These repeat every month or more and the
+# plan never needs them. Kept: Ekadashi, Amavasya Meditation and Purnima Meditation (the
+# real Amavasya and Purnima nights), Shivaratri, Shivanga, and every once-a-year event.
+# Whole names only, so "Yearly Kalabhairava Shanti" and "Kalabhairava Ashtami" stay.
+ISHA_SKIP = [
+    "Linga Snanam",
+    "Sadhguru Sannidhi Pooja",
+    "Pradosham",
+    "Amavasya Offering",
+    "Purnima Offering",
+    "Yantra Pooja",
+    "Linga Bhairavi Procession",
+    "Purnima Pooja",
+    "Pancha Bhuta Kriya",
+    "Kalabhairava Shanti",
+    "Kala Ashtami",
+]
+
+
+def is_skipped(source, name):
+    """Whether this entry is left out of our copy of the calendar."""
+    return source == CalendarDay.Source.ISHA and _plain(name) in {_plain(n) for n in ISHA_SKIP}
+
+
 @transaction.atomic
 def store(source, events, today=None):
     """Replace one source's entries with these. Returns how many were kept."""
@@ -98,7 +127,7 @@ def store(source, events, today=None):
     CalendarDay.objects.filter(source=source).delete()
     rows, seen = [], set()
     for uid, name, start, end in events:
-        if end < oldest or (uid, start) in seen:
+        if end < oldest or (uid, start) in seen or is_skipped(source, name):
             continue
         seen.add((uid, start))
         rows.append(
@@ -111,15 +140,27 @@ def store(source, events, today=None):
     return len(rows)
 
 
+def read_isha_file():
+    return ISHA_FILE.read_text(encoding="utf-8")
+
+
 def fetch(url, timeout=60):
     request = urllib.request.Request(url, headers={"User-Agent": "program-management-calendar/1.0"})
     with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 — fixed https URLs
         return response.read().decode("utf-8", errors="replace")
 
 
-def refresh(today=None, fetcher=fetch):
-    """Fetch both calendars and store them. Returns {source: count, or the error}."""
+def refresh(today=None, fetcher=fetch, reader=read_isha_file):
+    """Read Isha's file and fetch India's holidays, and store them.
+
+    Returns {source: count, or the error}.
+    """
     done = {}
+    try:
+        done[CalendarDay.Source.ISHA] = store(CalendarDay.Source.ISHA, parse(reader()), today)
+    except Exception as error:  # noqa: BLE001 — keep the last copy, say what broke
+        logger.warning("could not read the Isha calendar file: %s", error)
+        done[CalendarDay.Source.ISHA] = f"could not read {ISHA_FILE.name}: {error}"
     for source, url in SOURCES.items():
         try:
             done[source] = store(source, parse(fetcher(url)), today)
@@ -139,11 +180,11 @@ def last_refreshed():
         return None
 
 
-def refresh_if_stale(today=None, fetcher=fetch):
+def refresh_if_stale(today=None, fetcher=fetch, reader=read_isha_file):
     today = today or timezone.localdate()
     last = last_refreshed()
     if last is None or (today - last).days >= STALE_DAYS:
-        return refresh(today, fetcher)
+        return refresh(today, fetcher, reader)
     return {}
 
 
@@ -151,7 +192,7 @@ def refresh_if_stale(today=None, fetcher=fetch):
 
 
 def ekadashi_days(first, last):
-    """The Ekadashi days from ``first`` to ``last``, inclusive, from Isha's calendar."""
+    """The Ekadashi days from ``first`` to ``last``, inclusive, from Isha's calendar file."""
     days = (
         CalendarDay.objects.filter(is_ekadashi=True, start__gte=first, start__lte=last)
         .values_list("start", flat=True)

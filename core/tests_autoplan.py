@@ -171,15 +171,35 @@ class CalendarTests(PlanFixture):
         self.assertTrue(calendar.matches("First Day of Sharad Navratri", "Navratri"))
 
     def test_refresh_stores_ekadashi_and_keeps_the_last_copy_if_a_fetch_fails(self):
-        calendar.refresh(date(2026, 12, 1), fetcher=lambda url: ICS)
+        calendar.refresh(date(2026, 12, 1), fetcher=lambda url: ICS, reader=lambda: ICS)
         self.assertEqual(calendar.ekadashi_days(date(2027, 2, 1), date(2027, 2, 28)), [date(2027, 2, 17)])
 
-        def broken(url):
+        def broken(*args):
             raise OSError("offline")
 
-        done = calendar.refresh(date(2026, 12, 2), fetcher=broken)
+        done = calendar.refresh(date(2026, 12, 2), fetcher=broken, reader=broken)
         self.assertTrue(all(isinstance(v, str) for v in done.values()))
         self.assertEqual(calendar.ekadashi_days(date(2027, 2, 1), date(2027, 2, 28)), [date(2027, 2, 17)])
+
+    def test_isha_comes_from_the_file_and_only_india_is_fetched(self):
+        fetched = []
+        file = ICS.replace("20270217", "20270216")
+        calendar.refresh(date(2026, 12, 1), fetcher=lambda url: fetched.append(url) or ICS, reader=lambda: file)
+        self.assertEqual(len(fetched), 1, "only India's holidays come from the web")
+        self.assertEqual(calendar.ekadashi_days(date(2027, 2, 1), date(2027, 2, 28)), [date(2027, 2, 16)])
+
+    def test_the_real_ekadashi_file_is_there_and_read(self):
+        names = {name for _, name, *_ in calendar.parse(calendar.read_isha_file())}
+        self.assertIn("Ekadashi", names)
+        self.assertIn("Vaikuntha Ekadashi", names)
+
+    def test_isha_calendar_leaves_out_the_monthly_temple_events(self):
+        isha = models.CalendarDay.Source.ISHA
+        self.assertTrue(calendar.is_skipped(isha, "Linga Snanam"))
+        self.assertTrue(calendar.is_skipped(isha, "Purnima Offering"))
+        self.assertFalse(calendar.is_skipped(isha, "Purnima Meditation"))
+        self.assertFalse(calendar.is_skipped(isha, "Yearly Kalabhairava Shanti"), "whole names only")
+        self.assertFalse(calendar.is_skipped(models.CalendarDay.Source.INDIA, "Linga Snanam"))
 
 
 # ---------------------------------------------------------------------------- dates

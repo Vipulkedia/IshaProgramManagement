@@ -23,7 +23,6 @@ from .notifications import (
     Setting,
 )
 from .people import (
-    AvailableDate,
     BlackoutDate,
     CentreCoordinator,
     Language,
@@ -52,11 +51,10 @@ from .programs import (
     SupportJob,
     TeacherSlot,
 )
-from .workflow import Assignment, Invitation, ShortlistEntry, StaffingEvent
+from .workflow import Assignment, Invitation, ProgramOptOut, ShortlistEntry, StaffingEvent
 
 __all__ = [
     "Assignment",
-    "AvailableDate",
     "BlackoutDate",
     "BriefRecipient",
     "CalendarDay",
@@ -69,6 +67,7 @@ __all__ = [
     "Feedback",
     "HandMessage",
     "Invitation",
+    "ProgramOptOut",
     "JobKind",
     "Language",
     "Login",

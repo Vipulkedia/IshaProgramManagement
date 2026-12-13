@@ -37,6 +37,9 @@ SOURCES = {
 }
 
 ISHA_FILE = settings.BASE_DIR / "data" / "isha-calendar-trimmed.ics"
+# IYC's events, shown on every teacher's calendar page (user, 13 Dec 2026). The file is
+# still to come: until it is in ``data/``, there are simply no IYC entries.
+IYC_FILE = settings.BASE_DIR / "data" / "iyc-events.ics"
 
 # Only keep what the plan could ever need: a year back, and as far ahead as given.
 KEEP_BACK_DAYS = 400
@@ -144,16 +147,21 @@ def read_isha_file():
     return ISHA_FILE.read_text(encoding="utf-8")
 
 
+def read_iyc_file():
+    """IYC's calendar file, or None while there is none yet."""
+    return IYC_FILE.read_text(encoding="utf-8") if IYC_FILE.exists() else None
+
+
 def fetch(url, timeout=60):
     request = urllib.request.Request(url, headers={"User-Agent": "program-management-calendar/1.0"})
     with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 — fixed https URLs
         return response.read().decode("utf-8", errors="replace")
 
 
-def refresh(today=None, fetcher=fetch, reader=read_isha_file):
-    """Read Isha's file and fetch India's holidays, and store them.
+def refresh(today=None, fetcher=fetch, reader=read_isha_file, iyc_reader=read_iyc_file):
+    """Read Isha's file and IYC's, fetch India's holidays, and store them.
 
-    Returns {source: count, or the error}.
+    Returns {source: count, or the error}. IYC's is left out while there is no file.
     """
     done = {}
     try:
@@ -161,6 +169,13 @@ def refresh(today=None, fetcher=fetch, reader=read_isha_file):
     except Exception as error:  # noqa: BLE001 — keep the last copy, say what broke
         logger.warning("could not read the Isha calendar file: %s", error)
         done[CalendarDay.Source.ISHA] = f"could not read {ISHA_FILE.name}: {error}"
+    try:
+        text = iyc_reader()
+        if text is not None:
+            done[CalendarDay.Source.IYC] = store(CalendarDay.Source.IYC, parse(text), today)
+    except Exception as error:  # noqa: BLE001 — keep the last copy, say what broke
+        logger.warning("could not read the IYC calendar file: %s", error)
+        done[CalendarDay.Source.IYC] = f"could not read {IYC_FILE.name}: {error}"
     for source, url in SOURCES.items():
         try:
             done[source] = store(source, parse(fetcher(url)), today)
@@ -180,11 +195,11 @@ def last_refreshed():
         return None
 
 
-def refresh_if_stale(today=None, fetcher=fetch, reader=read_isha_file):
+def refresh_if_stale(today=None, fetcher=fetch, reader=read_isha_file, iyc_reader=read_iyc_file):
     today = today or timezone.localdate()
     last = last_refreshed()
     if last is None or (today - last).days >= STALE_DAYS:
-        return refresh(today, fetcher, reader)
+        return refresh(today, fetcher, reader, iyc_reader)
     return {}
 
 

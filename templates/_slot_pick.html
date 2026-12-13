@@ -80,7 +80,7 @@
               {% csrf_token %}
               <input type="hidden" name="teacher" value="{{ row.teacher.pk }}">
               <input type="hidden" name="next" value="{{ back }}">
-              {% if row.blacked_out %}<input type="text" name="reason" required maxlength="300" placeholder="Away — why place them?">{% endif %}
+              {% if row.needs_reason %}<input type="text" name="reason" required maxlength="300" placeholder="{% if row.blacked_out %}Away{% else %}Said they can't{% endif %} — why place them?">{% endif %}
               <button class="btn btn-small btn-primary" type="submit">Place</button>
             </form>
           {% endif %}

@@ -282,6 +282,13 @@ class PickerTests(PlanFixture):
         self.assertEqual(len(filled.short), 1)
         self.assertIn("nobody free", filled.short[0][2])
 
+    def test_somebody_who_said_they_cant_do_it_is_never_planned_for_it(self):
+        away = self.ishanga("Avni Away", self.satsang_rung, self.gurugram)
+        program = self.satsang_at(self.gurugram)
+        models.ProgramOptOut.objects.create(teacher=away, program=program, reason="Exams")
+        picker.fill_month(self.region, self.month, self.today)
+        self.assertFalse(self.conducting(program).invitations.exists())
+
     def test_the_setup_day_counts_as_away_for_a_satsang_ishanga(self):
         away = self.ishanga("Avni Away", self.satsang_rung, self.gurugram)
         program = self.satsang_at(self.gurugram)

@@ -2,7 +2,8 @@
 
 **Hard rules — never broken.** Active and part time; serving the program's region;
 the seat's training; the program's language; not away (for a satsang a Satsang
-Ishanga's setup day counts too); not on anything else those days; the centre is their
+Ishanga's setup day counts too); not said "I can't do this one" about the program;
+not on anything else those days; the centre is their
 home centre or one near it; under every cap. For Ekadashi, a Satsang Ishanga or an
 SPS Ishanga ticked "can do Ekadashi". A newly trained Satsang Ishanga conducts a
 satsang only once they are ready (see :mod:`.people`); nobody newly trained monitors.
@@ -82,6 +83,8 @@ def why_not(profile, program, slot, kind, ekadashi_reach=None):
             return "too far"
     elif program.centre_id not in profile.reach:
         return "too far" if profile.home else "has no home centre"
+    if program.pk in profile.opted_out or program.part_of_id in profile.opted_out:
+        return "said they can't do this one"
     first = program.start_date
     if people.setup_counts(profile.rank, program.program_type):
         first -= timedelta(days=1)

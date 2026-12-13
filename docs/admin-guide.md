@@ -705,7 +705,7 @@ centre.
 |---|---|
 | A **Program** | Its days *and their attendance figures*, its teacher slots *and their assignments*, its milestones, its registration counts |
 | A **Teacher slot** | Its assignments, invitations and shortlist |
-| A **Person** | Their teacher record, trainings, days away and days free |
+| A **Person** | Their teacher record, trainings, days away and programs they said they can't do |
 | A **Centre** | Its coordinator and volunteer records |
 
 **Prefer marking things inactive over deleting them.** Person, Teacher, Centre, Venue,

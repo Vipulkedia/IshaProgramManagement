@@ -26,11 +26,12 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from . import briefing, dates, monitoring, notify, progress, support
+from . import briefing, monitoring, notify, progress, support
 from .models import (
     Assignment,
     BlackoutDate,
     Invitation,
+    ProgramOptOut,
     Setting,
     ShortlistEntry,
     StaffingEvent,
@@ -127,27 +128,13 @@ def is_blacked_out(teacher, program):
     ).exists()
 
 
-# How well a part-time teacher's own dates fit. Full-time teachers are free unless they
-# say otherwise, so for them only a blackout counts and this is always FITS.
-FITS = 0
-NO_DATES_GIVEN = 1
-NOT_ON_FREE_DATES = 2
+def opt_out_for(teacher, program):
+    """The teacher's "I can't do this one" for this program, or None.
 
-
-def date_fit(teacher, program, start=None, end=None):
-    """Whether a part-time teacher has said they are free on these days.
-
-    A part-time teacher who has marked no days at all is still offered, lower down and
-    tagged — missing data must never quietly hide somebody. ``start`` and ``end`` default
-    to the program's; a seat on a support job passes the job's.
+    Saying it about an IE 4D covers the review that comes with it.
     """
-    if teacher.commitment != Teacher.Commitment.PART_TIME:
-        return FITS
-    if not dates.has_given_free_dates(teacher):
-        return NO_DATES_GIVEN
-    if dates.covers(teacher, start or program.start_date, end or program.end_date):
-        return FITS
-    return NOT_ON_FREE_DATES
+    ids = [program.pk] + ([program.part_of_id] if program.part_of_id else [])
+    return ProgramOptOut.objects.filter(teacher=teacher, program_id__in=ids).first()
 
 
 def is_away_for(teacher, slot):
@@ -203,14 +190,14 @@ def assess(teacher, program, slot=None):
     For a seat on an online support job the job's own dates count, nothing clashes, and
     where somebody lives does not matter.
     """
+    opt_out = opt_out_for(teacher, program)
     if slot is not None and slot.support_job_id:
-        short = support.is_short(slot)
         return {
             "teacher": teacher,
             "clashes": False,
             "blacked_out": is_away_for(teacher, slot),
             "held_elsewhere": False,
-            "date_fit": date_fit(teacher, program, slot.starts, slot.ends) if short else FITS,
+            "opted_out": opt_out,
             "locality": ELSEWHERE,
             "is_local": False,
             "is_extra_centre": False,
@@ -226,7 +213,7 @@ def assess(teacher, program, slot=None):
         "clashes": clashes(teacher, program),
         "blacked_out": is_blacked_out(teacher, program),
         "held_elsewhere": held_elsewhere(teacher, program),
-        "date_fit": date_fit(teacher, program),
+        "opted_out": opt_out,
         "locality": where,
         "is_local": where == HOME,
         "is_extra_centre": where == EXTRA_CENTRE,
@@ -242,10 +229,9 @@ def rank_candidates(slot):
     """Eligible teachers, best first, each annotated with why they sit where they do.
 
     Order, most to least important: not already on something those days; not away; not
-    drafted or asked for another program those days; not already placed on or asked
-    about this program; free by their own dates (part-time teachers who gave none come
-    next, then those whose free days miss this program); furthest behind their yearly
-    target; fewest programs this target year (April to March), so work spreads across the roster instead of landing on the same three willing
+    said "I can't do this one" about this program; not drafted or asked for another
+    program those days; not already placed on or asked about this program; furthest
+    behind their yearly target; fewest programs this target year (April to March), so work spreads across the roster instead of landing on the same three willing
     people; home centre, then their extra centres, then everyone else; and name.
     """
     program = slot.program
@@ -255,9 +241,9 @@ def rank_candidates(slot):
         key=lambda row: (
             row["clashes"],
             row["blacked_out"],
+            row["opted_out"] is not None,
             row["held_elsewhere"],
             row["invited_before"],
-            row["date_fit"],
             -row["shortfall"],
             row["this_year"],
             row["locality"],
@@ -273,14 +259,12 @@ def availability_note(row):
         return "already on another program those days"
     if row["blacked_out"]:
         return "marked those days away"
+    if row["opted_out"] is not None:
+        return f"said they can't do this one: “{row['opted_out'].reason}”"
     if row["held_elsewhere"]:
         return "drafted or asked for another program those days"
     if row["invited_before"]:
         return "already placed on or asked about this program"
-    if row["date_fit"] == NO_DATES_GIVEN:
-        return "no dates given"
-    if row["date_fit"] == NOT_ON_FREE_DATES:
-        return "not on the days they said they are free"
     return "free"
 
 
@@ -288,13 +272,13 @@ def availability_note(row):
 def build_shortlist(slot, limit=SHORTLIST_SIZE, added_by=None):
     """Store a ranked shortlist for the slot, replacing whatever was there.
 
-    Candidates who cannot do it — booked or away — are left off entirely rather than
-    ranked last. A shortlist is a list of people worth asking.
+    Candidates who cannot do it — booked, away, or who said they can't — are left off
+    entirely rather than ranked last. A shortlist is a list of people worth asking.
     """
     slot.shortlist.all().delete()
     entries = []
     for rank, row in enumerate(rank_candidates(slot), start=1):
-        if row["clashes"] or row["blacked_out"]:
+        if row["clashes"] or row["blacked_out"] or row["opted_out"] is not None:
             continue
         entries.append(
             ShortlistEntry(
@@ -389,7 +373,8 @@ def place(slot, teacher, *, by=None, override_reason="", ask_now=False):
     ``ask_now=True`` sends it at once — for code that has already decided. A draft
     already in the seat is replaced — moving people around before anything is sent is
     the point of drafts.
-    Somebody who marked the day away can still be placed, but only with a reason.
+    Somebody who marked the day away, or said they can't do this program, can still be
+    placed, but only with a reason.
     Returns the invitation; ``invitation.is_draft`` says which it became.
     """
     program = slot.program
@@ -408,11 +393,18 @@ def place(slot, teacher, *, by=None, override_reason="", ask_now=False):
         raise ValueError("Somebody has already been asked for that seat and has not answered yet.")
 
     away = is_away_for(teacher, slot)
+    opt_out = opt_out_for(teacher, program)
     override_reason = (override_reason or "").strip()
     if away and not override_reason:
         raise ValueError(
             f"{name} has marked those days away. Give a reason to place them anyway."
         )
+    if opt_out is not None and not override_reason:
+        raise ValueError(
+            f"{name} said they can't do this program (“{opt_out.reason}”). "
+            "Give a reason to place them anyway."
+        )
+    away = away or opt_out is not None
     if current is not None:
         remove_draft(current, by=by)
 
@@ -627,9 +619,9 @@ def suggest_draft(programs, *, by=None, today=None):
                 if (
                     row["clashes"]
                     or row["blacked_out"]
+                    or row["opted_out"] is not None
                     or row["held_elsewhere"]
                     or row["invited_before"]
-                    or row["date_fit"] == NOT_ON_FREE_DATES
                 ):
                     continue
                 made.append(place(slot, row["teacher"], by=by, ask_now=False))
@@ -914,7 +906,7 @@ def best_free(slot, limit=3):
     """The top few people who could take this seat now: free, not away, not asked."""
     picks = []
     for row in rank_candidates(slot):
-        if row["clashes"] or row["blacked_out"] or row["invited_before"]:
+        if row["clashes"] or row["blacked_out"] or row["opted_out"] is not None or row["invited_before"]:
             continue
         picks.append(row)
         if len(picks) >= limit:

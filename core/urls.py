@@ -6,6 +6,7 @@ urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("my/", views.my_programs, name="my_programs"),
     path("my/dates/", views.my_dates, name="my_dates"),
+    path("my/calendar/", views.my_calendar, name="my_calendar"),
     path("my/assignments/<int:pk>/pull-out/", views.pull_out, name="pull_out"),
     path("assignments/<int:pk>/remove/", views.remove_assignment, name="remove_assignment"),
     path("assignments/<int:pk>/keep/", views.keep_assignment, name="keep_assignment"),

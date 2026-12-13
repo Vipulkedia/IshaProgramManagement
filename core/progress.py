@@ -384,16 +384,14 @@ def shortfall_for(teacher, program, slot=None):
 # ------------------------------------------------------------- the four lists
 
 
-def marked_dates_ahead(teachers, days=42, today=None):
-    """Of these teachers, the ids of those who have marked any day free or away soon."""
-    from .models import AvailableDate, BlackoutDate
+def away_ahead(teachers, days=42, today=None):
+    """Of these teachers, the ids of those with any day away in the next six weeks."""
+    from .models import BlackoutDate
 
     today = today or timezone.localdate()
     end = today + timedelta(days=days)
     overlap = Q(start_date__lte=end, end_date__gte=today)
-    ids = set(AvailableDate.objects.filter(overlap, teacher__in=teachers).values_list("teacher_id", flat=True))
-    ids |= set(BlackoutDate.objects.filter(overlap, teacher__in=teachers).values_list("teacher_id", flat=True))
-    return ids
+    return set(BlackoutDate.objects.filter(overlap, teacher__in=teachers).values_list("teacher_id", flat=True))
 
 
 def lists(rows):

@@ -184,7 +184,7 @@ class ScreenTests(ProgressFixture):
         self.assertEqual(response.context["which"], "behind")
         self.assertEqual(
             [tab[0] for tab in response.context["tabs"]],
-            ["behind", "quiet", "new", "pulled", "no_dates", "all"],
+            ["behind", "quiet", "new", "pulled", "all"],
         )
         self.assertTrue(response.context["can_nurture"])
         quiet = self.client.get(reverse("ishangas"), {"view": "quiet"})

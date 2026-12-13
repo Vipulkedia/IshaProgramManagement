@@ -259,15 +259,19 @@ One person's answer on a Program Brief — Confirmed, Yet to confirm, or a Probl
 _Avoid_: Acknowledgement, RSVP, accept
 
 **Blackout Dates**:
-Days a teacher has said they *cannot* teach — "days away". A soft rule: the teacher sorts lower and is marked "marked those days away", and a coordinator may still place them, with a reason that is kept in the staffing history.
-_Avoid_: Leave, time off
+Days a teacher has said they *cannot* teach — "days away". How **every** teacher tells us about their time, part time and full time alike: everybody is free unless they say otherwise (part-time teachers marked "days free" instead until 13 Dec 2026). Each stretch carries a **reason** — Silence, EoE, Training, or Others with a few words — and a comment of their own. The planners never pick somebody away; a coordinator placing by hand may, with a reason that is kept in the staffing history.
+_Avoid_: Leave, time off, available dates
 
-**Available Dates**:
-Days a part-time teacher has said they *can* teach — the other way round, because part-time teachers are busy unless they say otherwise. They sort, they never block: a part-time teacher who has marked none is still offered, lower down, as "no dates given".
-_Avoid_: Free time, slots
+**Opt-out**:
+A teacher saying "I can't do this one" about a Program on their **Teacher Calendar**, with a short reason. It does not mean they were on it — it tells the planners to leave them off. The Part-time Plan and the suggested drafts never pick them; a coordinator placing by hand sees the reason and must give one of their own. A draft with their name on it comes off. Taken back with Undo. Saying it of an IE 4D covers its SCK Review. Coming off a Program they are already *on* is not an opt-out but a pull-out (staffing told, the seat reopened), confirmed with a tick.
+_Avoid_: Decline (that answers an Invitation), unavailable
+
+**Teacher Calendar**:
+The page every teacher lands on when they sign in ("My calendar", 13 Dec 2026): this month and the next three, one month at a time. It shows India's holidays, Isha's lunar days, IYC's events, their days away, and the Programs they could take — those with a seat their Trainings and languages fit. A part-time teacher sees their own area (home centre, the centres near it, and Online); a full-time teacher sees the whole Region. Programs they are on are filled in colour; ones somebody else has are shown as staffed. Teachers only say no here — an Opt-out or days away; choosing who does what stays with the planners.
+_Avoid_: Portal, My dates
 
 **Availability**:
-A computed signal about whether a teacher can take a Program, layered by reliability: (1) existing Assignments — authoritative; (2) the Blackout Dates or Available Dates the teacher has marked themselves, on their portal page or with `/away` on the bot. Missing data is "unknown", never "unavailable": a teacher who has told us nothing is still shown.
+A computed signal about whether a teacher can take a Program, layered by reliability: (1) existing Assignments — authoritative; (2) the Blackout Dates and Opt-outs the teacher has given themselves, on their Teacher Calendar or with `/away` on the bot. Missing data means free: a teacher who has told us nothing is planned like anybody else.
 
 **Stage Deadline**:
 The point by which a process milestone must be done, counted backwards in weeks from the Program's start: dates fixed ~1 year, Venue Confirmation 10 weeks, Teachers Invited 9 weeks, Teachers Confirmed 8 weeks, Weblisting 8 weeks. Short programs (Sadhana Support, Devi, Nurturing, Outreach, Events) run a compressed cycle: dates 12 weeks, venue 4, teachers invited 3, confirmed 3, weblisting 3. Picking a teacher sends the invitation, so Teachers Invited is ticked by the system once every slot has been asked, and Teachers Confirmed once every one has said yes. The venue milestone ticks itself when a venue is added, and weblisting when the weblisted date is filled in. A milestone a person ticks stays ticked; one the system ticked is unticked again if its fact stops being true. Programs are watched in buckets (>12 weeks, 10–12, 8–10, 6–8, 5–6, <5 weeks to start).

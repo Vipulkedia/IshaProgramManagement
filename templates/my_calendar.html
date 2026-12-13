@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% block title %}My calendar — Isha Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Namaskaram {{ teacher.person.full_name }}</h1>
+  <p>Your next three months. Tell us what you <strong>can't</strong> do &mdash; the team plans the rest.
+    {% if full_time %}You see every program in your region that you could take.{% else %}You see the programs near you that you could take.{% endif %}</p>
+</div>
+
+{% if no_area %}
+  <div class="card">
+    <div class="card-body">
+      <p><strong>Your home centre is not set yet</strong>, so we can't show you the programs near you. Please ask your coordinator to add it. You can still mark your days away below.</p>
+    </div>
+  </div>
+{% endif %}
+
+<div class="card">
+  <div class="card-head tc-head">
+    <nav class="tc-tabs" aria-label="Months">
+      {% for month in months %}
+        <a href="?month={{ month.key }}" class="tc-tab{% if month.key == shown.key %} is-current{% endif %}"{% if month.key == shown.key %} aria-current="page"{% endif %}>{{ month.first|date:"M Y" }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+  <div class="card-body">
+    <ul class="tc-legend" aria-label="What the colours mean">
+      <li><span class="tc-key state-on"></span>You're on it</li>
+      <li><span class="tc-key state-asked"></span>Asked &mdash; please answer</li>
+      <li><span class="tc-key state-open"></span>You could take it</li>
+      <li><span class="tc-key state-full"></span>Already staffed</li>
+      <li><span class="tc-key state-opted_out"></span>You said you can't</li>
+      <li><span class="tc-key is-away-key"></span>Away</li>
+      <li><span class="tc-dot src-india"></span>Holiday</li>
+      <li><span class="tc-dot src-isha"></span>Isha lunar day</li>
+      <li><span class="tc-dot src-iyc"></span>IYC event</li>
+    </ul>
+
+    <h2 class="tc-month-name">{{ shown.label }}</h2>
+    <div class="tc-grid">
+      <div class="tc-weekdays"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      {% for week in shown.weeks %}
+        <div class="tc-week">
+          {% for day in week %}
+            {% if day %}
+              <button type="button"
+                      class="tc-day{% if day.past %} is-past{% endif %}{% if day.today %} is-today{% endif %}{% if day.away %} is-away{% endif %}"
+                      data-day="{{ day.date|date:'Y-m-d' }}"
+                      {% if day.past %}disabled{% endif %}
+                      title="{{ day.date|date:'D j M' }}{% if day.away %} · away{% endif %}{% for source, name in day.notes %} · {{ name }}{% endfor %}{% for row in day.programs %} · {{ row.program.type_label }}{% endfor %}">
+                <span class="tc-num">{{ day.date.day }}</span>
+                {% for source, name in day.notes %}
+                  <span class="tc-item"><span class="tc-dot src-{{ source }}"></span><span class="tc-label">{{ name }}</span></span>
+                {% endfor %}
+                {% for chip in day.chips %}
+                  <span class="tc-prog state-{{ chip.state }}"><span class="tc-label">{{ chip.label }}</span></span>
+                {% endfor %}
+                {% if day.away %}<span class="tc-label tc-away-word">Away</span>{% endif %}
+              </button>
+            {% else %}
+              <span class="tc-day is-blank"></span>
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+    <p class="muted tc-hint">Tap a day, then another, to fill in days away below.</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>Programs in {{ shown.first|date:"F" }}</h2>
+    <span class="note">{{ shown.programs|length }} program{{ shown.programs|length|pluralize }}</span>
+  </div>
+  {% if shown.programs %}
+    <ul class="tc-list">
+      {% for row in shown.programs %}
+        {% with program=row.program %}
+        <li class="tc-row state-{{ row.state }}">
+          <div class="tc-row-main">
+            <span class="tc-when">{{ program.start_date|date:"D j M" }}{% if program.end_date != program.start_date %} &ndash; {{ program.end_date|date:"D j M" }}{% endif %}</span>
+            <strong>{{ program.type_label }}</strong>
+            <span class="sub">
+              {% if program.centre %}{{ program.centre.name }}{% else %}Online{% endif %}
+              {% if program.language %} &middot; {{ program.language.name }}{% endif %}
+            </span>
+          </div>
+          <div class="tc-row-act">
+            {% if row.state == 'on' %}
+              <span class="pill status-staffed">You're on it &middot; {{ row.role }}</span>
+              <a class="btn btn-small" href="{% url 'pull_out' row.assignment.pk %}">Pull out</a>
+            {% elif row.state == 'asked' %}
+              <span class="pill pill-warn">Asked &middot; {{ row.role }}</span>
+              <a class="btn btn-small btn-primary" href="{% url 'invitation_response' row.invitation.token 'accept' %}">{% if row.invitation.auto_planned %}Yes{% else %}Accept{% endif %}</a>
+              <a class="btn btn-small" href="{% url 'invitation_response' row.invitation.token 'decline' %}">{% if row.invitation.auto_planned %}No{% else %}Decline{% endif %}</a>
+            {% elif row.state == 'opted_out' %}
+              <span class="pill pill-quiet">You said you can't: &ldquo;{{ row.opt_out.reason }}&rdquo;</span>
+              <form method="post" class="inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="undo_opt_out">
+                <input type="hidden" name="program" value="{{ program.pk }}">
+                <input type="hidden" name="month" value="{{ shown.key }}">
+                <button class="btn btn-small" type="submit">Undo</button>
+              </form>
+            {% else %}
+              {% if row.state == 'full' %}<span class="pill pill-quiet">Already staffed</span>{% endif %}
+              <details class="tc-optout">
+                <summary class="btn btn-small">I can't do this one</summary>
+                <form method="post">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="opt_out">
+                  <input type="hidden" name="program" value="{{ program.pk }}">
+                  <input type="hidden" name="month" value="{{ shown.key }}">
+                  <label for="why-{{ program.pk }}">Why? A few words is enough.</label>
+                  <input id="why-{{ program.pk }}" type="text" name="reason" maxlength="300" required>
+                  <button class="btn btn-small btn-primary" type="submit">Save</button>
+                </form>
+              </details>
+            {% endif %}
+          </div>
+        </li>
+        {% endwith %}
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="empty">No programs for you this month.</div>
+  {% endif %}
+</div>
+
+{% if shown.notes %}
+  <div class="card">
+    <div class="card-head"><h2>Days to note in {{ shown.first|date:"F" }}</h2></div>
+    <ul class="tc-notes">
+      {% for day, source, name in shown.notes %}
+        <li><span class="tc-dot src-{{ source }}"></span><span class="tc-when">{{ day|date:"D j M" }}</span> {{ name }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endif %}
+
+<div class="card" id="away">
+  <div class="card-head">
+    <h2>Days away</h2>
+    <span class="note">you won't be planned on these days</span>
+  </div>
+  <div class="card-body">
+    <form method="post" class="tc-away-form" id="away-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="add_away">
+      <input type="hidden" name="month" value="{{ shown.key }}">
+      <div class="field"><label for="away-start">From</label><input id="away-start" type="date" name="start" min="{{ today|date:'Y-m-d' }}" required></div>
+      <div class="field"><label for="away-end">To</label><input id="away-end" type="date" name="end" min="{{ today|date:'Y-m-d' }}"></div>
+      <div class="field">
+        <label for="away-reason">Reason</label>
+        <select id="away-reason" name="reason" required>
+          <option value="">Choose&hellip;</option>
+          {% for value, label in reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field" id="away-other-field" hidden>
+        <label for="away-other">What is it?</label>
+        <input id="away-other" type="text" name="reason_other" maxlength="100">
+      </div>
+      <div class="field tc-comment"><label for="away-comment">Comment <span class="sub">(if you like)</span></label><input id="away-comment" type="text" name="comment" maxlength="200"></div>
+      <button class="btn btn-primary" type="submit">Save days away</button>
+    </form>
+    <p class="muted">Leave &ldquo;To&rdquo; empty for a single day.</p>
+  </div>
+  {% if away %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="nowrap">From</th><th class="nowrap">To</th><th>Reason</th><th>Comment</th><th></th></tr></thead>
+        <tbody>
+          {% for row in away %}
+            <tr>
+              <td class="nowrap">{{ row.start_date|date:"D j M Y" }}</td>
+              <td class="nowrap">{{ row.end_date|date:"D j M Y" }}</td>
+              <td>{{ row.reason_text|default:"—" }}</td>
+              <td>{{ row.note|default:"—" }}</td>
+              <td class="num">
+                <form method="post" class="inline-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="remove_away">
+                  <input type="hidden" name="away" value="{{ row.pk }}">
+                  <input type="hidden" name="month" value="{{ shown.key }}">
+                  <button class="btn btn-small" type="submit">Remove</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">No days away marked. You may be planned on any day.</div>
+  {% endif %}
+</div>
+
+<script>
+// Tap a day for "From", another for "To"; a third tap starts again. Picking
+// "Others" as the reason asks what it is.
+(function () {
+  var start = document.getElementById("away-start");
+  var end = document.getElementById("away-end");
+  var picking = "start";
+  document.querySelectorAll(".tc-day[data-day]:not([disabled])").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var day = button.dataset.day;
+      if (picking === "start" || (start.value && day < start.value)) {
+        start.value = day; end.value = ""; picking = "end";
+      } else {
+        end.value = day; picking = "start";
+      }
+      document.querySelectorAll(".tc-day.is-picked").forEach(function (b) { b.classList.remove("is-picked"); });
+      document.querySelectorAll(".tc-day[data-day]").forEach(function (b) {
+        var d = b.dataset.day;
+        if (d === start.value || (end.value && d >= start.value && d <= end.value)) b.classList.add("is-picked");
+      });
+      if (picking === "start") document.getElementById("away").scrollIntoView({ behavior: "smooth" });
+    });
+  });
+  var reason = document.getElementById("away-reason");
+  var other = document.getElementById("away-other-field");
+  function showOther() {
+    other.hidden = reason.value !== "other";
+    document.getElementById("away-other").required = reason.value === "other";
+  }
+  reason.addEventListener("change", showOther);
+  showOther();
+})();
+</script>
+{% endblock %}

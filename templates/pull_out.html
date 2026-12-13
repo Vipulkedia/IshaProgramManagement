@@ -25,9 +25,13 @@
         <label for="reason"><strong>What has come up?</strong> A few words is enough.</label><br>
         <textarea id="reason" name="reason" rows="3" maxlength="300" required style="width:100%"></textarea>
       </p>
+      <p>
+        <label><input type="checkbox" name="confirm" required>
+          <strong>Yes, I want to pull out of this program.</strong></label>
+      </p>
       {% if error %}<p class="field-error">{{ error }}</p>{% endif %}
-      <button class="btn btn-primary" type="submit">Tell the team I can't come</button>
-      <a class="btn" href="{% url 'my_programs' %}">Keep me on it</a>
+      <button class="btn btn-primary" type="submit">Pull me out</button>
+      <a class="btn" href="{% url 'my_calendar' %}">Keep me on it</a>
     </form>
   </div>
 </div>

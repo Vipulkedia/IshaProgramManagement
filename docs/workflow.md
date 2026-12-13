@@ -243,15 +243,17 @@ Far-away people are still shown, because teachers travel. ✅
 |---|---|---|
 | Everyone | Programs they are already on | ✅ |
 | Everyone | `/away` on the Telegram bot | ✅ |
-| **Full-time** | Marks **blackout dates** (days they **can't** do) in the portal | 🆕 |
-| **Part-time** | Marks **available dates** (days they **can** do) in the portal | 🆕 |
+| **Everyone** (part time and full time) | Marks **days away** on **My calendar**, with a reason (Silence, EoE, Training, Others) and a comment | ✅ 13 Dec 2026 |
+| **Everyone** | Says **"I can't do this one"** on any program on **My calendar**, with a reason | ✅ 13 Dec 2026 |
 
 **Date picking must be easy** 🆕 — a from–to range, single days, or many days at once.
 And just as easy to change or remove later.
 
-✔️ **Decided:** a part-time teacher who has marked **no** dates at all is still shown,
-lower in the list, with a tag "no dates given". Missing data should never quietly hide
-someone.
+✔️ **Decided (13 Dec 2026):** everyone marks days **away**, part time too. A teacher who
+has marked nothing is treated as free. Every teacher lands on **My calendar**: the next
+three months with India holidays, Isha lunar days, IYC events and the programs they
+could take (part time: their own area; full time: the whole region). Programs they
+are on are coloured in. Pulling out of one asks them to tick "Yes, I want to pull out".
 
 ---
 

@@ -47,6 +47,7 @@ from . import (
     progress,
     scheduling,
     support,
+    teacher_calendar,
     yearview,
     telegram_bot,
     wording,
@@ -922,7 +923,9 @@ def teacher_detail(request, pk):
             "past": past[:PAST_PROGRAMS_SHOWN],
             "past_total": len(past),
             "blackouts": teacher.blackouts.filter(end_date__gte=today).order_by("start_date"),
-            "free_dates": teacher.available_dates.filter(end_date__gte=today).order_by("start_date"),
+            "opt_outs": teacher.opt_outs.filter(program__end_date__gte=today).select_related(
+                "program__program_type", "program__centre"
+            ),
             "chat": teacher.person.chat_accounts.filter(
                 provider=models.ChatAccount.Provider.TELEGRAM
             ).first(),
@@ -1022,7 +1025,7 @@ def slot_detail(request, pk):
     for row in candidates:
         row["note"] = inviting.availability_note(row)
         row["can_invite"] = not row["clashes"]
-        row["needs_reason"] = row["blacked_out"]
+        row["needs_reason"] = row["blacked_out"] or row["opted_out"] is not None
         # Red: cannot be placed. Amber: can be, but something is worth knowing first.
         row["tone"] = (
             "danger" if not row["can_invite"] else "ok" if row["note"] == "free" else "warn"
@@ -1118,6 +1121,7 @@ def slot_pick(request, pk):
         for row in candidates:
             row["note"] = inviting.availability_note(row)
             row["tone"] = "danger" if row["clashes"] else "ok" if row["note"] == "free" else "warn"
+            row["needs_reason"] = row["blacked_out"] or row["opted_out"] is not None
             row["last"] = last.get(row["teacher"].pk)
             row["reachable"] = channels.reachable_on(row["teacher"].person)
             row["is_draft_here"] = open_invitation is not None and open_invitation.teacher_id == row["teacher"].pk
@@ -1312,54 +1316,9 @@ def my_programs(request):
                 if progress.tracked(models.Teacher.objects.filter(pk=teacher.pk)).exists()
                 else None
             ),
-            "dates_kind": dates.kind_for(teacher),
-            "has_dates": dates.upcoming(teacher, dates.kind_for(teacher)).exists(),
             **views_plan.my_plan_context(teacher, today),
         },
     )
-
-
-MONTHS_SHOWN = 6
-
-
-def calendar_months(marked, today, months=MONTHS_SHOWN):
-    """Month grids from this month on, each a list of weeks of seven days (or None).
-
-    Built here rather than in the template so the page is plain markup: one button per
-    day, already marked or not, with nothing left for the template to work out.
-    """
-    import calendar
-
-    grids = []
-    year, month = today.year, today.month
-    for _ in range(months):
-        weeks = []
-        for week in calendar.Calendar(firstweekday=0).monthdatescalendar(year, month):
-            weeks.append(
-                [
-                    {
-                        "date": day,
-                        "marked": day in marked,
-                        "past": day < today,
-                    }
-                    if day.month == month
-                    else None
-                    for day in week
-                ]
-            )
-        grids.append({"label": f"{calendar.month_name[month]} {year}", "weeks": weeks})
-        month += 1
-        if month > 12:
-            month, year = 1, year + 1
-    return grids
-
-
-def calendar_end(today, months=MONTHS_SHOWN):
-    """The last day the calendar shows."""
-    month = today.month - 1 + months
-    year, month = today.year + month // 12, month % 12
-    first_after = today.replace(year=year, month=month + 1, day=1)
-    return first_after - timedelta(days=1)
 
 
 def parse_day(text):
@@ -1371,54 +1330,74 @@ def parse_day(text):
         return None
 
 
-@login_required
 def my_dates(request):
-    """Where a teacher marks their days. Full-time: days away. Part-time: days free.
+    """The old "My dates" page: days away now live on the calendar."""
+    return redirect("my_calendar")
 
-    Three ways to say it, because people think about their time three ways: tap days on
-    the calendar (single days, or press one then shift-press another for everything in
-    between); type a from–to range for a long stretch; or take a range back off. Every
-    change shows at once on the calendar, so what they see is what coordinators see.
+
+@login_required
+def my_calendar(request):
+    """A teacher's own calendar: the next three months, and where they can't be.
+
+    Every teacher sees the days of note (India's holidays, Isha's lunar days, IYC's
+    events), the programs they could take — their own area for part time, the whole
+    region for full time — with the ones they are on in colour, and their days away.
+    They say no here, never yes: "I can't do this one" on a program, and days away with
+    a reason. The planners do the choosing. See :mod:`core.teacher_calendar`.
     """
     login = access.login_for(request.user)
     teacher = login.teacher if login else None
     if teacher is None:
         return redirect("dashboard")
-    kind = dates.kind_for(teacher)
     today = timezone.localdate()
+    month = request.POST.get("month") or request.GET.get("month") or ""
 
     if request.method == "POST":
         action = request.POST.get("action")
-        if action == "calendar":
-            picked = {parse_day(part) for part in request.POST.get("days", "").split(",")}
-            dates.replace_window(teacher, kind, {d for d in picked if d}, calendar_end(today))
-            messages.success(request, "Saved. Coordinators will see these days straight away.")
-        elif action in {"add", "remove"}:
-            start = parse_day(request.POST.get("start"))
-            end = parse_day(request.POST.get("end")) or start
-            if not start or end < start:
-                messages.error(request, "Please give a start date, and an end date on or after it.")
-            elif end < today:
-                messages.error(request, "Those dates are already past.")
-            elif action == "add":
-                dates.add_range(teacher, kind, max(start, today), end)
-                messages.success(request, f"Added {start:%d %b %Y} to {end:%d %b %Y}.")
-            else:
-                dates.remove_range(teacher, kind, max(start, today), end)
-                messages.success(request, f"Removed {start:%d %b %Y} to {end:%d %b %Y}.")
-        return redirect("my_dates")
+        try:
+            if action == "add_away":
+                start = parse_day(request.POST.get("start"))
+                dates.add_away(
+                    teacher,
+                    start,
+                    parse_day(request.POST.get("end")) or start,
+                    request.POST.get("reason", ""),
+                    request.POST.get("reason_other", ""),
+                    request.POST.get("comment", ""),
+                    today=today,
+                )
+                messages.success(request, "Saved. You won't be planned on those days.")
+            elif action == "remove_away":
+                dates.remove_away(teacher, int(request.POST.get("away") or 0), today=today)
+                messages.success(request, "Taken off. You can be planned on those days again.")
+            elif action == "opt_out":
+                teacher_calendar.opt_out(teacher, int(request.POST.get("program") or 0), request.POST.get("reason", ""), today)
+                messages.success(request, "Saved. You won't be planned for that program.")
+            elif action == "undo_opt_out":
+                teacher_calendar.undo_opt_out(teacher, int(request.POST.get("program") or 0))
+                messages.success(request, "Done. You can be planned for that program again.")
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        back = reverse("my_calendar")
+        return redirect(f"{back}?month={month}" if month else back)
 
-    marked = dates.marked_days(teacher, kind, today)
+    page = teacher_calendar.build(teacher, today)
+    months = page["months"]
+    shown = next((m for m in months if m["key"] == month), months[0])
     return render(
         request,
-        "my_dates.html",
+        "my_calendar.html",
         {
-            "nav": "dates",
+            "nav": "calendar",
             "teacher": teacher,
-            "kind": kind,
-            "months": calendar_months(marked, today),
-            "ranges": dates.upcoming(teacher, kind, today).order_by("start_date"),
             "today": today,
+            "months": months,
+            "shown": shown,
+            "away": page["away"],
+            "no_area": page["no_area"],
+            "full_time": teacher.commitment != models.Teacher.Commitment.PART_TIME,
+            "reasons": models.BlackoutDate.Reason.choices,
+            "last_day": page["last"],
         },
     )
 
@@ -2209,6 +2188,8 @@ def pull_out(request, pk):
     error = ""
     if request.method == "POST":
         try:
+            if not request.POST.get("confirm"):
+                raise ValueError("Please tick the box to say you want to pull out.")
             inviting.pull_out(assignment, request.POST.get("reason", ""))
         except ValueError as exc:
             error = str(exc)
@@ -2217,7 +2198,7 @@ def pull_out(request, pk):
                 request,
                 "Thank you for telling us. The team has been told and will find somebody else.",
             )
-            return redirect("my_programs")
+            return redirect("my_calendar")
     return render(
         request,
         "pull_out.html",
@@ -2243,7 +2224,6 @@ ISHANGA_VIEWS = {
     "quiet": "Quiet 90+ days",
     "new": "Newly trained",
     "pulled": "Pulled out lately",
-    "no_dates": "No dates for six weeks",
     "all": "Everyone",
 }
 
@@ -2252,7 +2232,6 @@ ISHANGA_HEADINGS = {
     "quiet": "Nothing in 90 days and nothing coming up",
     "new": "Trained within the last year",
     "pulled": "Pulled out or declined in the last four months",
-    "no_dates": "Have not marked any free or away days for the next six weeks",
     "all": "Every part-time Ishanga",
 }
 
@@ -2277,8 +2256,6 @@ def ishangas(request):
         teachers = teachers.filter(person__full_name__icontains=search)
     rows = progress.for_teachers(teachers, today)
     lists = progress.lists(rows)
-    marked = progress.marked_dates_ahead(teachers, today=today)
-    lists["no_dates"] = [r for r in rows if r.teacher.pk not in marked]
     lists["all"] = rows
 
     which = request.GET.get("view") or ("behind" if can_nurture else "all")
@@ -2299,7 +2276,7 @@ def ishangas(request):
                 "confirmed": sum(1 for p in soon if p.is_fully_staffed),
                 "programs": len(soon),
                 "active": everyone.count(),
-                "marked": len(progress.marked_dates_ahead(everyone, today=today)),
+                "away_soon": len(progress.away_ahead(everyone, today=today)),
             },
             "tabs": [(key, label, len(lists[key])) for key, label in ISHANGA_VIEWS.items()],
             "rows": lists[which],

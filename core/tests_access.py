@@ -202,7 +202,7 @@ class TeacherPageTests(AccessFixture):
 
     def test_a_teacher_lands_on_their_own_page(self):
         response = self.client.get(reverse("dashboard"))
-        self.assertRedirects(response, reverse("my_programs"))
+        self.assertRedirects(response, reverse("my_calendar"))
 
     def test_a_teacher_sees_their_program_and_who_else_is_on_it(self):
         response = self.client.get(reverse("my_programs"))
@@ -220,7 +220,7 @@ class TeacherPageTests(AccessFixture):
             ("program_detail", [self.noida_ie.pk]),
         ]:
             response = self.client.get(reverse(name, args=args))
-            self.assertRedirects(response, reverse("my_programs"), msg_prefix=name)
+            self.assertRedirects(response, reverse("my_calendar"), msg_prefix=name)
 
     def test_a_cancelled_program_drops_off_the_teachers_page(self):
         self.noida_ie.status = models.Program.Status.CANCELLED

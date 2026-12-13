@@ -377,7 +377,7 @@ class RepliesAndPullOutsTests(PlacingFixture):
         self.client.force_login(login.user)
         url = reverse("pull_out", args=[assignment.pk])
         self.assertEqual(self.client.get(url).status_code, 200)
-        self.client.post(url, {"reason": "Exams"})
+        self.client.post(url, {"reason": "Exams", "confirm": "on"})
         assignment.refresh_from_db()
         self.assertEqual(assignment.withdrawn_by, models.Assignment.WithdrawnBy.TEACHER)
 

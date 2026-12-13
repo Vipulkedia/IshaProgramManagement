@@ -28,6 +28,7 @@ class CalendarDay(models.Model):
     class Source(models.TextChoices):
         ISHA = "isha", "Isha calendar"
         INDIA = "india", "Holidays in India (Google)"
+        IYC = "iyc", "IYC events"
 
     source = models.CharField(max_length=10, choices=Source.choices)
     uid = models.CharField(max_length=200)

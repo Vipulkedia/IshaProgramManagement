@@ -27,8 +27,8 @@
         {# Each person sees only the pages their login can use. #}
         <nav>
           {% if me.is_teacher %}
+            <a href="{% url 'my_calendar' %}" class="{% if nav == 'calendar' %}active{% endif %}">My calendar</a>
             <a href="{% url 'my_programs' %}" class="{% if nav == 'mine' %}active{% endif %}">My programs</a>
-            <a href="{% url 'my_dates' %}" class="{% if nav == 'dates' %}active{% endif %}">My dates</a>
           {% elif me.can_view %}
             {# Order: today's work, then programs, then people, then looking back. #}
             <a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}active{% endif %}">What's due</a>

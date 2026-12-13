@@ -30,6 +30,7 @@ from ..models import (
     BlackoutDate,
     CentreChangeRequest,
     Invitation,
+    ProgramOptOut,
     Teacher,
     TeacherTraining,
     Training,
@@ -80,6 +81,7 @@ class Profile:
     newly: bool
     away: list
     duties: list = field(default_factory=list)
+    opted_out: set = field(default_factory=set)  # programs they said they can't do
     stage: str = ""
     supports_done: int = 0
     supports_lined_up: int = 0
@@ -247,6 +249,11 @@ def profiles(region, around, today=None, teachers=None):
 
     for row in BlackoutDate.objects.filter(teacher_id__in=ids, end_date__gte=first, start_date__lte=last):
         found[row.teacher_id].away.append((row.start_date, row.end_date))
+
+    for teacher_id, program_id in ProgramOptOut.objects.filter(
+        teacher_id__in=ids, program__start_date__gte=first, program__start_date__lte=last
+    ).values_list("teacher_id", "program_id"):
+        found[teacher_id].opted_out.add(program_id)
 
     seat_window = Q(teacher_slot__program__start_date__gte=first, teacher_slot__program__start_date__lte=last) | Q(
         teacher_slot__support_job__start_date__gte=first, teacher_slot__support_job__start_date__lte=last

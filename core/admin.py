@@ -203,13 +203,6 @@ class BlackoutDateInline(admin.TabularInline):
     verbose_name_plural = "days away (cannot teach)"
 
 
-class AvailableDateInline(admin.TabularInline):
-    model = models.AvailableDate
-    extra = 0
-    verbose_name = "free day"
-    verbose_name_plural = "days free (can teach) — part-time teachers"
-
-
 @admin.register(models.Person)
 class PersonAdmin(admin.ModelAdmin):
     list_display = ["full_name", "email", "whatsapp_number", "roles", "is_active"]
@@ -305,7 +298,7 @@ class TeacherAdmin(admin.ModelAdmin):
     search_fields = ["person__full_name", "person__email", "current_city"]
     autocomplete_fields = ["person", "home_centre"]
     filter_horizontal = ["languages", "additional_centres"]
-    inlines = [TeacherTrainingInline, BlackoutDateInline, AvailableDateInline]
+    inlines = [TeacherTrainingInline, BlackoutDateInline]
     list_select_related = ["person", "home_centre", "serving_region"]
 
     def save_model(self, request, obj, form, change):

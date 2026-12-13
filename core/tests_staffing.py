@@ -71,41 +71,44 @@ class BothChannelsTests(ChannelFixture):
         self.assertEqual(mail.outbox[-1].to, ["sita@example.org"])
 
 
-class DateRangeTests(ChannelFixture):
+class DaysAwayTests(ChannelFixture):
+    """Every teacher marks days away, each stretch with its reason (13 Dec 2026)."""
+
     def setUp(self):
         self.today = timezone.localdate()
 
     def day(self, n):
         return self.today + timedelta(days=n)
 
-    def test_picked_days_are_kept_as_merged_ranges(self):
-        dates.replace(self.teacher, dates.FREE, {self.day(1), self.day(2), self.day(3), self.day(7)})
-        rows = list(self.teacher.available_dates.values_list("start_date", "end_date"))
-        self.assertEqual(rows, [(self.day(1), self.day(3)), (self.day(7), self.day(7))])
+    def test_a_stretch_is_kept_with_its_reason_and_comment(self):
+        dates.add_away(self.teacher, self.day(3), self.day(10), "silence", comment="At the ashram")
+        row = self.teacher.blackouts.get()
+        self.assertEqual((row.start_date, row.end_date, row.reason_text, row.note), (self.day(3), self.day(10), "Silence", "At the ashram"))
 
-    def test_saving_again_replaces_the_picture(self):
-        dates.replace(self.teacher, dates.FREE, {self.day(1), self.day(2)})
-        dates.replace(self.teacher, dates.FREE, {self.day(5)})
-        self.assertEqual(dates.marked_days(self.teacher, dates.FREE), {self.day(5)})
+    def test_stretches_side_by_side_stay_apart(self):
+        dates.add_away(self.teacher, self.day(1), self.day(3), "silence")
+        dates.add_away(self.teacher, self.day(4), self.day(5), "training")
+        self.assertEqual([r.reason_text for r in dates.upcoming(self.teacher)], ["Silence", "Training"])
 
-    def test_the_past_part_of_a_range_is_left_alone(self):
-        models.AvailableDate.objects.create(
-            teacher=self.teacher, start_date=self.day(-5), end_date=self.day(5)
-        )
-        dates.replace(self.teacher, dates.FREE, set())
-        row = self.teacher.available_dates.get()
+    def test_others_needs_words_and_a_reason_is_needed(self):
+        with self.assertRaisesMessage(ValueError, "other reason"):
+            dates.add_away(self.teacher, self.day(1), self.day(1), "other")
+        with self.assertRaisesMessage(ValueError, "choose a reason"):
+            dates.add_away(self.teacher, self.day(1), self.day(1), "")
+        row = dates.add_away(self.teacher, self.day(1), self.day(1), "other", "Family wedding")
+        self.assertEqual(row.reason_text, "Family wedding")
+
+    def test_past_days_are_refused_and_a_range_begun_earlier_starts_today(self):
+        with self.assertRaisesMessage(ValueError, "already past"):
+            dates.add_away(self.teacher, self.day(-5), self.day(-1), "eoe")
+        row = dates.add_away(self.teacher, self.day(-5), self.day(2), "eoe")
+        self.assertEqual(row.start_date, self.today)
+
+    def test_taking_a_stretch_off_keeps_its_past_part(self):
+        row = models.BlackoutDate.objects.create(teacher=self.teacher, start_date=self.day(-5), end_date=self.day(5))
+        dates.remove_away(self.teacher, row.pk)
+        row.refresh_from_db()
         self.assertEqual((row.start_date, row.end_date), (self.day(-5), self.day(-1)))
-
-    def test_a_range_can_be_added_and_taken_off(self):
-        dates.add_range(self.teacher, dates.AWAY, self.day(10), self.day(20))
-        dates.remove_range(self.teacher, dates.AWAY, self.day(14), self.day(15))
-        rows = list(self.teacher.blackouts.values_list("start_date", "end_date"))
-        self.assertEqual(rows, [(self.day(10), self.day(13)), (self.day(16), self.day(20))])
-
-    def test_coverage_needs_every_day_of_the_program(self):
-        dates.replace(self.teacher, dates.FREE, {self.day(1), self.day(2)})
-        self.assertTrue(dates.covers(self.teacher, self.day(1), self.day(2)))
-        self.assertFalse(dates.covers(self.teacher, self.day(2), self.day(3)))
 
 
 class RankingByOwnDatesTests(ChannelFixture):
@@ -120,82 +123,46 @@ class RankingByOwnDatesTests(ChannelFixture):
     def row_for(self, teacher):
         return next(r for r in inviting.rank_candidates(self.slot) if r["teacher"] == teacher)
 
-    def test_a_part_timer_with_no_dates_is_shown_lower_and_tagged(self):
-        rows = inviting.rank_candidates(self.slot)
-        names = [r["teacher"] for r in rows]
-        self.assertLess(names.index(self.full_timer), names.index(self.teacher))
-        row = self.row_for(self.teacher)
-        self.assertEqual(inviting.availability_note(row), "no dates given")
-
-    def test_a_part_timer_free_on_those_days_ranks_with_the_full_timers(self):
-        dates.add_range(self.teacher, dates.FREE, self.start, self.program.end_date)
+    def test_a_part_timer_who_marked_nothing_is_free(self):
         self.assertEqual(inviting.availability_note(self.row_for(self.teacher)), "free")
 
-    def test_free_days_that_miss_the_program_rank_below_no_dates(self):
-        dates.add_range(self.teacher, dates.FREE, self.start + timedelta(days=10), self.start + timedelta(days=12))
-        rows = [r["teacher"] for r in inviting.rank_candidates(self.slot)]
-        self.assertLess(rows.index(self.other), rows.index(self.teacher))
-        self.assertIn("not on the days", inviting.availability_note(self.row_for(self.teacher)))
-
-    def test_soft_tags_can_still_be_invited(self):
-        """Only clashes and days away block; missing dates never do."""
-        inviting.send_invitation(self.slot, self.teacher)
-
-    def test_a_full_timer_away_on_those_days_cannot_be_chosen(self):
-        dates.add_range(self.full_timer, dates.AWAY, self.start, self.start)
+    def test_a_teacher_away_on_those_days_is_marked_so(self):
+        dates.add_away(self.full_timer, self.start, self.start, "training")
         self.assertTrue(self.row_for(self.full_timer)["blacked_out"])
 
+    def test_soft_tags_can_still_be_invited(self):
+        inviting.send_invitation(self.slot, self.teacher)
 
-class MyDatesPageTests(ChannelFixture):
-    def sign_in(self, teacher):
-        user = User.objects.create_user(teacher.person.full_name.split()[0].lower(), "", "pw")
-        models.Login.objects.create(user=user, person=teacher.person, role=models.Login.Role.TEACHER)
-        self.client.force_login(user)
 
-    def test_a_part_timer_marks_the_days_they_can_teach(self):
-        self.sign_in(self.teacher)
-        first = timezone.localdate() + timedelta(days=3)
-        second = first + timedelta(days=1)
-        self.client.post(
-            reverse("my_dates"),
-            {"action": "calendar", "days": f"{first.isoformat()},{second.isoformat()}"},
+class OptOutTests(ChannelFixture):
+    """"I can't do this one", said on the teacher's calendar."""
+
+    def opt_out(self, teacher, reason="Exams that week"):
+        return models.ProgramOptOut.objects.create(teacher=teacher, program=self.program, reason=reason)
+
+    def test_they_rank_below_everyone_free_and_the_reason_shows(self):
+        self.opt_out(self.teacher)
+        rows = inviting.rank_candidates(self.slot)
+        self.assertEqual(rows[-1]["teacher"], self.teacher)
+        self.assertIn("Exams that week", inviting.availability_note(rows[-1]))
+
+    def test_suggested_drafts_and_the_best_free_leave_them_off(self):
+        self.opt_out(self.other)
+        self.assertNotIn(self.other, [r["teacher"] for r in inviting.best_free(self.slot)])
+        made = inviting.suggest_draft([self.program])
+        self.assertEqual([d.teacher for d in made], [self.teacher])
+
+    def test_placing_them_by_hand_needs_a_reason(self):
+        self.opt_out(self.teacher)
+        with self.assertRaisesMessage(ValueError, "said they can't do this program"):
+            inviting.place(self.slot, self.teacher)
+        invitation = inviting.place(self.slot, self.teacher, override_reason="They said yes on the phone")
+        self.assertEqual(invitation.override_reason, "They said yes on the phone")
+
+    def test_saying_it_of_a_program_covers_its_review(self):
+        review = models.Program.objects.create(
+            program_type=self.program_type, centre=self.centre, part_of=self.program,
+            start_date=self.program.start_date, end_date=self.program.start_date,
         )
-        self.assertEqual(
-            list(self.teacher.available_dates.values_list("start_date", "end_date")),
-            [(first, second)],
-        )
-        self.assertFalse(self.teacher.blackouts.exists())
-
-    def test_a_full_timer_marks_the_days_they_are_away(self):
-        self.other.commitment = models.Teacher.Commitment.FULL_TIME
-        self.other.save()
-        self.sign_in(self.other)
-        start = timezone.localdate() + timedelta(days=5)
-        self.client.post(
-            reverse("my_dates"),
-            {"action": "add", "start": start.isoformat(), "end": (start + timedelta(days=9)).isoformat()},
-        )
-        row = self.other.blackouts.get()
-        self.assertEqual(row.day_count, 10)
-
-    def test_the_page_shows_what_is_marked(self):
-        self.sign_in(self.teacher)
-        day = timezone.localdate() + timedelta(days=2)
-        dates.replace(self.teacher, dates.FREE, {day})
-        response = self.client.get(reverse("my_dates"))
-        self.assertContains(response, f'data-day="{day.isoformat()}"')
-        self.assertContains(response, "is-marked")
-
-    def test_past_dates_are_refused(self):
-        self.sign_in(self.teacher)
-        past = timezone.localdate() - timedelta(days=3)
-        response = self.client.post(
-            reverse("my_dates"), {"action": "add", "start": past.isoformat()}, follow=True
-        )
-        self.assertContains(response, "already past")
-        self.assertFalse(self.teacher.available_dates.exists())
-
-    def test_a_coordinator_has_no_dates_page(self):
-        user = User.objects.create_superuser("admin", "a@example.org", "pw")
-        self.client.force_login(user)
-        self.assertRedirects(self.client.get(reverse("my_dates")), reverse("dashboard"))
+        self.opt_out(self.teacher)
+        self.assertIsNotNone(inviting.opt_out_for(self.teacher, review))

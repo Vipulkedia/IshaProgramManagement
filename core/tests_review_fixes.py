@@ -4,14 +4,14 @@ Kept together so the reason for each rule is in one place: every test here is a
 scenario that once went wrong.
 """
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from core import dates, inviting, models, notify, telegram_bot, views
+from core import inviting, models, notify, telegram_bot
 from core.tests_notifications import FAKE_TELEGRAM, ChannelFixture
 from core.testing import regional_login
 
@@ -49,20 +49,6 @@ class ChatSignInTests(ChannelFixture):
         response = self.client.post(reverse("connect_telegram", args=[self.teacher.pk]), follow=True)
         self.assertNotContains(response, "start=")
         self.assertContains(response, "emailed to them")
-
-
-class CalendarWindowTests(ChannelFixture):
-    def test_saving_the_calendar_keeps_days_beyond_it(self):
-        today = timezone.localdate()
-        far = views.calendar_end(today) + timedelta(days=30)
-        dates.add_range(self.teacher, dates.AWAY, far, far + timedelta(days=4))
-        soon = today + timedelta(days=3)
-        dates.replace_window(self.teacher, dates.AWAY, {soon}, views.calendar_end(today))
-        self.assertEqual(dates.marked_days(self.teacher, dates.AWAY), {soon} | set(dates.days_in(far, far + timedelta(days=4))))
-
-    def test_the_calendar_ends_on_the_last_day_of_its_sixth_month(self):
-        self.assertEqual(views.calendar_end(date(2026, 10, 1)), date(2027, 3, 31))
-        self.assertEqual(views.calendar_end(date(2026, 7, 15)), date(2026, 12, 31))
 
 
 class CoordinatorMatchingTests(ChannelFixture):

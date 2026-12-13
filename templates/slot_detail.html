@@ -123,7 +123,7 @@
                     {% csrf_token %}
                     <input type="hidden" name="teacher" value="{{ row.teacher.pk }}">
                     {% if row.needs_reason %}
-                      <input type="text" name="reason" required maxlength="300" placeholder="They are away — why place them?">
+                      <input type="text" name="reason" required maxlength="300" placeholder="{% if row.blacked_out %}They are away{% else %}They said they can't do this one{% endif %} — why place them?">
                     {% endif %}
                     <button class="btn btn-small" type="submit"
                             title="A draft: they hear nothing until you press Send">

@@ -299,6 +299,32 @@ class Assignment(models.Model):
         )
 
 
+class ProgramOptOut(models.Model):
+    """A teacher saying, ahead of any asking, "I can't do this program" (13 Dec 2026).
+
+    Made from their calendar page, where every teacher sees the programs they could take
+    in the next three months. It does not mean they were on it: it tells the planners
+    to leave them off. The part-time plan and the suggested drafts never pick them; a
+    coordinator placing by hand sees the reason and must give one of their own. Taken
+    back by the teacher with Undo. An opt-out from a program covers the review that
+    comes with it (an IE 4D's SCK Review).
+    """
+
+    teacher = models.ForeignKey("core.Teacher", on_delete=models.CASCADE, related_name="opt_outs")
+    program = models.ForeignKey("core.Program", on_delete=models.CASCADE, related_name="opt_outs")
+    reason = models.CharField(max_length=300)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["program__start_date"]
+        constraints = [
+            models.UniqueConstraint(fields=["teacher", "program"], name="one_opt_out_per_program")
+        ]
+
+    def __str__(self):
+        return f"{self.teacher} can't do {self.program}"
+
+
 class StaffingEvent(models.Model):
     """One thing that happened to a seat or to the program: placed, accepted, pulled out,
     cancelled, dates moved, venue changed…
@@ -325,6 +351,8 @@ class StaffingEvent(models.Model):
         BACK_ON = "back_on", "Asked again — program back on"
         AT_RISK = "at_risk", "No answer by the answer-by date — at risk"
         MOVED = "moved", "Moved to another centre at their request"
+        OPTED_OUT = "opted_out", "Said they can't do this one"
+        OPT_OUT_UNDONE = "opt_out_undone", "Took back \"can't do this one\""
         # Changes to the program itself, not to one seat. ``teacher`` is empty on these.
         CANCELLED = "cancelled", "Program cancelled"
         RESTORED = "restored", "Program brought back"

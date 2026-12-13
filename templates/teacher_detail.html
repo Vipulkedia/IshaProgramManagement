@@ -230,17 +230,18 @@
 {% if blackouts %}
   <div class="card">
     <div class="card-head">
-      <h2>Unavailable</h2>
-      <span class="note">dates they have declared they cannot teach</span>
+      <h2>Days away</h2>
+      <span class="note">days they have said they cannot teach</span>
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th class="nowrap">From</th><th class="nowrap">To</th><th>Reason</th></tr></thead>
+        <thead><tr><th class="nowrap">From</th><th class="nowrap">To</th><th>Reason</th><th>Comment</th></tr></thead>
         <tbody>
           {% for blackout in blackouts %}
             <tr>
               <td class="nowrap">{{ blackout.start_date|date:"j M Y" }}</td>
               <td class="nowrap">{{ blackout.end_date|date:"j M Y" }}</td>
+              <td>{{ blackout.reason_text|default:"—" }}</td>
               <td>{{ blackout.note|default:"—" }}</td>
             </tr>
           {% endfor %}
@@ -250,30 +251,28 @@
   </div>
 {% endif %}
 
-<div class="card">
-  <div class="card-head">
-    <h2>Days they say they are free</h2>
-    <span class="note">{% if teacher.commitment == 'part_time' %}part-time teachers mark the days they can do{% else %}full-time teachers usually mark days away instead{% endif %}</span>
-  </div>
-  {% if free_dates %}
+{% if opt_outs %}
+  <div class="card">
+    <div class="card-head">
+      <h2>Programs they can't do</h2>
+      <span class="note">said on their calendar; the planners leave them off these</span>
+    </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th class="nowrap">From</th><th class="nowrap">To</th><th class="num">Days</th></tr></thead>
+        <thead><tr><th class="nowrap">Date</th><th>Program</th><th>Why</th></tr></thead>
         <tbody>
-          {% for row in free_dates %}
+          {% for opt_out in opt_outs %}
             <tr>
-              <td class="nowrap">{{ row.start_date|date:"j M Y" }}</td>
-              <td class="nowrap">{{ row.end_date|date:"j M Y" }}</td>
-              <td class="num">{{ row.day_count }}</td>
+              <td class="nowrap">{{ opt_out.program.start_date|date:"j M Y" }}</td>
+              <td><a class="row-link" href="{% url 'program_detail' opt_out.program.pk %}">{{ opt_out.program.type_label }}</a>{% if opt_out.program.centre %} &middot; {{ opt_out.program.centre.name }}{% endif %}</td>
+              <td>{{ opt_out.reason }}</td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-  {% else %}
-    <div class="empty">{% if teacher.commitment == 'part_time' %}No dates given yet — they are still offered for programs, lower down.{% else %}None marked.{% endif %}</div>
-  {% endif %}
-</div>
+  </div>
+{% endif %}
 
 <div class="card">
   <div class="card-head">

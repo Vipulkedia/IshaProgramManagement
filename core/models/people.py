@@ -323,17 +323,29 @@ class TeacherTraining(models.Model):
 
 
 class BlackoutDate(models.Model):
-    """Days a teacher has said they *cannot* teach.
+    """Days a teacher has said they *cannot* teach — "days away".
 
-    How full-time teachers tell us about their time: they are free unless they say
-    otherwise. Anyone can add these, from the portal or with ``/away`` on the bot, and
-    coordinators are never offered somebody on a day they have blacked out.
+    How every teacher tells us about their time, full time and part time alike (part
+    time switched from "days free" on 13 Dec 2026): they are free unless they say
+    otherwise. Marked on their calendar page or with ``/away`` on the bot, each stretch
+    with a reason from a short list and a comment of their own. Soft for a coordinator
+    placing by hand (a reason is asked for); the planners never pick somebody away.
     """
+
+    class Reason(models.TextChoices):
+        SILENCE = "silence", "Silence"
+        EOE = "eoe", "EoE"
+        TRAINING = "training", "Training"
+        OTHER = "other", "Others"
 
     teacher = models.ForeignKey(Teacher, on_delete=models.CASCADE, related_name="blackouts")
     start_date = models.DateField()
     end_date = models.DateField()
-    note = models.CharField(max_length=200, blank=True)
+    reason = models.CharField(max_length=10, choices=Reason.choices, blank=True)
+    reason_other = models.CharField(
+        "other reason", max_length=100, blank=True, help_text="What it is, when the reason is Others."
+    )
+    note = models.CharField("comment", max_length=200, blank=True)
 
     class Meta:
         ordering = ["start_date"]
@@ -345,33 +357,12 @@ class BlackoutDate(models.Model):
     def day_count(self):
         return (self.end_date - self.start_date).days + 1
 
-    def clean(self):
-        if self.end_date < self.start_date:
-            raise ValidationError({"end_date": "End date cannot precede the start date."})
-
-
-class AvailableDate(models.Model):
-    """Days a part-time teacher has said they *can* teach.
-
-    The other way round from a blackout, because part-time teachers are busy unless they
-    say otherwise. A program that falls inside these days is a good fit; one outside them
-    is still offered, lower down, since people's plans change faster than their dates.
-    """
-
-    teacher = models.ForeignKey(Teacher, on_delete=models.CASCADE, related_name="available_dates")
-    start_date = models.DateField()
-    end_date = models.DateField()
-    note = models.CharField(max_length=200, blank=True)
-
-    class Meta:
-        ordering = ["start_date"]
-
-    def __str__(self):
-        return f"{self.teacher}: free {self.start_date} to {self.end_date}"
-
     @property
-    def day_count(self):
-        return (self.end_date - self.start_date).days + 1
+    def reason_text(self):
+        """The reason in words: "Silence", or what they typed for Others; "" if none."""
+        if self.reason == self.Reason.OTHER:
+            return self.reason_other or "Others"
+        return self.get_reason_display() if self.reason else ""
 
     def clean(self):
         if self.end_date < self.start_date:

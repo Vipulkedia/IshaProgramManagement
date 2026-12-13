@@ -186,7 +186,7 @@ def requires(ability):
         def wrapped(request, *args, **kwargs):
             login = login_for(request.user)
             if login is not None and login.is_teacher:
-                return redirect("my_programs")
+                return redirect("my_calendar")
             if not can(request.user, ability):
                 raise PermissionDenied("You do not have permission to see this page.")
             return view(request, *args, **kwargs)
@@ -205,7 +205,7 @@ def requires_any(*abilities):
         def wrapped(request, *args, **kwargs):
             login = login_for(request.user)
             if login is not None and login.is_teacher:
-                return redirect("my_programs")
+                return redirect("my_calendar")
             if not any(can(request.user, ability) for ability in abilities):
                 raise PermissionDenied("You do not have permission to see this page.")
             return view(request, *args, **kwargs)

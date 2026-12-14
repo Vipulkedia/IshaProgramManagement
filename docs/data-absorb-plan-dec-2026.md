@@ -1,6 +1,6 @@
 # Plan: absorb the filled "Data to fill" sheet
 
-Source: `data/Data to fill - Nov 2026 updated.xlsx` (returned 2026-12-11).
+Source: `data/archive/Data to fill - Nov 2026 updated.xlsx` (returned 2026-12-11).
 Status (2026-12-12): **loaded into the real database**, the same as the practice run.
 Report: `backups/data-absorb-2026-12-12-report.txt`. Afterwards Rohan Sharma was taken off
 the 3 IEO conducting seats (19 Dec, 30 Jan, 13 Mar), which are empty now: he holds Satsang,

@@ -105,7 +105,7 @@ Claude already follows these. Know them so you can spot a slip.
 Ask Claude for these one session at a time. The roadmap has the full list.
 
 1. **Load the updated program data** (from your new Excel). This fixes the empty teacher slots and the old programs to close.
-2. **Close past programs** using `data/Past programs to close.xlsx` once you've marked each one Ran or Never happened.
+2. **Close past programs** using `data/archive/Past programs to close.xlsx` once you've marked each one Ran or Never happened.
 3. **Connect real email** (needs a Gmail app password from you, put into `.env`).
 4. **Remove the test logins** (`praful.cr` and `praful.teacher`).
 5. **Put it on a server** so it runs all the time, not just on your laptop.

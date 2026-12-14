@@ -2,7 +2,7 @@
 
 What it reads:
 
-- ``data/Data to fill - Nov 2026 updated.xlsx``: Teachers, Default seats, IE support jobs,
+- ``data/archive/Data to fill - Nov 2026 updated.xlsx``: Teachers, Default seats, IE support jobs,
   People and roles, Questions (answers only), Lists (new centres).
 - ``data/teacher-training.csv``: one row per teacher per training. "Latest Training
   Date" on the Teachers tab is the date of the person's highest training.
@@ -38,7 +38,7 @@ from django.utils import timezone
 
 from core import models, monitoring, support
 
-SHEET = "data/Data to fill - Nov 2026 updated.xlsx"
+SHEET = "data/archive/Data to fill - Nov 2026 updated.xlsx"
 TRAININGS = "data/teacher-training.csv"
 DELHI_UP = "Delhi/UP"
 

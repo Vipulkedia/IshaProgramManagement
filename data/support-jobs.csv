@@ -6,7 +6,7 @@ IEC,40-day WhatsApp group,Last day,1,40,"default 4, can be editable at individua
 IEO,Pre-Step 7 WhatsApp group,First day,-7,7,"default 1, can be editable at individual program level",Opt-in basis (meaning that PT teachers will see this in there calendar and they can choose to opt-in),"Same ishanga supports a WA group 9 days before, 4 days before and 1 day before
 For example for a 19-20 Dec IEO, whatsapp group support will be needed on 10th, 15th and 18th"
 IEO,Pre-Step 7 webinar,First day,-2,1,"default 1, can be editable at individual program level",Opt-in basis (meaning that PT teachers will see this in there calendar and they can choose to opt-in),
-IEO,Step 7 proctoring callers,First day,0,2,"default 3, can be editable at individual program level",PT auto-schedule,
+IEO,Step 7 proctoring callers,First day,0,2,"default 6, can be editable at individual program level",PT auto-schedule,
 IEO,Step 7 proctoring POCs,First day,0,2,"default 2, can be editable at individual program level","PT auto-schedule only specific teachers marked as IEO POC trained, and they will be very few so system should always rotate so that one person does not get back to back programs, this data we provide later as to which teachers are eligible to support IEO as POC",
 IEO,40-day WhatsApp group,Last day,1,40,"default 4, can be editable at individual program level",PT auto-schedule,
 IEW,40-day WhatsApp group,Last day,1,40,"default 4, can be editable at individual program level",PT auto-schedule,

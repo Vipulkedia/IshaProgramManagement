@@ -10,15 +10,17 @@ change on the Part-time rules page:
 - **8th — the quarter is built** (``pt-build-day``) with what everyone marked: every empty
   seat in its three months, the IE support jobs too, as drafts. Opened late, the build
   waits as many days after the opening, but never past a week before the quarter.
-- **Then sent** — by the coordinator, or by itself (``pt-auto-send``). Each person gets
-  *one* message with all their dates and one link: yes to all, or one by one (the
-  full-timers' :class:`~core.models.QuarterBundle`, marked ``part_time``). Underneath,
-  each date is still its own request with its own answer-by date (three weeks before),
-  reminders and at-risk flag. Silent: a nudge on days 3 and 6, then the coordinator is
-  told once.
+- **Then sent** — by the coordinator, or by itself (``pt-auto-send``). Everyone is put
+  **straight on** their dates: they already said what they can't do in the opt-out
+  week, so nobody is asked again (user, 14 Dec 2026). Each person gets *one* notice with
+  all their dates — no reply needed — kept together as a
+  :class:`~core.models.QuarterBundle` marked ``part_time``. Somebody who marked a day
+  away or "I can't do this one" since the build is left as a draft for the coordinator.
 
-During the quarter, changes go one at a time — a No, a pull-out — and the coordinator
-asks the next person. Gaps filled later are sent the same way, as a small bundle.
+During the quarter, changes go one at a time: a pull-out from the calendar ("I can't",
+with a reason) opens the seat and tells the coordinator at once, with who to ask
+instead. Everyone on a program is reminded before it (``program-reminder-days``).
+Gaps filled later are sent the same way, as a small notice.
 """
 
 from datetime import timedelta
@@ -190,10 +192,22 @@ def line(invitation):
     return f"{quarterplan.program_line(program)} — {slot.get_role_display().lower()}"
 
 
+def why_not_now(invitation):
+    """Why a draft can't be made firm at send time — marked away or "I can't" since
+    the build, or no longer fits — or ""."""
+    teacher, slot = invitation.teacher, invitation.teacher_slot
+    program = slot.program
+    if inviting.opt_out_for(teacher, program):
+        return "said they can't do this one"
+    if inviting.is_away_for(teacher, slot):
+        return "marked the day away"
+    return inviting.blocks(teacher, slot)
+
+
 @transaction.atomic
 def send_quarter(region, first, *, by=None, hold_problems=False, today=None):
-    """Send every draft in the quarter: one message per person, all their dates.
-    Returns (bundles, held: {program: reasons})."""
+    """Put everyone drafted in the quarter straight on their dates, and send each one
+    notice listing them. Returns (bundles, held: {program: reasons}, skipped: [(draft, why)])."""
     today = today or timezone.localdate()
     now = timezone.now()
     held, waiting = {}, []
@@ -211,41 +225,52 @@ def send_quarter(region, first, *, by=None, hold_problems=False, today=None):
                 "teacher__person", "teacher_slot__program", "teacher_slot__support_job"
             )
         )
-    by_teacher = {}
+    by_teacher, skipped = {}, []
     for invitation in waiting:
         slot = invitation.teacher_slot
         if inviting.closed(slot) or slot.assignments.filter(withdrawn_at__isnull=True).exists():
             continue
+        why = why_not_now(invitation)
+        if why:
+            skipped.append((invitation, why))
+            continue
         by_teacher.setdefault(invitation.teacher, []).append(invitation)
 
-    bundles = []
+    bundles, touched = [], set()
     for teacher, invitations in by_teacher.items():
         invitations.sort(key=lambda i: i.teacher_slot.starts)
         bundle = QuarterBundle.objects.create(teacher=teacher, region=region, first=first, sent_by=by, part_time=True)
         for invitation in invitations:
             invitation.status = Invitation.Status.PENDING
             invitation.sent_at = now
-            invitation.deadline_at = inviting.deadline_for(invitation, now)
+            invitation.deadline_at = None
             invitation.bundle = bundle
             invitation.save(update_fields=["status", "sent_at", "deadline_at", "bundle"])
-            inviting.log(invitation.program, StaffingEvent.Kind.SENT, slot=invitation.teacher_slot, teacher=teacher, by=by)
+            invitation.accept(channel=Invitation.Channel.WEB)  # straight on: no reply needed
+            inviting.log(
+                invitation.program, StaffingEvent.Kind.ACCEPTED, slot=invitation.teacher_slot, teacher=teacher,
+                note="Put on by the quarter plan, after the opt-out week", by=by,
+            )
+            touched.add(invitation.program)
         context = {
             "name": teacher.person.full_name,
             "role_word": notify.role_word_for(teacher),
             "quarter": quarterplan.label(first),
             "count": quarterplan.plural(len(invitations), "date"),
             "programs": "\n".join(line(i) for i in invitations),
-            "link": quarterplan.bundle_link(bundle),
+            "link": channels.site_url("/my/calendar/"),
             "team": team_name(region),
         }
         notify.queue_everywhere(
             Notification.Kind.QUARTER_PLAN,
             teacher.person,
-            **notify.worded("quarter_plan", context),
+            **notify.worded("pt_quarter_on", context),
             scheduled_for=now,
             dedupe_key=f"quarter:{bundle.pk}",
         )
         bundles.append(bundle)
+    for program in touched:
+        inviting.refresh_brief(program)
 
     for month in months_of(first):
         plan, _ = PlanMonth.objects.get_or_create(region=region, month=month)
@@ -257,7 +282,14 @@ def send_quarter(region, first, *, by=None, hold_problems=False, today=None):
             if months.first_of(p.start_date) == month
         )
         plan.save(update_fields=["sent_at", "sent_by", "held_back"])
-    return bundles, held
+    return bundles, held, skipped
+
+
+def skipped_lines(skipped):
+    return "\n".join(
+        f"• {i.teacher.person.full_name}, {i.teacher_slot.program.type_label} on {i.teacher_slot.starts:%a %d %b}: {why}"
+        for i, why in skipped
+    )
 
 
 def drafts_in(region, first, today=None):
@@ -307,11 +339,13 @@ def run_for_region(region, today=None):
     done["built"] = 1
     link = channels.site_url(f"/pt/?region={region.pk}")
     if rules.get("pt-auto-send", region):
-        bundles, held = send_quarter(region, first, hold_problems=True, today=today)
+        bundles, held, skipped = send_quarter(region, first, hold_problems=True, today=today)
         done["sent"] = 1
-        text = f"{len(bundles)} people got their {label} dates, one message each."
+        text = f"{len(bundles)} people are on their {label} dates and got one notice each."
         if held:
             text += "\n\nHeld back for you:\n" + held_lines(held)
+        if skipped:
+            text += "\n\nLeft as drafts — changed since the build:\n" + skipped_lines(skipped)
         if filled.notes:
             text += "\n\n" + "\n".join(f"• {note}" for note in filled.notes)
         alerts.note(region.pk, f"{label}: the plan went out", text, dedupe=f"pt-quarter-sent:{region.pk}:{first}", link=link)

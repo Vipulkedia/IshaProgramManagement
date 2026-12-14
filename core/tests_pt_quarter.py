@@ -80,33 +80,39 @@ class QuarterRhythmTests(PlanFixture):
         self.assertEqual(self.run_on(late + timedelta(days=6))["quarters built"], 0)
         self.assertEqual(self.run_on(late + timedelta(days=7))["quarters built"], 1)
 
-    def test_sent_as_one_message_each_with_each_date_its_own_answer_by(self):
+    def sent(self):
         quarters.open_quarter(self.region, self.first, self.before)
         quarters.build_quarter(self.region, self.first, today=self.before.replace(day=8))
-        bundles, _ = quarters.send_quarter(self.region, self.first)
+        return quarters.send_quarter(self.region, self.first)
+
+    def test_sending_puts_them_straight_on_with_one_notice(self):
+        bundles, _, skipped = self.sent()
         mine = [bundle for bundle in bundles if bundle.teacher_id == self.asha.pk]
         self.assertEqual(len(mine), 1)
         self.assertTrue(mine[0].part_time)
-        invitations = list(mine[0].invitations.select_related("teacher_slot__program"))
+        invitations = list(mine[0].invitations.all())
         self.assertGreater(len(invitations), 1, "a date in each month")
         for invitation in invitations:
-            self.assertEqual(invitation.status, "pending")
-            self.assertEqual(
-                timezone.localdate(invitation.deadline_at),
-                invitation.teacher_slot.program.start_date - timedelta(weeks=3),
-            )
+            self.assertEqual(invitation.status, "accepted", "no reply needed")
+            self.assertTrue(invitation.assignments.filter(withdrawn_at__isnull=True).exists())
         self.assertTrue(self.asked("quarter_plan"))
-        self.assertEqual(self.asked("invitation"), 0, "one message, not one per date")
+        self.assertEqual(self.asked("invitation"), 0, "one notice, not one request per date")
+        self.assertFalse(skipped)
 
-    def test_a_silent_part_timer_goes_to_the_pt_coordinator_once(self):
-        quarters.open_quarter(self.region, self.first, self.before)
-        quarters.build_quarter(self.region, self.first, today=self.before.replace(day=8))
-        bundles, _ = quarters.send_quarter(self.region, self.first)
+    def test_nobody_is_chased_for_an_answer(self):
+        bundles, _, _ = self.sent()
         bundle = next(b for b in bundles if b.teacher_id == self.asha.pk)
         bundle.sent_at = timezone.now() - timedelta(days=8)
         bundle.save(update_fields=["sent_at"])
-        self.assertEqual(quarterplan.run()["at risk"], 1)
-        self.assertEqual(quarterplan.run()["at risk"], 0)
-        self.assertTrue(
-            models.Notification.objects.filter(kind="pt_coordinator", dedupe_key__startswith=f"pt-quarter-silent:{bundle.pk}:").exists()
-        )
+        self.assertEqual(quarterplan.run(), {"nudges": 0, "at risk": 0})
+
+    def test_a_day_away_marked_after_the_build_leaves_that_date_a_draft(self):
+        quarters.open_quarter(self.region, self.first, self.before)
+        quarters.build_quarter(self.region, self.first, today=self.before.replace(day=8))
+        draft = models.Invitation.objects.filter(teacher=self.asha, status="draft").order_by("teacher_slot__program__start_date").first()
+        day = draft.teacher_slot.program.start_date
+        models.BlackoutDate.objects.create(teacher=self.asha, start_date=day, end_date=day)
+        _, _, skipped = quarters.send_quarter(self.region, self.first)
+        self.assertEqual([i.pk for i, _ in skipped], [draft.pk])
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, "draft")

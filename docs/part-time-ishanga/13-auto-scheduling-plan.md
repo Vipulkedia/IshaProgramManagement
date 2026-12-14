@@ -598,9 +598,8 @@ For April–June (all days are settings on the Part-time rules page):
 | **1 March** | The opt-out week opens. April–June's satsangs, practice corrections and Ekadashis are made, so they show on everyone's calendar. Every part-timer gets one message: mark your days away and "I can't do this one" by 7 March. |
 | **5 March** | A reminder. |
 | **8 March** | April–June is built in one go, with what everyone marked, as drafts. The coordinator is told it is ready. |
-| **Send** | The coordinator presses Send (or it goes by itself if "Send each quarter by itself" is on). Each person gets **one** message with all their dates and one link: yes to all, or one by one. |
-| **After** | Silent people are nudged on days 3 and 6; after a week the coordinator is told once. Each date keeps its own answer-by day (3 weeks before) and at-risk flag. |
-| **During the quarter** | Changes one at a time: a No or a pull-out, and the coordinator asks the next person. Gaps filled later go out the same way, a small message. |
+| **Send** | The coordinator presses Send (or it goes by itself if "Send each quarter by itself" is on). Everyone is put **straight on** their dates — they already said what they can't do — and gets **one notice** listing them. No reply needed (user, 14 Dec 2026). Anyone who marked a day away or "I can't" since the build is left as a draft for the coordinator. |
+| **During the quarter** | Plans change: the person presses "I can't" on their calendar, with a reason. The seat opens, the coordinator is told at once and sees who to ask instead (a week or less before: an emergency). Everyone on a program is reminded 28, 14, 7, 3 and 1 days before; people on a support job 7 and 1 days before (`job-reminder-days`). Gaps filled later go out the same way, a small notice. |
 
 Opened late (the switch turned on mid-month, or the coordinator pressed "Open opt-out
 week" late), the reminder and build move by the same number of days, but the build is

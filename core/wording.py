@@ -759,6 +759,49 @@ MESSAGES["pt_quarter_remind"] = {
     CHAT: ("", "🔔 Namaskaram {name}, last days: mark what you can't do in {quarter} by {by_day}."),
 }
 
+MESSAGES["job_reminder"] = {
+    "label": "Reminder before a support job",
+    "audience": "The people on a support job — a WhatsApp group, Step 7 — 7 days and 1 day before it starts",
+    "words": {
+        **PERSON_WORDS,
+        **PROGRAM_WORDS,
+        "seat": "The job, e.g. '40-day WhatsApp group'",
+        "starts_in": "'today', 'tomorrow' or 'in 7 days'",
+        "group_start": "The day it starts",
+        "link": "Their calendar",
+    },
+    EMAIL: (
+        "{seat} for {program} starts {starts_in}",
+        "Namaskaram {name},\n\nYour {seat} for {program} ({centre}, {dates}) starts {starts_in}, on {group_start}.\n\n"
+        "Can't do it after all? Press \"I can't\" on your calendar, with a few words why:\n{link}\n\n" + SIGNATURE,
+    ),
+    CHAT: ("", "⏰ Your {seat} for {program} starts {starts_in} ({group_start})."),
+}
+
+MESSAGES["pt_quarter_on"] = {
+    "label": "Part-time quarter: your dates",
+    "audience": "A part-timer, put straight on their dates after the opt-out week (no reply needed)",
+    "words": {
+        **PERSON_WORDS,
+        **QUARTER_WORDS,
+        "count": "How many dates, e.g. 3 dates",
+        "programs": "The dates, one a line: Monthly Satsang, Noida, 04 Apr — conducting",
+    },
+    EMAIL: (
+        "Your {quarter} dates: {count}",
+        "Namaskaram {name},\n\nHere are your dates for {quarter}. You are on for these — no need to reply:\n"
+        "{programs}\n\n"
+        "If something changes, open your calendar and press \"I can't\" on that date, with a few words why. "
+        "The coordinator will find someone else:\n{link}\n\n"
+        "You will get a reminder before each date.\n\n" + SIGNATURE,
+    ),
+    CHAT: (
+        "",
+        "🙏 Namaskaram {name}, your {quarter} dates — you are on for these, no need to reply:\n\n{programs}\n\n"
+        "Something changes? Press \"I can't\" on that date in your calendar.",
+    ),
+}
+
 # Opt-in seats: part-timers take them from their calendar (14 Dec 2026).
 MESSAGES["opt_in_taken"] = {
     "label": "A part-timer took a seat",
@@ -817,7 +860,7 @@ MESSAGES["group_empty"] = {
 }
 
 for _kind in ("quarter_dates", "quarter_plan", "quarter_nudge", "quarter_at_risk", "opt_in_taken", "opt_in_empty", "group_empty",
-              "pt_quarter_open", "pt_quarter_remind"):
+              "pt_quarter_open", "pt_quarter_remind", "pt_quarter_on", "job_reminder"):
     for _word, _meaning in COMMON_WORDS.items():
         MESSAGES[_kind]["words"].setdefault(_word, _meaning)
 

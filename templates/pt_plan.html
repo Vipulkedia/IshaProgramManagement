@@ -58,7 +58,7 @@
               {% if q.drafts %}
                 <form method="post" action="{% url 'pt_send' %}" style="display:inline">
                   {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ q.first|date:'Y-m' }}"><input type="hidden" name="back" value="plan">
-                  <button class="btn btn-small btn-primary" type="submit" title="Each person drafted gets one message with all their dates.">Send</button>
+                  <button class="btn btn-small btn-primary" type="submit" title="Puts everyone drafted on their dates, and sends each person one notice. No reply needed.">Send</button>
                 </form>
               {% endif %}
             </td>
@@ -101,7 +101,7 @@
               {% if m.drafts %}
                 <form method="post" action="{% url 'pt_send' %}" style="display:inline">
                   {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ m.month|date:'Y-m' }}">
-                  <button class="btn btn-small btn-primary" type="submit" title="Sends the whole quarter this month is in: one message each person, with all their dates.">Send quarter</button>
+                  <button class="btn btn-small btn-primary" type="submit" title="Puts everyone drafted in this month's quarter on their dates, one notice each. No reply needed.">Send quarter</button>
                 </form>
               {% endif %}
             </td>

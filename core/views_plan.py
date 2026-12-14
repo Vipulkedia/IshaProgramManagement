@@ -332,12 +332,18 @@ def pt_send(request):
     if region is None:
         raise Http404("No region.")
     first = quarterplan.quarter_of(month)
-    bundles, _ = quarters.send_quarter(region, first, by=person_of(request))
-    asked = sum(bundle.invitations.count() for bundle in bundles)
+    bundles, _, skipped = quarters.send_quarter(region, first, by=person_of(request))
+    placed = sum(bundle.invitations.count() for bundle in bundles)
     messages.success(
         request,
-        f"{quarterplan.label(first)} sent: {len(bundles)} people got one message each, {asked} date(s) in all.",
+        f"{quarterplan.label(first)}: {len(bundles)} people put on {placed} date(s), one notice each.",
     )
+    for invitation, why in skipped:
+        messages.warning(
+            request,
+            f"Left as a draft: {invitation.teacher.person.full_name}, {invitation.teacher_slot.program.type_label} "
+            f"on {invitation.teacher_slot.starts:%a %d %b} — {why}.",
+        )
     if request.POST.get("back") == "plan":
         return redirect(f"{reverse('pt_plan')}?region={region.pk}")
     return back_to_month(region, month)

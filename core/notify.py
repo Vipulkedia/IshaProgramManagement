@@ -403,6 +403,55 @@ def queue_program_reminders(today=None):
     return queued
 
 
+def queue_job_reminders(today=None):
+    """Remind the people on a support job — a WhatsApp group, Step 7 — before it starts
+    (``job-reminder-days``, 7 and 1). Program reminders leave job seats out, and since
+    14 Dec 2026 part-timers are put straight on their dates, so this is their nudge."""
+    from .models import Assignment
+
+    today = today or timezone.localdate()
+    reach = widest("job-reminder-days", [7, 1])
+    if not reach:
+        return 0
+    window = catch_up_window(today)
+    queued = 0
+    seats = (
+        Assignment.objects.filter(
+            withdrawn_at__isnull=True,
+            teacher_slot__support_job__start_date__gte=today,
+            teacher_slot__support_job__start_date__lte=today + timedelta(days=reach),
+        )
+        .exclude(teacher_slot__program__status=Program.Status.CANCELLED)
+        .select_related("teacher__person", "teacher_slot__support_job", "teacher_slot__program__region",
+                        "teacher_slot__program__program_type", "teacher_slot__program__centre")
+    )
+    for assignment in seats:
+        job = assignment.teacher_slot.support_job
+        program = assignment.teacher_slot.program
+        region = program.region
+        offsets = Setting.get_int_list("job-reminder-days", [7, 1], region=region)
+        days_away = (job.start_date - today).days
+        mark = counting_down(days_away, offsets, window)
+        if mark is None:
+            continue
+        person = assignment.teacher.person
+        counted = {0: "today", 1: "tomorrow"}.get(days_away, f"in {days_away} days")
+        context = wording.context_for(
+            program, person, seat=job.label, starts_in=counted, group_start=f"{job.start_date:%a %d %b}",
+            link=channels.site_url("/my/calendar/"),
+        )
+        row = queue(
+            Notification.Kind.PROGRAM_REMINDER,
+            person,
+            **worded("job_reminder", context),
+            scheduled_for=at_local_hour(today, region=region),
+            program=program,
+            dedupe_key=f"job-reminder:{assignment.pk}:{mark}",
+        )
+        queued += bool(row)
+    return queued
+
+
 # A program marked weblisted within this long of being added was added already weblisted.
 ADDED_WEBLISTED = timedelta(minutes=1)
 
@@ -1011,6 +1060,7 @@ def queue_all(today=None):
         "venue reminders": queue_venue_reminders(today),
         "stage alerts": queue_stage_alerts(today),
         "program reminders": queue_program_reminders(today),
+        "job reminders": queue_job_reminders(today),
         "weblisted": queue_weblisted(today),
         "invitation nudges": queue_invitation_nudges(),
         "invitations expired": expire_invitations(),

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Add a teacher — Program Management{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Add a teacher</h1>
+  <p>A new Ishanga or Hatha Yoga teacher for your region. They can be placed as soon as they are added, and sign in with their email. Please check the details before adding: afterwards, a name, email, phone or training can only be corrected by an admin. &middot; <a href="{% url 'teacher_list' %}">Back to teachers</a></p>
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+    <ul class="messages">
+      {% for error in form.non_field_errors %}<li>{{ error }}
+        {% if already_teacher %} <a href="{% url 'teacher_detail' already_teacher.pk %}">Open their page</a>.
+        {% elif already %} They are on file but not as a teacher — ask an admin to make them one.{% endif %}
+      </li>{% endfor %}
+    </ul>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-head"><h2>1 &middot; Who</h2></div>
+    <div class="card-body form-grid">
+      {% include "_field.html" with field=form.full_name %}
+      {% include "_field.html" with field=form.email %}
+      {% include "_field.html" with field=form.whatsapp_number %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>2 &middot; Where</h2></div>
+    <div class="card-body form-grid">
+      <div class="field{% if form.commitment.errors %} has-error{% endif %}">
+        <label>{{ form.commitment.label }}</label>
+        <div class="mode-choice">{{ form.commitment }}</div>
+        <span class="sub">Full-timers conduct; part-timers take the support seats and jobs.</span>
+      </div>
+      {% if form.serving_region.is_hidden %}{{ form.serving_region }}{% else %}{% include "_field.html" with field=form.serving_region %}{% endif %}
+      {% include "_field.html" with field=form.home_centre %}
+      {% include "_field.html" with field=form.current_city %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>3 &middot; Languages and trainings</h2></div>
+    <div class="card-body">
+      <div class="field{% if form.languages.errors %} has-error{% endif %}">
+        <label>{{ form.languages.label }}</label>
+        <div class="centre-ticks">{{ form.languages }}</div>
+        {% for error in form.languages.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+      </div>
+      <div class="field{% if form.trainings.errors %} has-error{% endif %}">
+        <label>{{ form.trainings.label }}</label>
+        <div class="centre-ticks">{{ form.trainings }}</div>
+        <span class="sub">For the progression SPS &rarr; Satsang &rarr; IE Completion &rarr; IE 4D &rarr; IE 7D, tick only the highest they reached: it covers the ones below. Tick any others they hold too (Hatha Yoga Teacher, Shoonya, Guru Pooja, IEO POC and so on).</span>
+        {% for error in form.trainings.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+      </div>
+      <div class="form-grid">{% include "_field.html" with field=form.trained_on %}</div>
+    </div>
+  </div>
+
+  <p><button class="btn btn-primary" type="submit">Add the teacher</button></p>
+</form>
+{% endblock %}

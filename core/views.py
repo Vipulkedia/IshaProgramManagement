@@ -814,6 +814,59 @@ def restore_program(request, pk):
 
 
 @access.requires(STAFF)
+def teacher_add(request):
+    """Add a new teacher to one of your regions (staffing coordinators, 14 Dec 2026).
+
+    Only into a region the coordinator works in, with a home centre there. Nobody is
+    added twice: the same email or phone already on file is named instead. Their login
+    is made the first time they ask for a sign-in link, as for every teacher.
+    """
+    from .forms import AddTeacherForm
+
+    regions = access.regions_for(request.user)
+    centres = visible_centres(request.user).filter(region__in=regions)
+    form = AddTeacherForm(request.POST or None, regions=regions, centres=centres)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        with transaction.atomic():
+            person = models.Person.objects.create(
+                full_name=data["full_name"], email=data["email"], whatsapp_number=data["whatsapp_number"]
+            )
+            teacher = models.Teacher.objects.create(
+                person=person,
+                commitment=data["commitment"],
+                serving_region=data["serving_region"],
+                home_centre=data["home_centre"],
+                current_city=data["current_city"],
+                # Long-standing unless a recent training date says otherwise.
+                experienced_override=data["trained_on"] is None,
+                notes=f"Added by {access.person_for(request.user) or request.user.get_username()} on {timezone.localdate():%d %b %Y}.",
+            )
+            teacher.languages.set(data["languages"])
+            trainings = list(data["trainings"])
+            ladder = [t for t in trainings if t.kind == models.Training.Kind.LADDER]
+            latest = max(ladder, key=lambda t: t.rank or 0) if ladder else (trainings[0] if trainings else None)
+            for training in trainings:
+                models.TeacherTraining.objects.create(
+                    teacher=teacher, training=training,
+                    trained_on=data["trained_on"] if training == latest else None,
+                )
+        messages.success(request, f"{person.full_name} added. They can be placed now; they sign in with their email.")
+        return redirect("teacher_detail", pk=teacher.pk)
+    already = getattr(form, "already", None)
+    return render(
+        request,
+        "teacher_add.html",
+        {
+            "nav": "teachers",
+            "form": form,
+            "already": already,
+            "already_teacher": getattr(already, "teacher", None) if already else None,
+        },
+    )
+
+
+@access.requires(STAFF)
 def teacher_list(request):
     teachers = (
         access.teachers_for(request.user)

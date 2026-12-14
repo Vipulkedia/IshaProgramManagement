@@ -179,7 +179,14 @@ Holiday — and a problem for anything else.
 
 ### 6.2 Add a teacher
 
-Two steps, because contact details live in one place and roles attach to them.
+**Staffing coordinators can do this themselves** (from 14 Dec 2026): **Teachers → Add a
+teacher**. One page: name, email, phone, full or part time, region (their own only), home
+centre, languages, trainings, and the date of a recent training. Somebody already on
+file with the same email or phone is not added twice — the page names them instead.
+Corrections afterwards (name, contact details, trainings) are still an admin's, below.
+
+In the back office it is two steps, because contact details live in one place and roles
+attach to them.
 
 1. **Admin → Core → People → Add person.** Name, email, WhatsApp number in
    `+919876543210` form.

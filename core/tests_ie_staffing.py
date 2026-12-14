@@ -242,3 +242,58 @@ class SheetTests(IEFixture):
         job = program.support_jobs.get(kind=KIND.PRE_STEP7_GROUP)
         self.assertEqual(job.days, [date(2027, 12, 10), date(2027, 12, 15), date(2027, 12, 18)])
         self.assertEqual((job.start_date, job.end_date), (date(2027, 12, 10), date(2027, 12, 18)))
+
+
+class AddTeacherTests(IEFixture):
+    def form(self, **changes):
+        data = {
+            "full_name": "  Meera   Joshi ", "email": "Meera@Example.org", "whatsapp_number": "98100 12345",
+            "commitment": "part_time", "serving_region": self.region.pk, "home_centre": self.noida.pk,
+            "current_city": "Noida", "languages": [self.hindi.pk], "trainings": [self.sps.pk], "trained_on": "",
+        }
+        data.update(changes)
+        return data
+
+    def test_a_staffing_coordinator_adds_a_teacher_to_their_region(self):
+        self.client.force_login(self.staff_user)
+        self.assertContains(self.client.get(reverse("teacher_list")), "Add a teacher")
+        page = self.client.post(reverse("teacher_add"), self.form())
+        teacher = models.Teacher.objects.get(person__full_name="Meera Joshi")
+        self.assertRedirects(page, reverse("teacher_detail", args=[teacher.pk]))
+        self.assertEqual(teacher.person.email, "meera@example.org")
+        self.assertEqual(teacher.person.whatsapp_number, "+919810012345")
+        self.assertEqual((teacher.serving_region, teacher.home_centre), (self.region, self.noida))
+        self.assertTrue(teacher.experienced_override, "no recent training date: long-standing")
+        self.assertEqual(list(teacher.trainings.all()), [self.sps])
+
+    def test_a_recent_training_date_makes_them_newly_trained(self):
+        self.client.force_login(self.staff_user)
+        day = timezone.localdate() - timedelta(days=20)
+        self.client.post(reverse("teacher_add"), self.form(trainings=[self.sps.pk, self.satsang_rung.pk], trained_on=day.isoformat()))
+        teacher = models.Teacher.objects.get(person__full_name="Meera Joshi")
+        self.assertFalse(teacher.experienced_override)
+        self.assertEqual(teacher.training_records.get(training=self.satsang_rung).trained_on, day)
+        self.assertIsNone(teacher.training_records.get(training=self.sps).trained_on)
+
+    def test_nobody_is_added_twice(self):
+        self.client.force_login(self.staff_user)
+        page = self.client.post(reverse("teacher_add"), self.form(email="rahul@example.org"))
+        self.assertContains(page, "Rahul Verma is already on file")
+        self.assertEqual(page.context["already_teacher"], self.rahul)
+        self.assertFalse(models.Person.objects.filter(full_name="Meera Joshi").exists())
+
+    def test_a_part_timer_needs_a_home_centre_and_somebody_needs_a_way_to_reach_them(self):
+        self.client.force_login(self.staff_user)
+        page = self.client.post(reverse("teacher_add"), self.form(home_centre="", email="", whatsapp_number=""))
+        self.assertContains(page, "Give an email or a phone number")
+        self.assertFalse(models.Person.objects.filter(full_name="Meera Joshi").exists())
+
+    def test_only_a_region_of_their_own(self):
+        other = models.Region.objects.exclude(pk=self.region.pk).first()
+        self.client.force_login(self.staff_user)
+        self.client.post(reverse("teacher_add"), self.form(serving_region=other.pk))
+        self.assertFalse(models.Person.objects.filter(full_name="Meera Joshi").exists())
+
+    def test_a_teacher_cannot_add_teachers(self):
+        self.client.force_login(self.rep_user)
+        self.assertNotEqual(self.client.get(reverse("teacher_add")).status_code, 200)

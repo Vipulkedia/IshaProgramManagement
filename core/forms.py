@@ -10,7 +10,7 @@ from django.core.exceptions import ValidationError
 
 from . import lockout, scheduling, wording
 from .progress import PERIOD_CHOICES
-from .models import Centre, Language, ProgramType, Region, RegionSetting, Setting, Venue
+from .models import Centre, Language, Person, ProgramType, Region, RegionSetting, Setting, Teacher, Training, Venue
 
 WEEKDAYS = [(0, "Monday"), (1, "Tuesday"), (2, "Wednesday"), (3, "Thursday"),
             (4, "Friday"), (5, "Saturday"), (6, "Sunday")]
@@ -158,6 +158,90 @@ class AddProgramsForm(forms.Form):
             if not self.errors and not cleaned["starts"]:
                 self.add_error(None, "That pattern gives no dates between From and Until.")
         return cleaned
+
+
+class AddTeacherForm(forms.Form):
+    """A staffing coordinator adds a new teacher to their own region (14 Dec 2026).
+
+    Only what placing somebody needs: who they are and how to reach them, full or part
+    time, where they are based, their languages and trainings. Corrections afterwards are
+    an admin's (the back office). Somebody already on file — the same email or phone — is not
+    added twice: the form says who it is instead.
+    """
+
+    full_name = forms.CharField(max_length=200, label="Full name")
+    email = forms.EmailField(
+        required=False, label="Email",
+        help_text="Requests and sign-in links go here. Without one they can only be reached on Telegram.",
+    )
+    whatsapp_number = forms.CharField(required=False, max_length=30, label="Phone (WhatsApp)")
+    commitment = forms.ChoiceField(
+        choices=Teacher.Commitment.choices, initial=Teacher.Commitment.PART_TIME,
+        widget=forms.RadioSelect, label="Full time or part time",
+    )
+    serving_region = forms.ModelChoiceField(queryset=Region.objects.none(), label="Region", empty_label=None)
+    home_centre = forms.ModelChoiceField(
+        queryset=Centre.objects.none(), required=False, label="Home centre",
+        help_text="The centre nearest where they live. A full-time teacher may have none.",
+    )
+    current_city = forms.CharField(required=False, max_length=100, label="City they live in")
+    languages = forms.ModelMultipleChoiceField(
+        queryset=Language.objects.order_by("name"), widget=forms.CheckboxSelectMultiple,
+        label="Languages they teach in",
+    )
+    trainings = forms.ModelMultipleChoiceField(
+        queryset=Training.objects.order_by("kind", "rank", "name"), widget=forms.CheckboxSelectMultiple,
+        label="Trainings",
+    )
+    trained_on = forms.DateField(
+        required=False, widget=forms.DateInput(attrs={"type": "date"}),
+        label="When they finished their latest training",
+        help_text=(
+            "Only if it was recent. A newly trained Satsang Ishanga then gets their support "
+            "satsangs first and a monitor. Leave empty for somebody long-standing."
+        ),
+    )
+
+    def __init__(self, *args, regions=None, centres=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["serving_region"].queryset = regions if regions is not None else Region.objects.none()
+        self.fields["home_centre"].queryset = centres if centres is not None else Centre.objects.none()
+        if regions is not None and regions.count() == 1:
+            self.fields["serving_region"].initial = regions.first()
+            self.fields["serving_region"].widget = forms.HiddenInput()
+
+    def clean_full_name(self):
+        name = " ".join(self.cleaned_data["full_name"].split())
+        if not name:
+            raise ValidationError("Give their name.")
+        return name
+
+    def clean(self):
+        from .editing import normalise_phone
+
+        data = super().clean()
+        email = (data.get("email") or "").strip().lower()
+        phone = normalise_phone(data.get("whatsapp_number"))
+        data["email"], data["whatsapp_number"] = email, phone
+        if not email and not phone:
+            raise ValidationError("Give an email or a phone number, so they can be reached.")
+        same = None
+        if email:
+            same = Person.objects.filter(email__iexact=email).first()
+        if same is None and phone:
+            same = next(
+                (p for p in Person.objects.exclude(whatsapp_number="") if normalise_phone(p.whatsapp_number) == phone),
+                None,
+            )
+        if same is not None:
+            self.already = same
+            raise ValidationError(f"{same.full_name} is already on file with that email or phone.")
+        region, centre = data.get("serving_region"), data.get("home_centre")
+        if centre is not None and region is not None and centre.region_id not in (None, region.pk):
+            self.add_error("home_centre", f"{centre.name} is not in {region.name}.")
+        if data.get("commitment") == Teacher.Commitment.PART_TIME and centre is None:
+            self.add_error("home_centre", "A part-time teacher needs a home centre: their programs come from near it.")
+        return data
 
 
 class LocalDetailsForm(forms.Form):

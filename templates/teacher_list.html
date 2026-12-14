@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <h1>Teachers</h1>
-  <p>{{ total }} matching. Ishangas and Hatha Yoga Teachers share one roster — a person can be both.</p>
+  <p>{{ total }} matching. Ishangas and Hatha Yoga Teachers share one roster — a person can be both. &middot; <a class="btn btn-small btn-primary" href="{% url 'teacher_add' %}">Add a teacher</a></p>
 </div>
 
 {% if missing_email %}

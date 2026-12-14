@@ -92,6 +92,12 @@
   <div class="card-head">
     <h2>Milestones</h2>
     <span class="note">due dates counted back from {{ program.start_date|date:"j M Y" }}</span>
+    {% if can_mark_all %}
+      <form method="post" action="{% url 'stages_all_done' program.pk %}" style="display:inline"
+            onsubmit="return confirm('Mark every milestone of this program done, weblisting included?')">
+        {% csrf_token %}<button class="btn btn-small" type="submit">Mark all done</button>
+      </form>
+    {% endif %}
   </div>
   {% if stages %}
     <div class="table-wrap">

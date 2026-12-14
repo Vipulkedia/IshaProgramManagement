@@ -390,6 +390,7 @@ def program_detail(request, pk):
             "awaiting_reconfirm": [s for s in slots for a in s.live_assignments if a.awaiting_reconfirm],
             "can_staff": can_staff,
             "can_edit": access.can(request.user, EDIT, program),
+            "can_mark_all": access.can(request.user, EDIT, program) and lifecycle.can_mark_all_done(program),
             "stages": stages,
             "slots": slots,
             "drafts": drafts,
@@ -541,6 +542,21 @@ def toggle_stage(request, pk):
     # ticked straight back by this, which is right: the milestone follows the fact.
     lifecycle.sync(program)
     return redirect("program_detail", pk=stage.program_id)
+
+
+@login_required
+@require_POST
+def stages_all_done(request, pk):
+    """Mark every milestone of a program done at once (Devi, Events, Nurturing, Outreach,
+    Training: user, 14 Dec 2026)."""
+    program = get_object_or_404(models.Program.objects.select_related("program_type__category"), pk=pk)
+    access.check_program(request.user, EDIT, program)
+    if not lifecycle.can_mark_all_done(program):
+        messages.error(request, "Nothing to mark here.")
+        return redirect("program_detail", pk=pk)
+    done = lifecycle.mark_all_done(program, access.person_for(request.user))
+    messages.success(request, f"{done} milestone{'s' if done != 1 else ''} marked done.")
+    return redirect("program_detail", pk=pk)
 
 
 def local_initial(program):

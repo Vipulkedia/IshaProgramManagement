@@ -210,6 +210,40 @@ def sync(program, today=None):
     return changed
 
 
+# Categories whose milestones can all be marked done at once (user, 14 Dec 2026): run by
+# IYC or the centre, the region only needs to note that each is in hand.
+ALL_DONE_CATEGORIES = "Devi, Events, Nurturing, Outreach, Training"
+
+
+def can_mark_all_done(program):
+    """These categories get a "Mark all done" button while any milestone is still to do."""
+    from .models import Setting
+
+    if program.status in SETTLED or program.program_type.category_id is None:
+        return False
+    names = {
+        n.strip().lower()
+        for n in str(Setting.get("all-done-categories", ALL_DONE_CATEGORIES, region=program.region_id)).split(",")
+    }
+    return program.program_type.category.name.lower() in names and program.stage_statuses.filter(
+        status=ProgramStageStatus.Status.PENDING
+    ).exists()
+
+
+@transaction.atomic
+def mark_all_done(program, person=None):
+    """Every milestone still to do marked done, weblisted with it. Returns how many."""
+    done = 0
+    for row in program.stage_statuses.select_related("process_stage").filter(status=ProgramStageStatus.Status.PENDING):
+        row.mark_done(person)
+        done += 1
+        if row.process_stage.code == WEBLISTING and not program.weblisted_at:
+            program.weblisted_at = timezone.now()
+            program.save(update_fields=["weblisted_at"])
+    sync(program)
+    return done
+
+
 def sync_safely(program):
     """:func:`sync`, for places where the act that triggered it must not fail with it.
 

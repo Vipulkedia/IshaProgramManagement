@@ -7,7 +7,7 @@
   <p>{% for t in teachers|slice:":8" %}{{ t.person.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if teachers|length > 8 %} and {{ teachers|length|add:"-8" }} more{% endif %}</p>
 </div>
 
-<form method="post">
+<form method="post" data-confirm="Send this message to all {{ teachers|length }} now?">
   {% csrf_token %}
   {% for t in teachers %}<input type="hidden" name="teacher" value="{{ t.pk }}">{% endfor %}
   <div class="card">
@@ -18,7 +18,7 @@
           {% for option in options %}<option value="{{ option.pk }}" {% if option.pk == message.pk %}selected{% endif %}>{{ option.name }}</option>{% endfor %}
         </select>
       </p>
-      <p class="sub">As {{ teachers.0.person.full_name }} will see it, by email and on Telegram:</p>
+      <p class="sub">As {{ teachers.0.person.full_name }} will see it, by email{% if telegram_on %} and on Telegram{% endif %}:</p>
       <div class="preview-box">
         <strong>{{ preview_subject }}</strong>
         <pre>{{ preview_body }}</pre>

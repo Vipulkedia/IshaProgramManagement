@@ -42,7 +42,7 @@
       </form>
 
       <p class="login-foot">
-        No password? <a href="{% url 'request_sign_in' %}">Sign in with a link</a> sent to your email or Telegram.
+        No password? <a href="{% url 'request_sign_in' %}">Sign in with a link</a> sent to your email{% if telegram_on %} or Telegram{% endif %}.
       </p>
 
       <p class="login-foot">

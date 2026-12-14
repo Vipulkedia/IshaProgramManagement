@@ -6,12 +6,14 @@ allowed to be the only way to contact somebody.
 
 The mail account allows only so many emails a day (Gmail: about 500, Google Workspace:
 about 2,000). The ``daily-email-cap`` setting is that number, kept a little under the
-real one. Once it is reached, email stops until tomorrow; the last tenth of it is kept
-for urgent messages, so a sign-in link still goes after a busy morning of reminders.
+real one. It is counted over the last 24 hours, as Gmail does. Once it is reached, email
+waits until enough of the last day's emails are more than 24 hours old; the last tenth
+is kept for urgent messages, so a sign-in link still goes after a busy morning.
 """
 
 import threading
 from contextlib import contextmanager
+from datetime import timedelta
 
 from django.conf import settings
 from django.core.mail import get_connection, send_mail
@@ -51,15 +53,35 @@ def daily_cap():
     return Setting.get_int("daily-email-cap", DEFAULT_DAILY_CAP)
 
 
-def room_today(urgent=False):
-    """Whether one more email may go today. Urgent messages may use the kept-back tenth."""
+def hour_key(hour):
+    return f"emails@{hour:02d}"
+
+
+def sent_last_day(now=None):
+    """Emails sent in the last 24 hours, by the hour — the way Gmail counts its limit.
+
+    Counting from midnight would let a full morning be followed by a full next
+    morning inside one 24 hours, and Gmail would refuse the second half.
+    """
     from core.models import DailyTally
 
+    now = timezone.localtime(now)
+    today, yesterday = now.date(), now.date() - timedelta(days=1)
+    total = 0
+    for row in DailyTally.objects.filter(day__in=[today, yesterday], what__startswith="emails@"):
+        hour = int(row.what.split("@")[1])
+        if (row.day == today and hour <= now.hour) or (row.day == yesterday and hour > now.hour):
+            total += row.count
+    return total
+
+
+def room_today(urgent=False):
+    """Whether one more email may go now. Urgent messages may use the kept-back tenth."""
     cap = daily_cap()
     if cap <= 0:
         return True
     allowed = cap if urgent else cap - cap // 10
-    return DailyTally.total(DailyTally.EMAILS, timezone.localdate()) < allowed
+    return sent_last_day() < allowed
 
 
 class EmailChannel(BaseChannel):
@@ -92,6 +114,8 @@ class EmailChannel(BaseChannel):
                 except Exception:  # noqa: BLE001
                     pass
             raise
-        DailyTally.add(DailyTally.EMAILS, timezone.localdate())
+        now = timezone.localtime()
+        DailyTally.add(DailyTally.EMAILS, now.date())
+        DailyTally.add(hour_key(now.hour), now.date())
         # Nothing to hand back: a sent email cannot be pointed at again, let alone edited.
         return ""

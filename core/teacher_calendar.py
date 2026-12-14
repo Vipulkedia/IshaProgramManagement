@@ -424,10 +424,11 @@ def opt_out(teacher, program_id, reason, today=None):
     """"I can't do this one." Kept with the reason, for the planners and coordinators.
 
     A draft with their name on it is taken off: nobody told them about it, and it would
-    only be sent to be declined. Being on the program, or asked, is not this — those
-    are a pull-out and an answer.
+    only be sent to be declined. The coordinators are told the seat is empty again, so
+    it is filled before the month is sent (14 Dec 2026 review). Being on the program, or
+    asked, is not this — those are a pull-out and an answer.
     """
-    from . import inviting
+    from . import inviting, notify
     from .models import StaffingEvent
 
     reason = (reason or "").strip()
@@ -435,7 +436,7 @@ def opt_out(teacher, program_id, reason, today=None):
     if row is None:
         raise ValueError("That program is not on your calendar.")
     if row.state == ON:
-        raise ValueError("You are on this program. Use Pull out to come off it.")
+        raise ValueError("You are on this program. Press “I can't” on it to come off it.")
     if row.state == ASKED:
         raise ValueError("You have been asked about this program. Please answer the request instead.")
     if row.state == OPTED_OUT:
@@ -446,7 +447,16 @@ def opt_out(teacher, program_id, reason, today=None):
     for draft in Invitation.objects.filter(
         teacher=teacher, status=Invitation.Status.DRAFT
     ).filter(teacher_slot__program__in=[program.pk, *program.linked_reviews.values_list("pk", flat=True)]):
+        slot, key = draft.teacher_slot, f"optout-draft:{draft.pk}"
         inviting.remove_draft(draft)
+        notify.queue_slot_open(
+            slot,
+            teacher,
+            f"said they can't do this one: “{reason[:200]}”",
+            "Their draft was taken off before anything was sent, so the seat is empty again. "
+            "Press Fill gaps on the part-time plan, or open the program to pick someone.",
+            dedupe=key,
+        )
     made = ProgramOptOut.objects.create(teacher=teacher, program=program, reason=reason[:300])
     inviting.log(program, StaffingEvent.Kind.OPTED_OUT, teacher=teacher, note=reason)
     return made

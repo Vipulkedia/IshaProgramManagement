@@ -33,6 +33,13 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         if not telegram.is_configured():
             raise CommandError("TELEGRAM_BOT_TOKEN is not set — no bot to connect them to.")
+        from core import channels
+
+        if not channels.telegram_on():
+            raise CommandError(
+                "Telegram is on hold: the channel-order setting does not include telegram. "
+                "Put it back (Settings, channel-order = telegram,email) before inviting people."
+            )
         if not telegram.bot_username():
             raise CommandError(
                 "TELEGRAM_BOT_USERNAME is not set, so the connection link cannot be "

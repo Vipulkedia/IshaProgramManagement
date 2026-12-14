@@ -3,6 +3,14 @@
 {% block title %}What's due — Isha Program Management{% endblock %}
 
 {% block content %}
+{% if is_rep %}
+<div class="page-head">
+  <h1>Halls for your centre</h1>
+  <p>Your main job here: add the hall (venue) for each program at your centre that does not have one yet.</p>
+</div>
+{% include "_no_venue.html" %}
+{% if not no_venue %}<div class="card"><div class="card-body">Every program at your centre has a hall. Nothing to do.</div></div>{% endif %}
+{% endif %}
 <div class="hero">
   <div class="hero-inner">
     <div class="hero-copy">
@@ -91,30 +99,7 @@
   <div class="card"><div class="empty">Nothing is overdue or due in the next {{ soon_days }} days.</div></div>
 {% endif %}
 
-{% if no_venue %}
-  <div class="card">
-    <div class="card-head">
-      <h2>No venue yet</h2>
-      <span class="note">the centre's top job &middot; soonest first</span>
-    </div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Program</th><th>Centre</th><th class="nowrap">Starts</th><th></th></tr></thead>
-        <tbody>
-          {% for program in no_venue %}
-            <tr>
-              <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a></td>
-              <td>{{ program.centre.name }}</td>
-              <td class="nowrap">{{ program.start_date|date:"j M Y" }}</td>
-              <td class="num"><a class="btn btn-small" href="{% url 'program_local' program.pk %}">Add the venue</a></td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% if no_venue_more %}<div class="card-foot"><span>Showing the soonest 12.</span></div>{% endif %}
-  </div>
-{% endif %}
+{% if not is_rep %}{% include "_no_venue.html" %}{% endif %}
 
 {% if past_due %}
   <div class="card">

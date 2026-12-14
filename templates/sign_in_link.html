@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <h1>Sign in with a link</h1>
-  <p>No password needed. We send a one-tap link to the email or Telegram we already have for you.</p>
+  <p>No password needed. We send a one-tap link to the email{% if telegram_on %} or Telegram{% endif %} we already have for you.</p>
 </div>
 
 <div class="card">
@@ -19,7 +19,7 @@
       <p>That link has already been used, or it is too old.</p>
       <p><a class="btn" href="{% url 'request_sign_in' %}">Send me a fresh one</a></p>
     {% elif sent %}
-      <p>If that address is on our list, a link is on its way — by Telegram if you have connected it, otherwise by email.</p>
+      <p>If that address is on our list, a link is on its way{% if telegram_on %} — by Telegram if you have connected it, otherwise by email{% else %} by email{% endif %}.</p>
       <p class="muted">It works once, for the next 4 hours. Nothing came? Check the address with your coordinator.</p>
     {% else %}
       <form method="post">
@@ -30,7 +30,7 @@
         </div>
         <button class="btn btn-primary" type="submit">Send me a link</button>
       </form>
-      <p class="muted">Already on Telegram with our bot? Send it <strong>/signin</strong> for a link straight away.</p>
+      {% if telegram_on %}<p class="muted">Already on Telegram with our bot? Send it <strong>/signin</strong> for a link straight away.</p>{% endif %}
     {% endif %}
   </div>
 </div>

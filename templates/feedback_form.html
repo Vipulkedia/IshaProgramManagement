@@ -12,7 +12,11 @@
 
 {% if closed %}
   <div class="card"><div class="card-body">
-    <p>This feedback is no longer needed — the program was cancelled, or you were taken off it.</p>
+    {% if closed == "expired" %}
+      <p>This feedback link has closed. Links stay open for 60 days after the program. If you still want to share something, please tell your coordinator.</p>
+    {% else %}
+      <p>This feedback is no longer needed — the program was cancelled, or you were taken off it.</p>
+    {% endif %}
   </div></div>
 {% elif saved %}
   <div class="card"><div class="card-body">

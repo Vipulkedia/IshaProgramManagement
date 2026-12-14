@@ -203,8 +203,26 @@ class BlackoutDateInline(admin.TabularInline):
     verbose_name_plural = "days away (cannot teach)"
 
 
+class MarkInactiveNotDelete:
+    """People and teachers carry history (programs taught, feedback, messages). A whole
+    page must not vanish with one tick-box slip, so there is no "delete selected"; mark
+    them inactive instead. One can still be deleted from their own page."""
+
+    actions = ["mark_inactive"]
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
+
+    @admin.action(description="Mark the ticked ones inactive")
+    def mark_inactive(self, request, queryset):
+        done = queryset.update(is_active=False)
+        self.message_user(request, f"{done} marked inactive. They stay on record and can be made active again.")
+
+
 @admin.register(models.Person)
-class PersonAdmin(admin.ModelAdmin):
+class PersonAdmin(MarkInactiveNotDelete, admin.ModelAdmin):
     list_display = ["full_name", "email", "whatsapp_number", "roles", "is_active"]
     list_filter = ["is_active"]
     search_fields = ["full_name", "email", "whatsapp_number"]
@@ -277,7 +295,7 @@ class TrainingAdmin(admin.ModelAdmin):
 
 
 @admin.register(models.Teacher)
-class TeacherAdmin(admin.ModelAdmin):
+class TeacherAdmin(MarkInactiveNotDelete, admin.ModelAdmin):
     list_display = [
         "person",
         "commitment",

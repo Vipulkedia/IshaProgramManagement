@@ -62,6 +62,7 @@ class Invitation(models.Model):
         WHATSAPP = "whatsapp", "WhatsApp"
         WEB = "web", "Entered by a coordinator"
         PORTAL = "portal", "On their own page"
+        PLAN = "plan", "Put on by the part-time plan (no reply needed)"
 
     teacher_slot = models.ForeignKey(
         "core.TeacherSlot", on_delete=models.CASCADE, related_name="invitations"

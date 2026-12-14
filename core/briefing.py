@@ -544,10 +544,13 @@ def circulate(program, missed_only=False):
     stays a coordinator's call — and leaves the roster alone.
     """
     if missed_only:
+        now = timezone.now()
         current = [
             row
             for row in program.brief_recipients.select_related("person")
             if row.tried_at and not row.circulated_at and row.person.is_active
+            and row.tries < notify.MAX_TRIES
+            and row.tried_at <= now - notify.FIRST_WAIT * 3 ** max(row.tries - 1, 0)  # waiting longer each time
         ]
         departed = []
         on_roster = {row["person"].pk for row in roster(program) if row["person"]}
@@ -569,7 +572,9 @@ def circulate(program, missed_only=False):
         if recipient.circulated_at:
             continue
         recipient.tried_at = timezone.now()
-        recipient.save(update_fields=["tried_at"])
+        if not missed_only:
+            recipient.tries = 0  # circulated again by hand: a fresh start
+        recipient.save(update_fields=["tried_at", "tries"])
         try:
             send_card(recipient, marks)
         except Undeliverable as exc:
@@ -579,14 +584,45 @@ def circulate(program, missed_only=False):
             # change nothing. A coordinator circulating again picks them up later.
             recipient.tried_at = None
             recipient.save(update_fields=["tried_at"])
-        except Exception:  # noqa: BLE001 — one bad address must not stop the rest
+        except Exception as exc:  # noqa: BLE001 — one bad address must not stop the rest
             summary["failed"] += 1
             logger.exception("brief: could not send to %s", recipient.person_id)
+            recipient.tries += 1
+            recipient.save(update_fields=["tries"])
+            if recipient.tries >= notify.MAX_TRIES:
+                gave_up(recipient, exc)
         else:
             summary["sent"] += 1
 
     summary["refreshed"] = refresh(program)
     return summary
+
+
+def gave_up(recipient, error):
+    """Six tries failed: stop, and tell the admins so somebody sends it by hand."""
+    from .models import Login, Notification
+
+    program = recipient.program
+    body = (
+        f"The brief for {program.type_label} ({notify.when(program)}) could not be sent to "
+        f"{recipient.person.full_name}, even after trying six times over several hours.\n\n"
+        f"The last reason: {str(error)[:300]}\n\n"
+        "The app has stopped trying. Please check their email address, or send them the "
+        "brief by hand. Circulating the brief again from the program page tries once more."
+    ) + notify.signoff()
+    for login in Login.objects.filter(
+        role=Login.Role.ADMIN, person__is_active=True, user__is_active=True
+    ).exclude(person__email="").select_related("person"):
+        notify.queue(
+            Notification.Kind.SEND_FAILURES,
+            login.person,
+            subject=f"Brief not delivered to {recipient.person.full_name}",
+            body=body,
+            scheduled_for=timezone.now(),
+            program=program,
+            dedupe_key=f"brief-gave-up:{recipient.pk}:{login.person_id}",
+            send_by=Notification.Channel.EMAIL,
+        )
 
 
 def refresh(program):

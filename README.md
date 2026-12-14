@@ -5,7 +5,9 @@ program catalog, centres and venues, the Ishanga and Hatha Yoga Teacher roster, 
 teacher invitation cycle, milestone deadlines, and attendance.
 
 Currently at **Phase 5**: the database and back office, the coordinator screens, the
-reminder engine, the teacher invitation cycle, and a Telegram bot teachers answer from.
+reminder engine, the teacher invitation cycle, My calendar for teachers, the part-time
+monthly plan and the full-time quarter plan. A Telegram bot is built but **on hold**
+(December 2026): for now everything goes by email and the app.
 See [docs/roadmap.md](docs/roadmap.md) for what comes next.
 
 ## Running it on your machine
@@ -202,11 +204,18 @@ sixth try. "No email and no Telegram" is different: that is **Skipped** at once,
 trying again cannot help. A message that has gone out of date by the time it can go — a
 reminder more than a day late, a nudge for an invitation already answered, anything
 about a cancelled program — is **called off** with the reason rather than sent. Admins
-get one email a day listing anything that failed, and `HEALTHCHECK_URL` (see
-`.env.example`) lets an outside monitor notice if the sending run stops altogether.
+get at most one email an hour listing what failed since the last one, with phone numbers
+for anyone who could not be reached. If one of the daily sweeps breaks, the others still
+run and the admins are told. `HEALTHCHECK_URL` (see `.env.example`) lets an outside
+monitor notice if the sending run stops altogether, or if every send in it failed.
 
-Email stops at the `daily-email-cap` setting (450 to start). The rest wait until the next
-morning rather than failing; the last tenth of the day is kept for urgent messages.
+Email stops at the `daily-email-cap` setting (450 to start), counted over the last 24
+hours the way Gmail counts it. The rest wait and are tried each hour (never between 10 pm
+and 6 am) rather than failing; the last tenth is kept for urgent messages.
+
+**On a laptop** (`DEBUG=True`) every email goes to one test inbox — `LAPTOP_EMAIL_TO`, or
+the sending account itself — with the real person's address in the subject. Nobody real
+is ever emailed from a laptop.
 
 Every offset is a row in the `Setting` table. Admins change them on the **Settings**
 screen (`/settings/`), in plain words, including switching pre-program reminders off.
@@ -224,9 +233,10 @@ both ways at once** — Telegram, where a teacher will see it, and email, where 
 find it again. **Decline and no-reply alerts go by email only**, to the admins and to the
 staffing coordinators who cover that program, because somebody has to act on them.
 
-Setting up Telegram takes about ten minutes and is written out step by step in
-**[docs/telegram-setup.md](docs/telegram-setup.md)**. With no bot token configured the
-whole thing quietly reduces to email, which is how it behaves today.
+**Telegram is on hold** (December 2026): the `channel-order` setting is `email`, so
+everything goes by email and the Telegram buttons are hidden. Setting it back to
+`telegram,email` turns it on again. Setting up the bot is written out step by step in
+**[docs/telegram-setup.md](docs/telegram-setup.md)**.
 
 An invitation carries **Accept** and **Decline**: buttons inside Telegram, links inside
 the email. Both land in the same place. A teacher can also send the bot `/schedule` for
@@ -274,7 +284,7 @@ the program types still missing a template.
 | [docs/interview-notes.md](docs/interview-notes.md) | Every requirement decision and why it was made |
 | [docs/adr/](docs/adr/) | The two decisions that would be expensive to reverse |
 | [data/](data/) | The region's workbooks — `Final mappings.xlsx`, the program schedules in `program-schedules/`, and the sheets sent out to fill. Input to the import commands; not deployed |
-| `backups/` | The newest database copy and the test sandbox. In git, not deployed |
+| `backups/` | A copy of the database taken before each big change (the name says which), plus the test sandbox. In git, not deployed. Copy `db.sqlite3` here before any data change |
 | `delete/` | Old database copies and leftover files, safe to throw away. Not in git |
 | `core/models/` | The domain, split by area: people, places, catalog, programs, workflow, process, notifications, access |
 | `core/access.py` | Who may see and do what — every screen asks here |

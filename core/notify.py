@@ -21,10 +21,11 @@ Every offset — reminder days, nudge days, how long an invitation lives — com
 """
 
 import logging
+import time as time_module
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from django.db import IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 
@@ -206,6 +207,48 @@ def stage_audience(stage_status):
 # ---------------------------------------------------------------------------- queueing
 
 
+# Messages a person gets *as a teacher*. A teacher marked inactive gets none of them,
+# though they may still hear as a coordinator.
+TEACHER_KINDS = {
+    Notification.Kind.INVITATION,
+    Notification.Kind.NUDGE,
+    Notification.Kind.PROGRAM_REMINDER,
+    Notification.Kind.RECONFIRM,
+    Notification.Kind.OPEN_CALL,
+    Notification.Kind.FEEDBACK,
+    Notification.Kind.PT_REMINDER,
+    Notification.Kind.PT_SWAP_ASK,
+    Notification.Kind.PT_CENTRE_ANSWER,
+    Notification.Kind.QUARTER_DATES,
+    Notification.Kind.QUARTER_PLAN,
+    Notification.Kind.QUARTER_NUDGE,
+    Notification.Kind.PT_MONTH_OPEN,
+    Notification.Kind.PT_MONTH_REMIND,
+    Notification.Kind.PT_MONTH_DATES,
+}
+
+
+def unreachable(persons):
+    """The people here a message cannot reach — no email (and no chat) on file —
+    each once, by name. Shown on every Send page so somebody calls them instead."""
+    seen, found = set(), []
+    for person in persons:
+        if person is None or person.pk in seen:
+            continue
+        seen.add(person.pk)
+        if not channels.reachable_on(person):
+            found.append(person)
+    return sorted(found, key=lambda person: person.full_name)
+
+
+def teacher_active(person):
+    teacher = getattr(person, "teacher", None) if person else None
+    try:
+        return teacher is None or teacher.is_active
+    except Exception:  # noqa: BLE001 — no teacher record: not a teacher message problem
+        return True
+
+
 def queue(
     kind,
     person,
@@ -233,6 +276,8 @@ def queue(
     """
     if not person or not person.is_active:
         return None
+    if kind in TEACHER_KINDS and not teacher_active(person):
+        return None  # marked inactive as a teacher: nothing about teaching
     try:
         with transaction.atomic():
             return Notification.objects.create(
@@ -532,8 +577,8 @@ def invitation_actions(invitation):
     accept = channels.site_url(f"/reply/{invitation.token}/accept/")
     decline = channels.site_url(f"/reply/{invitation.token}/decline/")
     return [
-        Action("Accept", url=accept, callback=f"inv:accept:{invitation.pk}"),
-        Action("Can't make it", url=decline),
+        Action("Yes, I can", url=accept, callback=f"inv:accept:{invitation.pk}"),
+        Action("I can't", url=decline),
     ]
 
 
@@ -585,7 +630,8 @@ def queue_invitation_nudges(now=None):
             scheduled_for=now,
             program=invitation.program,
             invitation=invitation,
-            dedupe_key=f"nudge:{invitation.pk}:{mark}",
+            # Keyed on when it was sent: sent again with new dates, it is nudged afresh.
+            dedupe_key=f"nudge:{invitation.pk}:{invitation.sent_at:%Y%m%d%H%M}:{mark}",
         )
         queued += bool(rows)
     return queued
@@ -679,11 +725,13 @@ def queue_pulled_out(assignment):
     program = assignment.teacher_slot.program
     slot = assignment.teacher_slot
     queued = 0
+    instead = ask_instead(slot)
     for person in access.staffing_audience(program):
         context = wording.context_for(
             program,
             person,
             teacher=assignment.teacher.person.full_name,
+            ask_instead=instead,
             reason=assignment.withdrawal_reason,
             role=slot.get_role_display().lower(),
             urgency=(
@@ -713,6 +761,29 @@ def queue_pulled_out(assignment):
                 )
             )
     return queued
+
+
+def ask_instead(slot, limit=3):
+    """'Who could take it: A (why), B, C.' — the best few free people, or "".
+
+    Part-time seats follow the part-time plan's rules; other seats the shortlist's.
+    Never lets a problem here stop the pull-out being reported.
+    """
+    try:
+        from .autoplan import rules as plan_rules
+
+        if slot.support_job_id or plan_rules.kind_of(slot.program):
+            from .autoplan import picker
+
+            names = [teacher.person.full_name for teacher, _why in picker.replacements(slot, limit=limit)]
+        else:
+            from .inviting import best_free
+
+            names = [row["teacher"].person.full_name for row in best_free(slot, limit=limit)]
+    except Exception:  # noqa: BLE001
+        logger.exception("could not work out who to ask instead for seat %s", slot.pk)
+        return ""
+    return f"Who could take it: {', '.join(names)}." if names else "Nobody free was found — open the program to look wider."
 
 
 def starts_in(program, today=None):
@@ -761,7 +832,7 @@ def queue_no_reply_alerts(now=None):
                 scheduled_for=now,
                 program=program,
                 invitation=invitation,
-                dedupe_key=f"noreply:{invitation.pk}:{person.pk}",
+                dedupe_key=f"noreply:{invitation.pk}:{invitation.sent_at:%Y%m%d%H%M}:{person.pk}",
                 send_by=Notification.Channel.EMAIL,
             )
             queued += bool(row)
@@ -960,10 +1031,20 @@ def queue_reconfirm(assignment, before):
     """Ask a teacher who already said yes whether the new dates still work for them."""
     program = assignment.teacher_slot.program
     person = assignment.teacher.person
+    context = wording.context_for(program, person, old_dates=before)
+    slot = assignment.teacher_slot
+    if slot.support_job_id:  # a job keeps its own dates: say the job and its dates
+        job = slot.support_job
+        context["program"] = f"the {job.label} for {context.get('program', program.type_label)}"
+        context["dates"] = (
+            f"{job.start_date:%d %b} to {job.end_date:%d %b %Y}"
+            if job.start_date != job.end_date
+            else job.start_date.strftime("%d %b %Y")
+        )
     return queue_everywhere(
         Notification.Kind.RECONFIRM,
         person,
-        **worded("reconfirm", wording.context_for(program, person, old_dates=before)),
+        **worded("reconfirm", context),
         scheduled_for=timezone.now(),
         program=program,
         dedupe_key=f"reconfirm:{assignment.pk}:{assignment.reconfirm_token[:16]}",
@@ -1046,38 +1127,96 @@ def queue_sign_in(person, chat_allowed=False):
 
 
 def queue_all(today=None):
-    """Every sweep, in one call. What the cron actually runs.
+    """Every sweep, in one call. Returns a count per sweep. See :func:`run_sweeps`."""
+    return run_sweeps(today)[0]
+
+
+def run_sweeps(today=None, queue_only=False):
+    """Every sweep, in one call. What the cron actually runs. Returns ``(done, broken)``.
 
     Statuses go first: a program that became Completed overnight should not then be
     sent a reminder about itself.
+
+    Each sweep runs on its own. One that breaks is logged, the admins are emailed, and
+    the rest still run — so a bug in one corner never stops every other message, and
+    the sending after this still happens. ``broken`` lists ``(sweep, error)``.
+
+    A ``queue_only`` run (the first-run review in the admin guide) is not counted as a
+    day that ran, so going live the next day still sweeps that day properly.
     """
-    from . import feedback, lifecycle
+    from . import feedback, lifecycle, optin, quarterplan
     from .autoplan import alerts as autoplan_alerts
 
     today = today or timezone.localdate()
-    done = {
-        "statuses brought up to date": lifecycle.sync_all(today),
-        "venue reminders": queue_venue_reminders(today),
-        "stage alerts": queue_stage_alerts(today),
-        "program reminders": queue_program_reminders(today),
-        "job reminders": queue_job_reminders(today),
-        "weblisted": queue_weblisted(today),
-        "invitation nudges": queue_invitation_nudges(),
-        "invitations expired": expire_invitations(),
-        "no-reply alerts": queue_no_reply_alerts(),
-        "feedback requests and reminders": feedback.queue_reminders(today),
-    }
-    done.update({f"part-time plan: {k}": v for k, v in autoplan_alerts.run(today).items()})
-    from . import quarterplan
+    sweeps = [
+        ("statuses brought up to date", lambda: lifecycle.sync_all(today)),
+        ("venue reminders", lambda: queue_venue_reminders(today)),
+        ("stage alerts", lambda: queue_stage_alerts(today)),
+        ("program reminders", lambda: queue_program_reminders(today)),
+        ("job reminders", lambda: queue_job_reminders(today)),
+        ("weblisted", lambda: queue_weblisted(today)),
+        ("invitation nudges", queue_invitation_nudges),
+        ("invitations expired", expire_invitations),
+        ("no-reply alerts", queue_no_reply_alerts),
+        ("feedback requests and reminders", lambda: feedback.queue_reminders(today)),
+        ("part-time plan", lambda: autoplan_alerts.run(today)),
+        ("quarter plan", quarterplan.run),
+        ("opt-in seats still empty, staffing told", lambda: optin.queue_empty_alerts(today)),
+        ("WhatsApp groups with empty seats, staffing told", lambda: optin.queue_group_alerts(today)),
+    ]
+    done, broken = {}, []
+    for label, sweep in sweeps:
+        try:
+            result = sweep()
+        except Exception as exc:  # noqa: BLE001 — one broken sweep must not stop the others
+            logger.exception("sweep %r broke", label)
+            broken.append((label, exc))
+            continue
+        if isinstance(result, dict):
+            done.update({f"{label}: {key}": value for key, value in result.items()})
+        else:
+            done[label] = result
+    if broken:
+        try:
+            queue_sweep_alert(broken, today)
+        except Exception:  # noqa: BLE001 — the log above already has it
+            logger.exception("could not queue the broken-sweep alert")
+    elif not queue_only:
+        # Only a run where every sweep worked counts as a day that ran, so the catch-up
+        # window still covers a day whose sweeps broke.
+        DailyTally.add(DailyTally.SWEEP, today)
+    return done, broken
 
-    done.update({f"quarter plan: {k}": v for k, v in quarterplan.run().items()})
-    from . import optin
 
-    done["opt-in seats still empty, staffing told"] = optin.queue_empty_alerts(today)
-    done["WhatsApp groups with empty seats, staffing told"] = optin.queue_group_alerts(today)
-    # Last, so that a run which broke part-way is not counted as a day that ran.
-    DailyTally.add(DailyTally.SWEEP, today)
-    return done
+def queue_sweep_alert(broken, today):
+    """Email the admins that part of the automatic run is broken. Once a day per sweep."""
+    from .models import Login
+
+    lines = "\n".join(f"• {label}: {str(exc)[:300]}" for label, exc in broken)
+    body = (
+        "Part of the automatic run broke, so some reminders or alerts are not going out.\n\n"
+        f"{lines}\n\n"
+        "Everything else still ran, and messages already queued are still being sent. "
+        "It will be tried again every few minutes. Please pass this email to whoever "
+        "looks after the app — the full error is in the server log."
+    ) + signoff()
+    admins = Login.objects.filter(
+        role=Login.Role.ADMIN, person__is_active=True, user__is_active=True
+    ).exclude(person__email="").select_related("person")
+    queued = 0
+    for login in admins:
+        for label, _exc in broken:
+            row = queue(
+                Notification.Kind.SEND_FAILURES,
+                login.person,
+                subject="Part of the automatic run is broken",
+                body=body,
+                scheduled_for=timezone.now(),
+                dedupe_key=f"sweep-broke:{today}:{label}:{login.person_id}",
+                send_by=Notification.Channel.EMAIL,
+            )
+            queued += bool(row)
+    return queued
 
 
 # ----------------------------------------------------------------------------- sending
@@ -1092,8 +1231,19 @@ URGENT = {
     Notification.Kind.CHAT_LINK,
 }
 
-# Held for the email limit until this hour the next morning: early, but not at midnight.
+# Held for the email limit: tried again each hour, but never between these hours.
 HELD_UNTIL_HOUR = 6
+QUIET_FROM_HOUR = 22
+
+
+def next_hour_for_email(now):
+    """The next hour to try an email held for the limit — not in the night."""
+    local = timezone.localtime(now).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    if local.hour >= QUIET_FROM_HOUR:
+        return at_local_hour(local.date() + timedelta(days=1), hour=HELD_UNTIL_HOUR)
+    if local.hour < HELD_UNTIL_HOUR:
+        return at_local_hour(local.date(), hour=HELD_UNTIL_HOUR)
+    return local
 
 
 def render(notification):
@@ -1236,8 +1386,15 @@ DAY_BOUND = {
     Notification.Kind.NUDGE,
     Notification.Kind.SIGN_IN,
     Notification.Kind.OPEN_CALL,
+    Notification.Kind.PT_MONTH_REMIND,
+    Notification.Kind.QUARTER_NUDGE,
+    Notification.Kind.FEEDBACK,
 }
 LATE_BY = timedelta(hours=24)
+# A few may wait longer and still be worth sending.
+LATE_BY_KIND = {
+    Notification.Kind.PT_MONTH_OPEN: timedelta(days=3),  # the opt-out week is a week long
+}
 
 # Messages that only make sense before the program begins.
 BEFORE_START = {
@@ -1255,6 +1412,7 @@ def out_of_date(notification, now):
         Notification.Kind.INVITATION,
         Notification.Kind.NUDGE,
         Notification.Kind.PT_REMINDER,
+        Notification.Kind.NO_REPLY,
     }:
         if not invitation.is_open or (invitation.deadline_at and invitation.deadline_at <= now):
             return "Not sent: the invitation had already closed."
@@ -1265,9 +1423,22 @@ def out_of_date(notification, now):
     if program is not None and kind in BEFORE_START \
             and program.start_date < timezone.localdate(now):
         return "Not sent: the program had already started."
-    if kind in DAY_BOUND and now - notification.scheduled_for > LATE_BY:
+    if kind == Notification.Kind.QUARTER_NUDGE:
+        from .quarterplan import bundle_for_notification
+
+        bundle = bundle_for_notification(notification)
+        if bundle is not None and not bundle.open_invitations.exists():
+            return "Not sent: every request in it had already been answered."
+    if kind == Notification.Kind.FEEDBACK and notification.dedupe_key.startswith("feedback:"):
+        from .models import Feedback
+
+        pk = notification.dedupe_key.split(":")[1]
+        if pk.isdigit() and Feedback.objects.filter(pk=int(pk), submitted_at__isnull=False).exists():
+            return "Not sent: they had already shared their feedback."
+    late_by = LATE_BY_KIND.get(kind, LATE_BY if kind in DAY_BOUND else None)
+    if late_by is not None and now - notification.scheduled_for > late_by:
         due = timezone.localtime(notification.scheduled_for).strftime("%d %b")
-        return f"Not sent: it was due on {due} and was more than a day late."
+        return f"Not sent: it was due on {due} and was too late to still be useful."
     return ""
 
 
@@ -1281,7 +1452,12 @@ def attempt(notification, now=None):
     now = now or timezone.now()
     if not notification.claim(now):
         return "taken", None
-    reason = out_of_date(notification, now)
+    try:
+        reason = out_of_date(notification, now)
+    except Exception as exc:  # noqa: BLE001 — a bug here must not leave the row stuck
+        logger.exception("notification %s: could not check whether it is current", notification.pk)
+        notification.mark_failed(f"Could not check whether it was still current: {exc}")
+        return "failed", None
     if reason:
         notification.call_off(reason)
         return "out_of_date", None
@@ -1293,11 +1469,13 @@ def attempt(notification, now=None):
             order=[notification.send_by] if notification.send_by else None,
         )
     except DailyLimitReached:
-        # Not a failed try: nothing broke. It waits for tomorrow's allowance.
-        tomorrow = timezone.localdate(now) + timedelta(days=1)
+        # Not a failed try: nothing broke. The limit counts the last 24 hours, so room
+        # comes back hour by hour: try again next hour, but not in the night.
+        when = next_hour_for_email(now)
         notification.try_again_at(
-            at_local_hour(tomorrow, hour=HELD_UNTIL_HOUR),
-            "Waiting: today's email limit is used up. It goes tomorrow morning.",
+            when,
+            f"Waiting: the email limit for the last 24 hours is used up. "
+            f"Trying again at {timezone.localtime(when):%d %b, %I:%M %p}.",
         )
         return "held", None
     except DeliveryFailed as exc:
@@ -1320,8 +1498,52 @@ def attempt(notification, now=None):
         logger.exception("notification %s failed", notification.pk)
         notification.mark_failed(exc)
         return "failed", None
-    notification.mark_sent(used)
+    record_sent(notification, used)
     return "sent", used
+
+
+def record_sent(notification, used):
+    """Save that a message went out. Tried a few times: it really did go.
+
+    If the database is busy for a moment right after a real send, giving up would leave
+    the row half-done and the message would be sent again later.
+    """
+    for wait in (0, 1, 3):
+        if wait:
+            time_module.sleep(wait)
+        try:
+            notification.mark_sent(used)
+            return True
+        except DatabaseError:
+            logger.warning("notification %s sent by %s, saving it failed; trying again", notification.pk, used)
+    logger.error(
+        "notification %s WENT OUT by %s but could not be saved as sent; it may go again", notification.pk, used
+    )
+    return False
+
+
+# ------------------------------------------------------------- one run at a time
+
+# A row in DailyTally holds the minute the running send started; 0 when none is running.
+RUN_LOCK, RUN_LOCK_DAY = "send-run-lock", datetime(2000, 1, 1).date()
+RUN_LOCK_STALE_MINUTES = 30  # a run that died without letting go is taken over after this
+
+
+def _minute(now):
+    return int(now.timestamp() // 60)
+
+
+def take_run_lock(now=None):
+    """Claim the sending run. Returns the claim, or None if another run is still going."""
+    now = now or timezone.now()
+    mine = _minute(now)
+    row, _ = DailyTally.objects.get_or_create(what=RUN_LOCK, day=RUN_LOCK_DAY)
+    got = DailyTally.objects.filter(pk=row.pk, count__lte=mine - RUN_LOCK_STALE_MINUTES).update(count=mine)
+    return mine if got else None
+
+
+def release_run_lock(claim):
+    DailyTally.objects.filter(what=RUN_LOCK, day=RUN_LOCK_DAY, count=claim).update(count=0)
 
 
 def send_one(notification):
@@ -1366,7 +1588,12 @@ def send_due(limit=200, now=None):
     # first email actually goes, so a run with nothing to email never signs in.
     with one_connection():
         for notification in due:
-            outcome, used = attempt(notification, now)
+            try:
+                outcome, used = attempt(notification, now)
+            except Exception:  # noqa: BLE001 — one bad row must not stop the rest
+                logger.exception("notification %s: the send broke", notification.pk)
+                tally["failed"] += 1
+                continue
             if outcome == "sent":
                 tally["sent"] += 1
                 tally["by_channel"][used] = tally["by_channel"].get(used, 0) + 1
@@ -1376,34 +1603,70 @@ def send_due(limit=200, now=None):
 
 
 def queue_failure_alert(now=None):
-    """Tell the admins, by email and at most once a day, that messages failed.
+    """Tell the admins, by email, about messages that failed or reached nobody.
 
-    Counts what was given up on in the last day. Skipped messages are not counted: those
-    are people with no contact details, which the message log already shows.
+    Within the hour, and only about what is new since the last such email: a message
+    given up on after several tries, and a teacher message that was skipped because the
+    person has no email (or chat) on file — somebody must call them instead. Returns how
+    many emails were queued.
     """
     from .models import Login
 
     now = now or timezone.now()
+    last = (
+        Notification.objects.filter(kind=Notification.Kind.SEND_FAILURES, dedupe_key__startswith="send-failures:")
+        .order_by("-scheduled_for")
+        .values_list("scheduled_for", flat=True)
+        .first()
+    )
+    since = max(last, now - timedelta(days=1)) if last else now - timedelta(days=1)
     failed = Notification.objects.filter(
-        status=Notification.Status.FAILED, last_tried_at__gte=now - timedelta(days=1)
+        status=Notification.Status.FAILED, last_tried_at__gt=since
     ).exclude(kind=Notification.Kind.SEND_FAILURES)
-    count = failed.count()
-    if not count:
+    skipped = Notification.objects.filter(
+        status=Notification.Status.SKIPPED, last_tried_at__gt=since, kind__in=TEACHER_KINDS
+    ).select_related("person")
+    count, missed = failed.count(), skipped.count()
+    if not count and not missed:
         return 0
-    kinds = {}
-    for row in failed:
-        label = row.get_kind_display()
-        kinds[label] = kinds.get(label, 0) + 1
-    latest = failed.order_by("-last_tried_at").first()
-    lines = "\n".join(f"• {label}: {n}" for label, n in sorted(kinds.items()))
+    parts = []
+    if count:
+        kinds = {}
+        for row in failed:
+            label = row.get_kind_display()
+            kinds[label] = kinds.get(label, 0) + 1
+        latest = failed.order_by("-last_tried_at").first()
+        parts.append(
+            f"{count} message{'' if count == 1 else 's'} could not be sent, even after trying again "
+            "for several hours:\n"
+            + "\n".join(f"• {label}: {n}" for label, n in sorted(kinds.items()))
+            + f"\n\nThe latest reason: {latest.error[:300]}\n\n"
+            "What to do: if the reason mentions the mail server or a password, the email account "
+            "needs looking at — pass this to whoever looks after the app. Otherwise check the "
+            "person's address on their page."
+        )
+    if missed:
+        people = {}
+        for row in skipped:
+            people.setdefault(row.person, set()).add(row.get_kind_display().lower())
+        lines = []
+        for person, what in sorted(people.items(), key=lambda pair: pair[0].full_name):
+            phone = f" ({person.whatsapp_number})" if person.whatsapp_number else ""
+            lines.append(f"• {person.full_name}{phone}: {', '.join(sorted(what))}")
+        parts.append(
+            f"{len(people)} {'person has' if len(people) == 1 else 'people have'} no email on file, so "
+            "these messages reached nobody. Please call them, and add their email on their page:\n"
+            + "\n".join(lines)
+        )
     body = (
-        f"{count} message{'' if count == 1 else 's'} could not be sent in the last day, "
-        "even after trying again for several hours.\n\n"
-        f"{lines}\n\n"
-        f"The latest reason: {latest.error[:300]}\n\n"
-        "Each one and its reason is in Settings → Message log, under Failed:\n"
-        f"{channels.site_url('/notifications/?status=failed')}"
+        "\n\n".join(parts)
+        + "\n\nEach one and its reason is in Settings → Message log:\n"
+        + channels.site_url("/notifications/?status=failed")
     ) + signoff()
+    if count:
+        subject = f"{count} message{'' if count == 1 else 's'} could not be sent"
+    else:
+        subject = f"{missed} message{'' if missed == 1 else 's'} reached nobody — please call"
     queued = 0
     admins = Login.objects.filter(
         role=Login.Role.ADMIN, person__is_active=True, user__is_active=True
@@ -1412,10 +1675,10 @@ def queue_failure_alert(now=None):
         row = queue(
             Notification.Kind.SEND_FAILURES,
             login.person,
-            subject=f"{count} message{'' if count == 1 else 's'} could not be sent",
+            subject=subject,
             body=body,
             scheduled_for=now,
-            dedupe_key=f"send-failures:{timezone.localdate(now)}:{login.person_id}",
+            dedupe_key=f"send-failures:{timezone.localtime(now):%Y%m%d%H}:{login.person_id}",
             send_by=Notification.Channel.EMAIL,
         )
         queued += bool(row)

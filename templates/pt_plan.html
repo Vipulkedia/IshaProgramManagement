@@ -4,7 +4,12 @@
 {% block content %}
 <div class="page-head">
   <h1>Part-time plan</h1>
-  <p>Monthly Satsang, Practice Correction and Ekadashi, a month at a time: the dates two months ahead, an opt-out week the month before, then the build, and everyone put on their dates with one notice.</p>
+  <p>Use this for Monthly Satsang, Practice Correction and Ekadashi, one month at a time. For IE programs with full-time teachers, use <strong>Plan → Quarter</strong>.</p>
+  <ol class="steps-plain">
+    <li><strong>Ask part-timers what they can't do.</strong> The month's dates go on everyone's calendar, and each part-timer is asked to mark days away and "I can't" within a week.</li>
+    <li><strong>Draft the month.</strong> The app picks people for every seat, using what they marked. Nobody is told yet — look it over, change anyone you like.</li>
+    <li><strong>Put people on their dates.</strong> Everyone drafted is on duty without needing to reply, and gets one notice. If plans change, they press "I can't" on their calendar and you are told.</li>
+  </ol>
 </div>
 
 {% if regions|length > 1 %}
@@ -34,7 +39,7 @@
   </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Month</th><th class="num">Programs</th><th class="num">Required seats held</th><th class="num">Short</th><th class="num">Drafts not sent</th><th>State</th><th>Steps</th><th></th></tr></thead>
+      <thead><tr><th>Month</th><th class="num">Programs</th><th class="num">Required seats held</th><th class="num">Short</th><th class="num">Drafted, not yet sent</th><th>State</th><th>Steps</th><th></th></tr></thead>
       <tbody>
         {% for m in months %}
           <tr>
@@ -61,20 +66,21 @@
               {% if not m.past and not m.steps.opened and not m.plan.built_at %}
                 <form method="post" action="{% url 'pt_open' %}" style="display:inline">
                   {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ m.month|date:'Y-m' }}">
-                  <button class="btn btn-small" type="submit" title="Puts the month's dates on calendars and asks every part-timer to mark what they can't do. Build a week later.">Open opt-out week</button>
+                  <button class="btn btn-small" type="submit" title="Puts the month's dates on calendars and asks every part-timer to mark what they can't do. Build a week later.">Ask part-timers what they can't do</button>
                 </form>
               {% endif %}
               {% if not m.past %}
                 <form method="post" action="{% url 'pt_build' %}" style="display:inline">
                   {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ m.month|date:'Y-m' }}">
-                  <button class="btn btn-small" type="submit" title="Makes missing programs and drafts people into empty seats. Nobody is told.">{% if m.plan.built_at %}Fill gaps{% else %}Build{% endif %}</button>
+                  <button class="btn btn-small" type="submit" title="Makes missing programs and drafts people into empty seats. Nobody is told.">{% if m.plan.built_at %}Draft the empty seats{% else %}Draft the month{% endif %}</button>
                 </form>
               {% endif %}
               {% if m.drafts %}
-                <form method="post" action="{% url 'pt_send' %}" style="display:inline">
+                <form method="post" action="{% url 'pt_send' %}" style="display:inline" data-confirm="Put the {{ m.drafts }} drafted date{{ m.drafts|pluralize }} for {{ m.month|date:'F' }} on people's calendars now? They will be on duty without replying, and each person gets one notice {% if telegram_on %}on Telegram and by email{% else %}by email{% endif %}. Drafts a coordinator made by hand are sent as requests instead.">
                   {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ m.month|date:'Y-m' }}">
-                  <button class="btn btn-small btn-primary" type="submit" title="Puts everyone drafted on their dates, one notice each. No reply needed.">Send</button>
+                  <button class="btn btn-small btn-primary" type="submit" title="Puts everyone drafted on their dates, one notice each. No reply needed.">Put people on their dates</button>
                 </form>
+                {% if m.unreachable %}<br><span class="pill pill-warn">{{ m.unreachable|length }} with no email — see the month</span>{% endif %}
               {% endif %}
             </td>
           </tr>
@@ -100,7 +106,7 @@
       Calendars last read: {{ calendar_date|date:"j M Y"|default:"never" }} &middot; {{ ekadashi_known }} Ekadashi day{{ ekadashi_known|pluralize }} known ahead.
       <form method="post" action="{% url 'pt_calendars' %}" style="display:inline">
         {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-        <button class="btn btn-small" type="submit">Read the calendars again</button>
+        <button class="btn btn-small" type="submit">Refresh Ekadashi and holiday dates</button>
       </form>
     </div>
     {% if no_home %}

@@ -107,6 +107,14 @@ def make_programs(region, month, today=None):
         plan.made_at = timezone.now()
         plan.save(update_fields=["hand_planned", "made_at"])
     by_hand = set(filter(None, plan.hand_planned.split(",")))
+    made = set(filter(None, plan.made_keys.splitlines()))
+    if not made and plan.made_at and plan.made_at < timezone.now() - timedelta(minutes=1):
+        # Made before made_keys existed: count what the month has now as made.
+        for kind in (SATSANG, PC, EKADASHI):
+            if kind in types:
+                for program in in_month(Program.objects.filter(region=region, program_type=types[kind]), month):
+                    made.add(made_key(kind, program.centre_id, program.start_date))
+    newly = []
 
     for kind in (SATSANG, PC, EKADASHI):
         program_type = types.get(kind)
@@ -129,8 +137,8 @@ def make_programs(region, month, today=None):
                 taken = existing.filter(centre=centre)
                 if kind == EKADASHI:
                     taken = taken.filter(start_date=day)
-                if taken.exists():
-                    continue
+                if taken.exists() or made_key(kind, centre.pk, day) in made:
+                    continue  # there, or made once and since moved or deleted by hand
                 rows.append(scheduling.Row(centre=centre, start=day, end=day))
         for program in scheduling.create(program_type, rows, region=region):
             if kind == EKADASHI:
@@ -140,7 +148,16 @@ def make_programs(region, month, today=None):
                     program.save(update_fields=["venue"])
             _copy_from_last(program, hall=not (kind == PC and rules.get("pt-pc-needs-hall", region)))
             built.created.append(program)
+            newly.append(made_key(kind, program.centre_id, program.start_date))
+    if newly or (made and not plan.made_keys):
+        plan.made_keys = "\n".join(sorted(made | set(newly)))
+        plan.save(update_fields=["made_keys"])
     return built
+
+
+def made_key(kind, centre_id, day):
+    """One made program: a satsang or practice correction is one per centre a month."""
+    return f"{kind}:{centre_id}:{day.isoformat()}" if kind == EKADASHI else f"{kind}:{centre_id}"
 
 
 # ------------------------------------------------------------------------ festivals

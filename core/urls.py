@@ -4,6 +4,7 @@ from . import views, views_plan, views_quarter
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
+    path("start/", views.home, name="home"),
     path("my/", views.my_programs, name="my_programs"),
     path("my/dates/", views.my_dates, name="my_dates"),
     path("my/calendar/", views.my_calendar, name="my_calendar"),

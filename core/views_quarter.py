@@ -61,12 +61,22 @@ def plan_quarter(request):
                 except ValueError as error:
                     messages.error(request, str(error))
         elif action == "send":
-            bundles = quarterplan.send(region.pk, first, by=by, user=request.user)
+            skipped = []
+            bundles = quarterplan.send(region.pk, first, by=by, user=request.user, skipped=skipped)
             seats = sum(b.invitations.count() for b in bundles)
-            messages.success(
-                request,
-                f"Sent {seats} request{'s' if seats != 1 else ''} to {len(bundles)} teacher{'s' if len(bundles) != 1 else ''}, one message each.",
-            )
+            if bundles:
+                messages.success(
+                    request,
+                    f"Sent {seats} request{'s' if seats != 1 else ''} to {len(bundles)} teacher{'s' if len(bundles) != 1 else ''}, one message each.",
+                )
+            elif not skipped:
+                messages.info(request, "Nothing waiting to send — it may already have gone.")
+            for invitation, why in skipped:
+                messages.warning(
+                    request,
+                    f"Not sent, still a draft: {invitation.teacher.person.full_name}, {invitation.teacher_slot.program.type_label} "
+                    f"on {invitation.teacher_slot.starts:%a %d %b} — {why}. Choose someone else or take the draft off.",
+                )
         return redirect(where(first, region))
 
     data = quarterplan.page(region.pk, first, request.user, today)
@@ -97,6 +107,7 @@ def plan_quarter(request):
             "teachers": data["teachers"],
             "months": data["months"],
             "drafts": data["drafts"],
+            "unreachable": data["unreachable"],
             "asked_for_dates": data["asked_for_dates"],
             "types": ", ".join(t.name for t in quarterplan.plan_types(region.pk)),
             "rest_days": quarterplan.rest_days(region.pk),

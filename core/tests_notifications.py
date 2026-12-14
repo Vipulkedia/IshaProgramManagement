@@ -340,7 +340,7 @@ class InvitationWorkflowTests(ChannelFixture):
         self.assertEqual(row.invitation, invitation)
 
         message = notify.render(row)
-        self.assertEqual([action.label for action in message.actions], ["Accept", "Can't make it"])
+        self.assertEqual([action.label for action in message.actions], ["Yes, I can", "I can't"])
         self.assertFalse(message.actions[1].callback, "declining needs a reason, so it opens a page")
         self.assertIn(invitation.token, message.actions[0].url)
 

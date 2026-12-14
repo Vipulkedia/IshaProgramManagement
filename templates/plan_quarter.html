@@ -44,8 +44,9 @@
     <li>
       <div><strong>Send.</strong> Each teacher gets one message with all their programs: yes to all, or one by one.</div>
       {% if drafts %}
-        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="send"><input type="hidden" name="q" value="{{ first|date:'Y-m' }}"><input type="hidden" name="region" value="{{ region.pk }}">
+        <form method="post" data-confirm="Send {{ drafts }} request{{ drafts|pluralize }} now? Each teacher gets one message {% if telegram_on %}on Telegram and by email{% else %}by email{% endif %} listing their programs, and is asked to say yes.">{% csrf_token %}<input type="hidden" name="action" value="send"><input type="hidden" name="q" value="{{ first|date:'Y-m' }}"><input type="hidden" name="region" value="{{ region.pk }}">
           <button class="btn btn-small btn-primary" type="submit">Send {{ drafts }} draft{{ drafts|pluralize }}</button></form>
+        {% include "_unreachable.html" with people=unreachable what="their request" %}
       {% else %}<span class="sub">No drafts to send.</span>{% endif %}
     </li>
   </ol>

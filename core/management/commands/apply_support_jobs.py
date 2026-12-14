@@ -198,7 +198,10 @@ class Command(BaseCommand):
     def jobs_of(self, program):
         made = support.create_jobs(program)
         self.counts["jobs added to programs"] += len(made)
-        support.follow_dates(program)
+        moved = support.follow_dates(program)
+        if moved:  # a dry run rolls this back with everything else
+            asked, resent = support.tell_moved(moved)
+            self.counts["people asked about moved job dates"] += asked + resent
         for job in program.support_jobs.all():
             template = support.template_for(job)
             if template is None:

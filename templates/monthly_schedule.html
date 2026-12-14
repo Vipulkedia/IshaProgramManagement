@@ -7,10 +7,11 @@
   <p>
     <a class="btn btn-small" href="?month={{ previous|date:'Y-m' }}">&larr; {{ previous|date:"M" }}</a>
     <a class="btn btn-small" href="?month={{ following|date:'Y-m' }}">{{ following|date:"M" }} &rarr;</a>
+    Use this to tell each centre who is teaching there this month.
     One message per centre to its representatives, with everyone <strong>confirmed</strong>. Drafts and unanswered requests are never shown.
   </p>
   {% if rows %}
-    <form method="post">
+    <form method="post" data-confirm="Send this month's schedule to the representatives of all {{ rows|length }} centre{{ rows|length|pluralize }} below, {% if telegram_on %}on Telegram and by email{% else %}by email{% endif %}?">
       {% csrf_token %}
       <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
       <input type="hidden" name="centre" value="all">
@@ -26,7 +27,7 @@
       <span class="note">
         {% if row.reps %}to {% for p in row.reps %}{{ p.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}no centre representative on file{% endif %}
         {% if row.reps %}
-          <form method="post" style="display:inline">
+          <form method="post" style="display:inline" data-confirm="Send {{ row.centre.name }}'s schedule to {{ row.reps|length }} representative{{ row.reps|length|pluralize }} now, {% if telegram_on %}on Telegram and by email{% else %}by email{% endif %}?">
             {% csrf_token %}
             <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
             <input type="hidden" name="centre" value="{{ row.centre.pk }}">

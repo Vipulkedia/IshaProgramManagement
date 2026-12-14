@@ -1,11 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Staffing — Program Management{% endblock %}
+{% block title %}Today — Program Management{% endblock %}
 
 {% block content %}
 <div class="page-head">
   <h1>Today</h1>
   <p>What needs you now — each with its fix beside it — then every seat still empty.</p>
 </div>
+
+{% include "_unreachable.html" with people=unreachable what="reminders or changes about the programs they are on in the next six weeks" %}
 
 {% if pt %}{% include "_pt_today.html" %}{% endif %}
 
@@ -58,19 +60,19 @@
   <div class="card">
     <div class="card-head"><h2>No reply</h2><span class="note">oldest first — a phone call may help</span></div>
     <div class="table-wrap">
-      <table>
+      <table class="stack-phone">
         <thead><tr><th>Who</th><th>Program</th><th class="num">Waiting</th><th>Runs out</th><th></th></tr></thead>
         <tbody>
           {% for invitation in unanswered %}
             {% with program=invitation.teacher_slot.program %}
               <tr>
-                <td>
+                <td data-label="Who">
                   {{ invitation.teacher.person.full_name }}
                   {% if invitation.teacher.person.whatsapp_number %}<span class="sub"><a href="tel:{{ invitation.teacher.person.whatsapp_number }}">{{ invitation.teacher.person.whatsapp_number }}</a></span>{% endif %}
                 </td>
-                <td><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a> <span class="sub">{{ program.centre.name|default:"online" }} &middot; {{ program.start_date|date:"j M" }}</span></td>
-                <td class="num">{{ invitation.days_waiting }} days</td>
-                <td class="nowrap">{{ invitation.deadline_at|date:"j M" }}</td>
+                <td data-label="Program"><a class="row-link" href="{% url 'program_detail' program.pk %}">{{ program.type_label }}</a> <span class="sub">{{ program.centre.name|default:"online" }} &middot; {{ program.start_date|date:"j M" }}</span></td>
+                <td class="num" data-label="Waiting">{{ invitation.days_waiting }} days</td>
+                <td class="nowrap" data-label="Runs out">{{ invitation.deadline_at|date:"j M" }}</td>
                 <td class="num"><a class="btn btn-small" href="{% url 'slot_detail' invitation.teacher_slot.pk %}">Record a reply or ask someone else</a></td>
               </tr>
             {% endwith %}
@@ -96,7 +98,7 @@
   </div>
   {% if slots %}
     <div class="table-wrap">
-      <table>
+      <table class="stack-phone">
         <thead>
           <tr>
             <th>Starts</th>
@@ -111,15 +113,15 @@
         <tbody>
           {% for slot in slots %}
             <tr>
-              <td class="nowrap">
+              <td class="nowrap" data-label="Starts">
                 {{ slot.program.start_date|date:"j M Y" }}
                 <span class="sub">{% if slot.days_away == 0 %}today{% else %}in {{ slot.days_away }} days{% endif %}</span>
               </td>
-              <td><a class="row-link" href="{% url 'program_detail' slot.program.pk %}">{{ slot.program.type_label }}</a></td>
-              <td>{{ slot.program.centre.name|default:"—" }}</td>
-              <td>{{ slot.get_role_display }}</td>
-              <td>{{ slot.required_training.name|default:"—" }}</td>
-              <td>
+              <td data-label="Program"><a class="row-link" href="{% url 'program_detail' slot.program.pk %}">{{ slot.program.type_label }}</a></td>
+              <td data-label="Centre">{{ slot.program.centre.name|default:"—" }}</td>
+              <td data-label="Role">{{ slot.get_role_display }}</td>
+              <td data-label="Needs">{{ slot.required_training.name|default:"—" }}</td>
+              <td data-label="State">
                 {% if slot.pending and slot.pending.is_draft %}
                   <span class="pill pill-quiet">draft: {{ slot.pending.teacher.person.full_name }}</span>
                   {% include "_send_invite.html" with inv=slot.pending next=request.get_full_path %}
@@ -144,11 +146,9 @@
       {% if programs_without_slots %}
         <br><br>
         <strong>{{ programs_without_slots }} upcoming program{{ programs_without_slots|pluralize }}
-        {{ programs_without_slots|pluralize:"has,have" }} no teacher slots at all</strong>, so
-        nothing about them can appear here. Slots are copied from each program type when a
-        program is created — set them up under
-        <a href="/admin/core/programtype/">Program types &rarr; Slot templates</a>, then run
-        <code>manage.py backfill_programs</code>.
+        {{ programs_without_slots|pluralize:"has,have" }} no teacher seats set up</strong>, so
+        {{ programs_without_slots|pluralize:"it does,they do" }} not show here. Please ask an admin to set up the seats.
+        {% if me.is_admin %}<span class="sub">(Admin: add them under <a href="/admin/core/programtype/">Program types &rarr; Slot templates</a>. Programs made before that need them copied in too.)</span>{% endif %}
       {% endif %}
     </div>
   {% endif %}

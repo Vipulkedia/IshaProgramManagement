@@ -66,7 +66,7 @@
         </form>
         <form method="post" action="{% url 'withdraw_invitation' pending.pk %}" style="display:inline">
           {% csrf_token %}
-          <button class="btn btn-small" type="submit">Withdraw</button>
+          <button class="btn btn-small" type="submit">Take back the request</button>
         </form>
       </p>
     </div>

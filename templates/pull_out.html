@@ -3,7 +3,7 @@
 
 {% block content %}
 <div class="page-head">
-  <h1>I can't make it any more</h1>
+  <h1>I can't do this one after all</h1>
   <p>
     {{ program.type_label }} &middot;
     {{ program.start_date|date:"D j F Y" }}{% if program.end_date != program.start_date %} to {{ program.end_date|date:"D j F Y" }}{% endif %}
@@ -27,10 +27,10 @@
       </p>
       <p>
         <label><input type="checkbox" name="confirm" required>
-          <strong>Yes, I want to pull out of this program.</strong></label>
+          <strong>Yes, take me off this program.</strong></label>
       </p>
       {% if error %}<p class="field-error">{{ error }}</p>{% endif %}
-      <button class="btn btn-primary" type="submit">Pull me out</button>
+      <button class="btn btn-primary" type="submit">Send — I can't</button>
       <a class="btn" href="{% url 'my_calendar' %}">Keep me on it</a>
     </form>
   </div>

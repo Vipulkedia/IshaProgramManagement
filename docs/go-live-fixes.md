@@ -21,6 +21,7 @@ have" list was done on 9 Dec 2026. From now on, work on `main`.
 | A–E | Bugs, safe sending, day one, server safety, clean data, merge | **done 2026-12-08** (`v1.0`) — see **Done** below |
 | — | Good to have | **done 2026-12-09** — see **Done** below |
 | F | Put it on a server | **next** — needs four decisions from Praful |
+| — | Whole-app review, 14 Dec 2026 | **built** (Batches 1–5) — see `docs/review-fixes-dec-2026.md`; not yet committed or merged |
 | G | Before adding the other 22 regions | to do |
 | — | Later | WhatsApp, once approved |
 
@@ -33,8 +34,8 @@ Data gaps are **not** on this list. The *Data to fill – Nov 2026* workbook cov
 - **Back up first.** Copy `db.sqlite3` into `backups/` before any change to the data.
   Name it `db.sqlite3.backup-before-session-X`. Those backups stay out of git (`.gitignore`).
 - **Test first.** Write a test that shows the problem, watch it fail, then fix it. Run the whole
-  suite at the end: `.venv/Scripts/python.exe manage.py test core` (693 tests on 9 Dec
-  2026, 5 to 15 minutes). Save the output to a file and read the `Ran … / OK` lines: piping it into
+  suite at the end: `.venv/Scripts/python.exe manage.py test core` (896 tests on 14 Dec
+  2026, about 10 minutes). Save the output to a file and read the `Ran … / OK` lines: piping it into
   `tail` hides them and hides a failure.
 - **Never send real messages from the laptop.** Don't run `send_due_notifications` (without
   `--dry-run` or `--queue-only`) or `circulate_brief` on the real database.
@@ -83,7 +84,20 @@ Then:
   - Set `BEHIND_PROXY=True` on the host, so sign-in limits see real visitor addresses (C4).
   - Set `ADMINS` and, if wanted, `HEALTHCHECK_URL` (B4; both in `.env.example`).
   - Use a new, long `SECRET_KEY` on the server, never the laptop's (D1 checks this).
-- [ ] **F5. Telegram on the server.** Run `set_telegram_webhook` once, with the webhook secret
+- [ ] **F4b. Before the data moves to the server** (from the 14 Dec review):
+  - Delete the 7 preview logins (`preview.*`) and `preview-logins.txt`. Two are tied to
+    real teachers (Gayatri, Mandeep) and one to a real centre rep.
+  - Run `clearsessions` so no old login session travels with the data.
+  - The shared cache in F1 must be in place **before** launch, not after: without it the
+    login lockout counts per web worker.
+  - Check which header the host puts the real visitor address in. If there is a CDN in
+    front, `BEHIND_PROXY` may see the CDN's address for everybody, and one person's wrong
+    passwords could lock out the whole site.
+  - The server uses real email (`DEBUG=False`). On the laptop every email goes to one inbox
+    (`core/mail.py`, `LAPTOP_EMAIL_TO`).
+- [ ] **F5. Telegram on the server — ON HOLD (Praful, 14 Dec 2026).** For now the app and
+  email carry everything: the `channel-order` setting is `email`. To switch Telegram back on,
+  set it to `telegram,email`, then do the steps below. Run `set_telegram_webhook` once, with the webhook secret
   set (D4 makes it required). **Never run `run_telegram_bot` on the laptop after that.** The
   poller deletes the webhook when it starts (`telegram.delete_webhook()` in
   `run_telegram_bot.py`) and silently breaks the

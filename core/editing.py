@@ -140,7 +140,7 @@ def dates_changed(program, before):
     asked = 0
     from .support import follow_dates
 
-    follow_dates(program)
+    moved_jobs = follow_dates(program)
     linked.follow(program)
     for assignment in Assignment.objects.filter(
         teacher_slot__program=program, teacher_slot__support_job__isnull=True, withdrawn_at__isnull=True
@@ -158,6 +158,15 @@ def dates_changed(program, before):
     resent = resend_with_new_dates(program, before)
     if resent:
         said.append(f"{resent} unanswered invitation(s) sent again with the new dates and a new deadline.")
+    if moved_jobs:
+        from .support import tell_moved
+
+        job_asked, job_resent = tell_moved(moved_jobs)
+        if job_asked or job_resent:
+            said.append(
+                f"{len(moved_jobs)} support job(s) moved with the dates: {job_asked} person(s) asked to "
+                f"confirm, {job_resent} unanswered request(s) sent again."
+            )
     lifecycle.sync(program)
     return said
 

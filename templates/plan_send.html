@@ -4,11 +4,12 @@
 {% block content %}
 <div class="page-head">
   <h1>Drafts not sent &middot; {{ drafts|length }}</h1>
-  <p>{{ scope }}. Tick the ones you are sure of and press <strong>Send invite</strong> — each is asked on Telegram and by email and has a week to answer. The rest stay as drafts; nobody on them is told.</p>
+  <p>{{ scope }}. Tick the ones you are sure of and press <strong>Send invite</strong> — each is asked {% if telegram_on %}on Telegram and {% endif %}by email and has a week to answer. The rest stay as drafts; nobody on them is told.</p>
+  {% include "_unreachable.html" with people=unreachable what="their request" %}
 </div>
 
 {% if drafts %}
-  <form method="post" action="{% url 'send_selected' %}">
+  <form method="post" action="{% url 'send_selected' %}" data-confirm="Ask everyone ticked now, {% if telegram_on %}on Telegram and by email{% else %}by email{% endif %}? Each has a week to answer.">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ back }}">
     <div class="two-col">

@@ -32,6 +32,11 @@ def workbook(title, headers, rows):
     widths = [len(h) for h in headers]
     for row in rows:
         sheet.append(row)
+        # Text starting with "=" would be saved as a formula. Keep it as plain text, so
+        # nothing typed into a name or note can run when the file is opened.
+        for cell in sheet[sheet.max_row]:
+            if isinstance(cell.value, str) and cell.value.startswith("="):
+                cell.data_type = "s"
         for i, value in enumerate(row):
             widths[i] = max(widths[i], min(len(str(value or "")), 60))
     for i, width in enumerate(widths, start=1):

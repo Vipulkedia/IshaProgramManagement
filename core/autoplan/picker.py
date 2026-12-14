@@ -61,7 +61,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .. import inviting, support
-from ..models import Invitation, Program, TeacherSlot
+from ..models import Assignment, Invitation, Program, TeacherSlot
 from . import people, rules
 from .months import add_months, first_of, in_month
 from .people import NEEDS_SUPPORT, NEVER, READY, SUPPORT_ROLES, Duty
@@ -409,6 +409,7 @@ class Run:
         self.profiles = people.profiles(region, self.month, self.today)
         people.set_home_shares(region, self.month, self.profiles)
         self.reach_cache = {}
+        self.refused_cache = {}
         self.result = Filled()
         if programs is None:
             programs = plan_programs(region, self.month, self.today)
@@ -431,14 +432,36 @@ class Run:
             self.reach_cache[program.centre_id] = rules.ekadashi_reach(program.centre) if program.centre_id else set()
         return self.reach_cache[program.centre_id]
 
+    def refused(self, program, slot):
+        """Who already said no to this — declined, let the request run out, or pulled out
+        or was taken off. Building again never picks them for it (14 Dec 2026 review).
+        A program for its own seats; one job seat for a support job."""
+        key = ("slot", slot.pk) if slot.support_job_id else ("program", program.pk)
+        if key not in self.refused_cache:
+            if slot.support_job_id:
+                where = {"teacher_slot": slot}
+            else:
+                where = {"teacher_slot__program": program, "teacher_slot__support_job__isnull": True}
+            ids = set(
+                Invitation.objects.filter(
+                    status__in=[Invitation.Status.DECLINED, Invitation.Status.EXPIRED], **where
+                ).values_list("teacher_id", flat=True)
+            )
+            ids |= set(Assignment.objects.filter(withdrawn_at__isnull=False, **where).values_list("teacher_id", flat=True))
+            self.refused_cache[key] = ids
+        return self.refused_cache[key]
+
     def candidates(self, program, slot, only=None, stretch=False):
         """Everyone who may take this seat, best first. ``stretch``: the monthly caps are
         set aside, and whoever it takes least far over comes first."""
         kind = self.kind(program)
         reach = self.ekadashi_reach(program) if kind == EKADASHI else None
+        refused = self.refused(program, slot)
         rows = []
         for profile in self.profiles.values():
             if only is not None and not only(profile):
+                continue
+            if profile.teacher.pk in refused:
                 continue
             if why_not(profile, program, slot, kind, reach, caps=not stretch):
                 continue
@@ -456,17 +479,19 @@ class Run:
         kind = self.kind(program)
         for profile in self.candidates(program, slot, only, stretch):
             why = why_you(profile, program, slot, kind)
-            if stretch and beyond(profile, program, slot, kind):
+            over = stretch and beyond(profile, program, slot, kind)
+            if over:
                 why = f"{OVER}; {why}"[:200]
+            try:
+                invitation = inviting.place(slot, profile.teacher, by=self.by)
+            except ValueError:
+                continue
+            if over:  # only once the placement has worked
                 where = program.centre.name if program.centre_id else "online"
                 self.result.notes.append(
                     f"{profile.name} goes over their monthly limit for the {program.type_label} at {where} on "
                     f"{program.start_date:%a %d %b}: nobody else was free."
                 )
-            try:
-                invitation = inviting.place(slot, profile.teacher, by=self.by)
-            except ValueError:
-                continue
             invitation.auto_planned = True
             invitation.why = why
             invitation.save(update_fields=["auto_planned", "why"])

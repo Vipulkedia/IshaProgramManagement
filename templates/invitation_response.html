@@ -17,8 +17,8 @@
       {% if invitation.status == 'pending' %}
         <p>
           You are about to
-          <strong>{% if decision == 'accept' %}accept{% else %}decline{% endif %}</strong>
-          the {{ invitation.teacher_slot.get_role_display|lower }} slot for this program.
+          {% if decision == 'accept' %}say <strong>yes, I can</strong> to{% else %}say <strong>I can't</strong> to{% endif %}
+          the {{ invitation.teacher_slot.get_role_display|lower }} seat for this program.
         </p>
         <form method="post">
           {% csrf_token %}
@@ -30,7 +30,7 @@
             {% if error %}<p class="field-error">{{ error }}</p>{% endif %}
           {% endif %}
           <button class="btn" type="submit">
-            {% if decision == 'accept' %}Yes, I will do this{% else %}Send — I can't make it{% endif %}
+            {% if decision == 'accept' %}Yes, I can do this{% else %}Send — I can't{% endif %}
           </button>
         </form>
       {% else %}

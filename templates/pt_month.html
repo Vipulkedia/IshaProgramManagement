@@ -10,6 +10,7 @@
     &middot; <a href="{% url 'pt_month' next|date:'Y-m' %}?region={{ region.pk }}">{{ next|date:"F" }} &rarr;</a>
   </p>
 </div>
+<p class="note laptop-note">This month table is wide. It works best on a laptop or a tablet held sideways.</p>
 
 <div class="stats">
   <div class="stat is-teal"><div class="n">{{ summary.programs }}</div><div class="k">Programs</div></div>
@@ -31,14 +32,16 @@
     {% if not summary.past %}
       <form method="post" action="{% url 'pt_build' %}" style="display:inline">
         {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
-        <button class="btn" type="submit">{% if summary.plan.built_at %}Fill empty seats{% else %}Build {{ month|date:"F" }}{% endif %}</button>
+        <button class="btn" type="submit">{% if summary.plan.built_at %}Draft the empty seats{% else %}Draft {{ month|date:"F" }}{% endif %}</button>
       </form>
     {% endif %}
     {% if summary.drafts %}
-      <form method="post" action="{% url 'pt_send' %}" style="display:inline">
+      <form method="post" action="{% url 'pt_send' %}" style="display:inline" data-confirm="Put the {{ summary.drafts }} drafted date{{ summary.drafts|pluralize }} for {{ month|date:'F' }} on people's calendars now? They will be on duty without replying, and each person gets one notice {% if telegram_on %}on Telegram and by email{% else %}by email{% endif %}. Drafts a coordinator made by hand are sent as requests instead.">
         {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
-        <button class="btn btn-primary" type="submit" title="Puts everyone drafted on their dates, and sends each person one notice. No reply needed.">Send {{ month|date:"F" }}</button>
+        <button class="btn btn-primary" type="submit" title="Puts everyone drafted on their dates, and sends each person one notice. No reply needed.">Put people on their {{ month|date:"F" }} dates</button>
       </form>
+      <p class="sub">They will be on duty without replying. If plans change, they press "I can't" on their calendar.</p>
+      {% include "_unreachable.html" with people=summary.unreachable what="their notice" %}
     {% endif %}
     {% if kinds %}
       <details style="margin-top:.75rem">

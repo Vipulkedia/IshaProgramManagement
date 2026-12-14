@@ -1,0 +1,7 @@
+{% if people %}
+  <div class="warn-note">
+    <strong>{{ people|length }} {% if people|length == 1 %}person has{% else %}people have{% endif %} no email on file</strong>
+    and will not get {% if what %}{{ what }}{% else %}this message{% endif %}. Please call them, and add their email on their page:
+    {% for p in people %}{{ p.full_name }}{% if p.whatsapp_number %} ({{ p.whatsapp_number }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.
+  </div>
+{% endif %}

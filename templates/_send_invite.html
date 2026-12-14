@@ -1,6 +1,6 @@
 {# One draft's Send invite button. Needs: inv (a draft Invitation), next (where to come back to). #}
-<form method="post" action="{% url 'send_invite' inv.pk %}" class="inline-send">
+<form method="post" action="{% url 'send_invite' inv.pk %}" class="inline-send" data-confirm="Ask {{ inv.teacher.person.full_name }} now, {% if telegram_on %}on Telegram and by email{% else %}by email{% endif %}?">
   {% csrf_token %}
   <input type="hidden" name="next" value="{{ next }}">
-  <button class="btn btn-small btn-primary" type="submit" title="Asks {{ inv.teacher.person.full_name }} now, on Telegram and by email">Send invite</button>
+  <button class="btn btn-small btn-primary" type="submit" title="Asks {{ inv.teacher.person.full_name }} now, {% if telegram_on %}on Telegram and {% endif %}by email">Send invite</button>
 </form>

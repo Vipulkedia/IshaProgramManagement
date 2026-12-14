@@ -11,6 +11,10 @@
     {{ counts.failed|default:0 }} failed
   </p>
 </div>
+<p class="note">
+  <strong>Nobody to send to</strong> means the person has no email address (or is no longer active), so the message was not sent. Add their email on their page, or call them.
+  <strong>Failed</strong> means the email was tried and did not go through. The system tries again by itself; if it keeps failing, the admins get one email an hour with what to do.
+</p>
 
 {% include "_settings_tabs.html" %}
 

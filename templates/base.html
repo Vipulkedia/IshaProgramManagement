@@ -15,7 +15,7 @@
 {% block shell %}
   <header class="masthead">
     <div class="masthead-inner">
-      <a class="brand" href="{% url 'dashboard' %}">
+      <a class="brand" href="{% if user.is_authenticated %}{% url 'home' %}{% else %}{% url 'dashboard' %}{% endif %}">
         <img class="brand-mark" src="{% static 'img/isha-logo.svg' %}" alt="Isha Foundation">
         <span class="brand-text">
           <span class="brand-name">Program Management</span>
@@ -50,6 +50,7 @@
             {% endif %}
             {% if me.is_admin %}
               <a href="{% url 'settings_page' %}" class="{% if nav == 'settings' %}active{% endif %}">Settings</a>
+              <a href="{% url 'notification_log' %}" class="{% if nav == 'log' %}active{% endif %}">Message log</a>
               <a href="/admin/">Admin</a>
             {% endif %}
           {% endif %}
@@ -102,5 +103,13 @@
     </div>
   </footer>
 {% endblock %}
+<script>
+  // "Are you sure?" for buttons that message people or put them on duty: a form
+  // with data-confirm asks its question first (review fixes, Dec 2026).
+  document.addEventListener('submit', function (e) {
+    var question = e.target.getAttribute && e.target.getAttribute('data-confirm');
+    if (question && !window.confirm(question)) e.preventDefault();
+  });
+</script>
 </body>
 </html>

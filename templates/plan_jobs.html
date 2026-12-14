@@ -2,7 +2,7 @@
 {% block title %}Support jobs {{ month|date:"F Y" }} — Program Management{% endblock %}
 
 {% block content %}
-{% include "_plan_switch.html" %}
+{% include "_plan_switch.html" with view_mode="jobs" %}
 <div class="page-head">
   <h1>Plan &middot; {{ month|date:"F Y" }}</h1>
   <p>

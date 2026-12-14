@@ -39,6 +39,7 @@ __all__ = [
     "DailyLimitReached",
     "CHANNELS",
     "channel_order",
+    "telegram_on",
     "reachable_on",
     "deliver",
     "deliver_tracked",
@@ -50,6 +51,17 @@ def channel_order():
     raw = Setting.get("channel-order", DEFAULT_ORDER) or DEFAULT_ORDER
     names = [name.strip() for name in raw.split(",") if name.strip()]
     return [name for name in names if name in CHANNELS]
+
+
+def telegram_on():
+    """Whether Telegram is in use: a bot is set up and it is in the channel order.
+
+    On hold since 14 Dec 2026 (channel order "email"): the app and email carry
+    everything, and screens hide the Telegram buttons and wording.
+    """
+    from .telegram import is_configured
+
+    return "telegram" in channel_order() and is_configured()
 
 
 def reachable_on(person):

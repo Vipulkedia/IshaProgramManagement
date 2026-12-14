@@ -79,6 +79,10 @@ class BriefRecipient(models.Model):
         ),
     )
     circulated_at = models.DateTimeField(null=True, blank=True)
+    tries = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="How many times sending the brief to this person broke. After six the regular run stops and the admins are told.",
+    )
     tried_at = models.DateTimeField(
         null=True,
         blank=True,

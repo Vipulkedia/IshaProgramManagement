@@ -153,7 +153,7 @@
     <span class="note">
       {% if brief_circulated %}{{ brief_confirmed }} of {{ brief|length }} confirmed{% else %}not circulated yet{% endif %}
       {% if can_staff %}
-        <form method="post" action="{% url 'circulate_brief' program.pk %}" style="display:inline">
+        <form method="post" action="{% url 'circulate_brief' program.pk %}" style="display:inline" data-confirm="Send the program brief now to everyone on this program who has not had it yet, {% if telegram_on %}on Telegram and by email{% else %}by email{% endif %}?">
           {% csrf_token %}
           <button class="btn btn-small" type="submit">
             {% if brief_circulated %}Send to anyone new &amp; refresh{% else %}Circulate the brief{% endif %}
@@ -233,10 +233,11 @@
     <div class="card-head">
       <h2>Teachers</h2>
       {% if can_staff and drafts %}
-        <form method="post" action="{% url 'send_program' program.pk %}" style="display:inline">
+        <form method="post" action="{% url 'send_program' program.pk %}" style="display:inline" data-confirm="Ask the {{ drafts }} drafted Ishanga{{ drafts|pluralize }} now, {% if telegram_on %}on Telegram and by email{% else %}by email{% endif %}?">
           {% csrf_token %}
-          <button class="btn btn-small btn-primary" type="submit" title="Each drafted Ishanga is asked, on Telegram and by email">Send all {{ drafts }} draft{{ drafts|pluralize }}</button>
+          <button class="btn btn-small btn-primary" type="submit" title="Each drafted Ishanga is asked, {% if telegram_on %}on Telegram and {% endif %}by email">Send all {{ drafts }} draft{{ drafts|pluralize }}</button>
         </form>
+        {% include "_unreachable.html" with people=unreachable what="their request" %}
       {% endif %}
     </div>
     {% if slots %}

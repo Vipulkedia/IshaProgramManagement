@@ -163,16 +163,19 @@ class DailyLimitTests(SendingFixture):
         tomorrow = timezone.localdate() + timedelta(days=1)
         return timezone.make_aware(datetime.combine(tomorrow, time(6)))
 
-    def test_past_the_limit_the_rest_wait_for_tomorrow(self):
+    def test_past_the_limit_the_rest_wait_and_are_tried_hourly(self):
+        # Since the Dec 2026 review the limit counts the last 24 hours, so held emails
+        # are tried again next hour (never at night), not only the next morning.
         for _ in range(5):
             self.row()
-        tally = notify.send_due()
+        now = timezone.now()
+        tally = notify.send_due(now=now)
         self.assertEqual(len(mail.outbox), 3)
         self.assertEqual(tally["held"], 2)
         held = models.Notification.objects.filter(status=Status.SCHEDULED)
         self.assertEqual(held.count(), 2)
         for row in held:
-            self.assertEqual(row.retry_at, self.tomorrow_morning())
+            self.assertEqual(row.retry_at, notify.next_hour_for_email(now))
             self.assertEqual(row.attempts, 0, "waiting for the limit is not a failed try")
             self.assertIn("limit", row.error)
 
@@ -194,7 +197,10 @@ class DailyLimitTests(SendingFixture):
 
     def test_the_last_tenth_is_kept_for_urgent_messages(self):
         models.Setting.put("daily-email-cap", "10")
-        models.DailyTally.add(EMAILS, timezone.localdate(), 9)
+        from core.channels.email import hour_key
+
+        here = timezone.localtime()
+        models.DailyTally.add(hour_key(here.hour), here.date(), 9)
         routine = self.row()
         urgent = self.row(kind=Kind.INVITATION)
         notify.send_due()

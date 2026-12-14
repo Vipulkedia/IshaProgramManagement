@@ -343,18 +343,25 @@ class SettingsForm(forms.Form):
     writes only what changed, so a setting nobody touched keeps its own history.
     """
 
-    program_reminders_on = forms.BooleanField(required=False, label="Send reminders before programs")
+    program_reminders_on = forms.BooleanField(
+        required=False, label="Send reminders before programs",
+        help_text="Check before go-live. Off means nobody is reminded that a program is coming.",
+    )
     program_reminder_days = forms.CharField(
         label="Days before a program to remind everyone",
-        help_text="Teachers, program coordinators and centre coordinators. Example: 28, 14, 7, 3, 1",
+        help_text="Check before go-live. Goes to teachers, program coordinators and centre coordinators. Example: 28, 14, 7, 3, 1",
     )
     invitation_nudge_days = forms.CharField(
         label="Nudge an unanswered invitation on these days after sending",
-        help_text="Example: 3, 6",
+        help_text="A gentle reminder to a teacher who has not answered yet. Example: 3, 6",
     )
-    invitation_response_days = forms.IntegerField(min_value=1, max_value=60, label="An invitation expires after (days)")
+    invitation_response_days = forms.IntegerField(
+        min_value=1, max_value=60, label="An invitation expires after (days)",
+        help_text="Check before go-live. After this the seat opens up for someone else.",
+    )
     invitation_min_lead_days = forms.IntegerField(
-        min_value=0, max_value=30, label="…but always this many days before the program, at the latest"
+        min_value=0, max_value=30, label="…but always this many days before the program, at the latest",
+        help_text="So a late request still closes in time to find someone else.",
     )
     stage_alert_lead_days = forms.IntegerField(
         min_value=0, max_value=60,
@@ -367,49 +374,63 @@ class SettingsForm(forms.Form):
         help_text="Further out, no reminder yet. One summary per person lists them all.",
     )
     venue_reminder_every_days = forms.IntegerField(
-        min_value=1, max_value=60, label="Remind the centre about a missing venue every (days)"
+        min_value=1, max_value=60, label="Remind the centre about a missing venue every (days)",
+        help_text="How often, while the program is still far off.",
     )
     venue_reminder_urgent_every_days = forms.IntegerField(
-        min_value=1, max_value=30, label="…and every (days) once the venue is nearly due"
+        min_value=1, max_value=30, label="…and every (days) once the venue is nearly due",
+        help_text="Usually more often than the line above.",
     )
     venue_reminder_urgent_within_days = forms.IntegerField(
-        min_value=0, max_value=90, label="'Nearly due' means within this many days of the venue milestone"
+        min_value=0, max_value=90, label="'Nearly due' means within this many days of the venue milestone",
+        help_text="Switches the centre to the faster reminders above.",
     )
     no_reply_alert_days = forms.IntegerField(
         min_value=1, max_value=30,
         label="Tell staffing when a request has had no answer for (days)",
+        help_text="Staffing gets one note, so they can call the person or ask someone else.",
     )
     quarter_plan_types = forms.CharField(
         max_length=200, required=False,
         label="Quarter plan: program types it drafts (names, separated by commas)",
+        help_text="Only these are drafted for full-time teachers. Others are staffed by hand.",
     )
     quarter_rest_days = forms.IntegerField(
         min_value=0, max_value=60, required=False,
         label="Quarter plan: days of rest between one person's programs",
+        help_text="The draft keeps at least this gap. You can still place someone closer by hand.",
     )
     quarter_answer_days = forms.IntegerField(
         min_value=1, max_value=60, required=False,
         label="Quarter plan: tell staffing when a teacher has not answered for (days)",
+        help_text="Counted from when the quarter's dates were sent.",
     )
     emergency_window_days = forms.IntegerField(
         min_value=0, max_value=30,
         label="A teacher pulling out this many days before a program, or closer, is an emergency",
+        help_text="An emergency stays at the top of the Today page until the seat is filled again.",
     )
     in_person_target = forms.IntegerField(
         min_value=0, max_value=100,
         label="In-person programs each part-time Ishanga is expected to do",
+        help_text="Shown on each part-time Ishanga's progress for the year.",
     )
     in_person_period = forms.ChoiceField(
         choices=PERIOD_CHOICES,
         label="…per",
     )
     online_target_per_month = forms.IntegerField(
-        min_value=0, max_value=30, label="Online activities expected each month"
+        min_value=0, max_value=30, label="Online activities expected each month",
+        help_text="Shown on each part-time Ishanga's progress.",
     )
     count_observing = forms.BooleanField(
-        required=False, label="Observing and Monitoring count towards the targets"
+        required=False, label="Observing and Monitoring count towards the targets",
+        help_text="Tick if sitting in on a program should count like teaching it.",
     )
-    brief_auto_on = forms.BooleanField(required=False, label="Send the program brief by itself")
+    brief_auto_on = forms.BooleanField(
+        required=False, label="Send the program brief by itself",
+        help_text="Check before go-live. The brief tells the team who does what for a program.",
+    )
     brief_lead_days = forms.IntegerField(
         min_value=1, max_value=60, required=False,
         label="…this many days before the program",

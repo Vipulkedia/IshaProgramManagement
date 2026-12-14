@@ -393,13 +393,15 @@ MESSAGES["pulled_out"] = {
         "reason": "Their reason, in their words",
         "role": "The seat — conducting, supporting…",
         "urgency": "'This is an emergency: the program starts in 3 days.' Empty when it is not",
+        "ask_instead": "'Who could take it: Asha, Bina, Chitra.' The best few free people",
     },
     EMAIL: (
         "Pulled out: {teacher}, {program} {dates}",
         "{urgency}\n\n"
         "{teacher} can no longer be {role} for {program} at {centre}.\n"
         "Their reason: {reason}\n\n"
-        "The seat is open again — open the Staffing page to ask somebody else.\n\n"
+        "The seat is open again — open the Staffing page to ask somebody else.\n"
+        "{ask_instead}\n\n"
         "{details}\n\n" + SIGNATURE,
     ),
     CHAT: (
@@ -407,7 +409,7 @@ MESSAGES["pulled_out"] = {
         "🚨 {urgency}\n"
         "{teacher} pulled out of {program} · {centre} · {dates}\n"
         "Reason: {reason}\n"
-        "Open Staffing to ask somebody else.",
+        "Open Staffing to ask somebody else.\n{ask_instead}",
     ),
 }
 
@@ -688,7 +690,7 @@ MESSAGES["quarter_plan"] = {
     CHAT: (
         "",
         "🙏 Namaskaram {name}, your {quarter} plan: {count}\n\n{programs}\n\n"
-        "Accept all, or go through them one by one.",
+        "Say yes to all, or go through them one by one.",
     ),
 }
 

@@ -339,6 +339,12 @@ def page(region_id, first, user=None, today=None):
         "drafts": Invitation.objects.filter(
             status=Invitation.Status.DRAFT, teacher_slot__in=plan_seats
         ).count(),
+        "unreachable": notify.unreachable(
+            invitation.teacher.person
+            for invitation in Invitation.objects.filter(
+                status=Invitation.Status.DRAFT, teacher_slot__in=plan_seats
+            ).select_related("teacher__person")
+        ),
         "asked_for_dates": Notification.objects.filter(
             kind=Notification.Kind.QUARTER_DATES, dedupe_key__startswith=f"quarter-dates:{region_id}:{first}:"
         ).order_by("queued_at").first(),
@@ -400,9 +406,19 @@ def plural(n, word="program"):
 
 
 @transaction.atomic
-def send(region_id, first, *, by=None, user=None):
-    """Send every draft in the quarter: one message per teacher. Returns the bundles."""
+def send(region_id, first, *, by=None, user=None, skipped=None, today=None):
+    """Send every draft in the quarter: one message per teacher. Returns the bundles.
+
+    Drafts are made weeks ahead, so each is checked again first (14 Dec 2026 review):
+    a program that has started, or a teacher who has since marked the days away, said
+    "I can't", or been put on something else those days, is left as a draft. Pass a
+    list as ``skipped`` to get those back as (draft, why). A draft placed despite days
+    away, with a reason, is only checked against the hard rules.
+    """
+    from .autoplan.cycle import why_not_now
     from .models import Region
+
+    today = today or timezone.localdate()
 
     region = Region.objects.filter(pk=region_id).first()
     plan_seats = [slot for program in programs(region_id, first, user) for slot in seats(program)]
@@ -417,25 +433,46 @@ def send(region_id, first, *, by=None, user=None):
             withdrawn_at__isnull=True
         ).exists():
             continue
+        if invitation.teacher_slot.starts <= today:
+            why = "the program has already started"
+        elif invitation.override_reason:
+            why = inviting.blocks(invitation.teacher, invitation.teacher_slot)
+        else:
+            why = why_not_now(invitation)
+        if why:
+            if skipped is not None:
+                skipped.append((invitation, why))
+            continue
         by_teacher.setdefault(invitation.teacher, []).append(invitation)
 
     now = timezone.now()
     bundles = []
     for teacher, invitations in by_teacher.items():
-        bundle = QuarterBundle.objects.create(teacher=teacher, region=region, first=first, sent_by=by)
+        bundle, sent = None, []
         for invitation in invitations:
+            # Claimed first, so pressing Send twice at once sends each request once.
+            claimed = Invitation.objects.filter(pk=invitation.pk, status=Invitation.Status.DRAFT).update(
+                status=Invitation.Status.PENDING, sent_at=now, deadline_at=None  # never runs out; see :func:`run`
+            )
+            if not claimed:
+                continue
+            if bundle is None:
+                bundle = QuarterBundle.objects.create(teacher=teacher, region=region, first=first, sent_by=by)
             invitation.status = Invitation.Status.PENDING
             invitation.sent_at = now
-            invitation.deadline_at = None  # never runs out; see :func:`run`
+            invitation.deadline_at = None
             invitation.bundle = bundle
-            invitation.save(update_fields=["status", "sent_at", "deadline_at", "bundle"])
+            invitation.save(update_fields=["bundle"])
             inviting.log(invitation.program, StaffingEvent.Kind.SENT, slot=invitation.teacher_slot, teacher=teacher, by=by)
+            sent.append(invitation)
+        if not sent:
+            continue
         context = {
             "name": teacher.person.full_name,
             "role_word": notify.role_word_for(teacher),
             "quarter": label(first),
-            "count": plural(len(invitations)),
-            "programs": "\n".join(program_line(i.program) for i in invitations),
+            "count": plural(len(sent)),
+            "programs": "\n".join(program_line(i.program) for i in sent),
             "link": bundle_link(bundle),
             "team": team_name(region),
         }

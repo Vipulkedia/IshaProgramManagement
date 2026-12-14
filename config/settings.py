@@ -122,7 +122,7 @@ SESSION_COOKIE_AGE = 3 * 24 * 3600
 # when somebody asks for one, so they use it at once; an old one in an inbox is a key
 # left under the mat.
 PASSWORD_RESET_TIMEOUT = 4 * 3600
-LOGIN_REDIRECT_URL = "dashboard"
+LOGIN_REDIRECT_URL = "home"  # each role's own first page (core.views.home)
 LOGOUT_REDIRECT_URL = "login"
 # The manifest backend fingerprints filenames for caching, but it can only resolve a
 # name after `collectstatic` has built the manifest — so it is production-only.
@@ -148,6 +148,10 @@ if os.getenv("EMAIL_HOST"):
     EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
     EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
     EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+    if DEBUG:
+        # The laptop holds real people. Every email goes to one inbox instead
+        # (LAPTOP_EMAIL_TO, or the mail account's own) — see core/mail.py.
+        EMAIL_BACKEND = "core.mail.LaptopRedirectBackend"
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "programs@example.org")
@@ -155,6 +159,8 @@ SERVER_EMAIL = DEFAULT_FROM_EMAIL
 # Seconds to wait on the mail server. Without a limit, one stuck connection hangs the
 # sending run for good. A send that times out is tried again later.
 EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "20"))
+# Laptop only: the one inbox every email goes to (core/mail.py). Empty = the mail account's own.
+LAPTOP_EMAIL_TO = os.getenv("LAPTOP_EMAIL_TO", "")
 
 # Who is emailed the details when a page crashes on the server: comma-separated
 # addresses. Empty means nobody, and the crash is only in the server log.

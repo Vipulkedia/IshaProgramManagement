@@ -5,6 +5,7 @@
 <div class="page-head">
   <h1>Namaskaram {{ teacher.person.full_name }}</h1>
   <p>Your programs, and everyone you will be running them with.</p>
+  <p class="sub">Use this page to see who you are teaching with, how to reach them, and the hall. To answer requests, mark days away or say "I can't", open <a href="{% url 'my_calendar' %}">My calendar</a>.</p>
 </div>
 
 
@@ -110,9 +111,9 @@
                 <td>{{ invitation.teacher_slot.get_role_display }}</td>
                 <td class="nowrap">{{ invitation.deadline_at|date:"j M, g:i A" }}</td>
                 <td class="nowrap">
-                  <a class="btn btn-small btn-primary" href="{% url 'invitation_response' invitation.token 'accept' %}">{% if invitation.auto_planned %}Yes{% else %}Accept{% endif %}</a>
-                  <a class="btn btn-small" href="{% url 'invitation_response' invitation.token 'decline' %}">{% if invitation.auto_planned %}No{% else %}Decline{% endif %}</a>
-                  {% if invitation.auto_planned %}<a class="btn btn-small" href="{% url 'centre_change' invitation.token %}">Ask for a centre change</a>{% endif %}
+                  <a class="btn btn-small btn-primary" href="{% url 'invitation_response' invitation.token 'accept' %}">Yes, I can</a>
+                  <a class="btn btn-small" href="{% url 'invitation_response' invitation.token 'decline' %}">I can't</a>
+                  {% if invitation.auto_planned %}<a class="btn btn-small" href="{% url 'centre_change' invitation.token %}" title="You can do it, but at a different centre">Ask for a centre change</a>{% endif %}
                 </td>
               </tr>
             {% endwith %}
@@ -153,7 +154,7 @@
               {% endif %}
             </p>
             <p>
-              <a class="btn btn-small" href="{% url 'pull_out' assignment.pk %}">I can't make it any more</a>
+              <a class="btn btn-small" href="{% url 'pull_out' assignment.pk %}">I can't</a>
               {% if assignment.invitation_id in planned %}<a class="btn btn-small" href="{% url 'centre_change' assignment.invitation.token %}">Ask for a centre change</a>{% endif %}
             </p>
             {% if assignment.others %}

@@ -130,8 +130,8 @@
           {% if chat and chat.is_linked %}
             <span class="pill pill-ok">Connected</span>
             {% if chat.handle %}<span class="sub">@{{ chat.handle }}, since {{ chat.linked_at|date:"j M Y" }}</span>{% endif %}
-          {% elif not telegram_ready %}
-            <span class="muted">No bot set up yet</span>
+          {% elif not telegram_on %}
+            <span class="muted">On hold — messages go by email for now</span>
           {% else %}
             <form method="post" action="{% url 'connect_telegram' teacher.pk %}">
               {% csrf_token %}

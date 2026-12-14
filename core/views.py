@@ -152,6 +152,24 @@ def chosen_region(request):
     return None, regions
 
 
+# The first page after signing in, by role (14 Dec 2026 review): each person lands on
+# their main job. Admins, program coordinators and custom logins get What's due.
+FIRST_PAGE = {
+    "teacher": "my_calendar",
+    "staffing": "staffing",
+    "hy_staffing": "staffing",
+    "pt_scheduling": "staffing",
+    "nurturing": "ishangas",
+}
+
+
+@login_required
+def home(request):
+    """Where signing in, the logo and "take me to my page" go: each role's own first page."""
+    login = access.login_for(request.user)
+    return redirect(FIRST_PAGE.get(login.role if login else "", "dashboard"))
+
+
 @access.requires(VIEW)
 def dashboard(request):
     today = timezone.localdate()
@@ -224,6 +242,7 @@ def dashboard(request):
             "later_count": later_count,
             "grouped": grouped,
             "no_venue": no_venue[:12],
+            "is_rep": getattr(access.login_for(request.user), "role", "") == "centre_rep",
             "no_venue_more": len(no_venue) > 12,
             "past_due": past_due[:12],
             "past_due_total": past_due.count(),
@@ -369,6 +388,9 @@ def program_detail(request, pk):
             slot.open_invitations = []
         slots = [slot for slot in slots if slot.is_required or slot.live_assignments]
     drafts = sum(1 for slot in slots + job_slots for inv in slot.open_invitations if inv.is_draft)
+    unreachable = notify.unreachable(
+        inv.teacher.person for slot in slots + job_slots for inv in slot.open_invitations if inv.is_draft
+    ) if drafts else []
 
     brief = list(
         program.brief_recipients.select_related("person").order_by("sort_order", "pk")
@@ -394,6 +416,7 @@ def program_detail(request, pk):
             "stages": stages,
             "slots": slots,
             "drafts": drafts,
+            "unreachable": unreachable,
             "jobs": jobs,
             "can_add_jobs": can_staff and not jobs and support.can_have_jobs(program)
             and program.status != models.Program.Status.CANCELLED,
@@ -999,7 +1022,6 @@ def teacher_detail(request, pk):
             "chat": teacher.person.chat_accounts.filter(
                 provider=models.ChatAccount.Provider.TELEGRAM
             ).first(),
-            "telegram_ready": channels.telegram.is_configured(),
             "ie_choices": models.Teacher.IePreference.choices,
             "region_centres": models.Centre.objects.filter(region=teacher.serving_region_id, is_active=True).order_by("name"),
             "nearby_default": teacher.home_centre.nearby.order_by("name") if teacher.home_centre_id else [],
@@ -1051,11 +1073,18 @@ def staffing(request):
         login = access.login_for(request.user)
         pt = pt_today.sections(mine, login.region_ids())
 
+    soon = models.Assignment.objects.filter(
+        teacher_slot__program__in=mine,
+        teacher_slot__program__start_date__gte=today,
+        teacher_slot__program__start_date__lte=today + timedelta(days=42),
+        withdrawn_at__isnull=True,
+    ).exclude(teacher_slot__program__status=models.Program.Status.CANCELLED).select_related("teacher__person")
     return render(
         request,
         "staffing.html",
         {
             "nav": "staffing",
+            "unreachable": notify.unreachable(a.teacher.person for a in soon),
             "pt": pt,
             "emergencies": emergencies,
             "short": short,
@@ -2112,6 +2141,7 @@ def plan_send(request):
             "scope": scope,
             "back": back,
             "drafts": drafts,
+            "unreachable": notify.unreachable(invitation.teacher.person for invitation in drafts),
             "by_person": sorted(by_person.items(), key=lambda item: item[0].person.full_name),
         },
     )
@@ -2739,6 +2769,9 @@ def reports_page(request):
 # ---------------------------------------------------------------------------- feedback
 
 
+FEEDBACK_OPEN_DAYS = 60  # a feedback link stops working this long after the program ends
+
+
 def feedback_form(request, token):
     """The feedback form after a program. No sign-in, by design — like the invitation links.
 
@@ -2757,6 +2790,10 @@ def feedback_form(request, token):
     program = assignment.teacher_slot.program
     if assignment.withdrawn_at is not None or program.status == models.Program.Status.CANCELLED:
         return render(request, "feedback_form.html", {"item": item, "program": program, "closed": True})
+    # The link is a key with no sign-in, so it does not stay open for ever.
+    last_day = (program.end_date or program.start_date) + timedelta(days=FEEDBACK_OPEN_DAYS)
+    if timezone.localdate() > last_day:
+        return render(request, "feedback_form.html", {"item": item, "program": program, "closed": "expired"})
 
     values = {**feedback.prefill(assignment), **item.answers}
     errors, saved = {}, False
@@ -2940,7 +2977,7 @@ def sign_in(request, uid, token):
     landing = request.GET.get("next", "")
     if landing and url_has_allowed_host_and_scheme(landing, allowed_hosts={request.get_host()}):
         return redirect(landing)
-    return redirect("dashboard")
+    return redirect("home")
 
 
 # ---------------------------------------------------------- answering without a login
@@ -3084,7 +3121,7 @@ def notification_log(request):
         request,
         "notifications.html",
         {
-            "nav": "settings",
+            "nav": "log",
             "settings_tab": "log",
             "page": page,
             "total": page.paginator.count,
@@ -3231,10 +3268,8 @@ def connect_telegram(request, pk):
     teacher = get_object_or_404(
         access.teachers_for(request.user).select_related("person"), pk=pk
     )
-    if not channels.telegram.is_configured():
-        messages.error(
-            request, "No Telegram bot is configured yet — set TELEGRAM_BOT_TOKEN first."
-        )
+    if not channels.telegram_on():
+        messages.error(request, "Telegram is on hold — messages go by email for now.")
         return redirect("teacher_detail", pk=pk)
 
     notification = notify.queue_chat_link(teacher.person)

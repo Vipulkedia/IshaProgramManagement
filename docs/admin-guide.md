@@ -380,6 +380,71 @@ only their own regions.
 gives every page of the list, with the filters you chose, and nothing you cannot already
 see on screen. The program file lists who is confirmed on each program.
 
+### 6.4e What came in December 2026
+
+Five new ways of working. Each one has its own screen; this is what each is for and
+where the switches are.
+
+**My calendar — the teacher's own page.** Every teacher lands here after signing in. It
+shows this month and the next three, one month at a time, and works on a phone. On it a
+teacher can:
+
+- mark **days away** (tap the first day, then the last, then *Save days away*) with a
+  reason — Silence, EoE, Training or Other;
+- press **I can't** on a program they could be asked for, so planners skip them. On a
+  program they are already on, *I can't* is a pull-out and staffing is told;
+- press **I'll take this** on an **opt-in seat** (extra IE Supporting seats, practice
+  correction support). It is theirs at once, first come first served, and staffing is
+  told.
+
+The calendar also shows India holidays, Ekadashi and other Isha days, and events at the
+Isha Yoga Center. *My programs* is the list of what they are on; the two pages link to
+each other.
+
+**Part-time plan — Monthly Satsang, Practice Correction and Ekadashi.** Planned one
+month at a time, on the **Part-time plan** page. For May:
+
+1. **15 March** — *Ask part-timers what they can't do.* May's dates go on every
+   part-timer's calendar.
+2. **1–7 April** — the week to mark days away and press *I can't*. That is the only
+   thing a part-timer is asked to do.
+3. **8 April** — *Draft the month.* The app picks people for every seat, fairly, using
+   what they marked. Nobody is told yet. Change anyone you like.
+4. *Put people on their dates.* Everyone drafted is on duty **without replying**, and
+   gets one notice. If plans change, they press *I can't*.
+
+A Practice Correction only goes ahead where the centre has **confirmed a hall** by the
+build day. The monthly limits (2 duties, 1 conducting, 1 Ekadashi, 2 WhatsApp groups at
+once) and the dates are on **Part-time rules**. The switch *Run each month by itself* is
+there too, and is **off**: until it is turned on, nothing happens unless somebody
+presses a button. The app warns staffing if a month was never drafted, or if a week of
+it is short.
+
+**Quarter plan — IE programs, full-time teachers.** On **Plan → Quarter**. It covers IE
+4D, 7D, 8D Student and IE Completion (Conducting seats only), one financial quarter at a
+time. Ask for days away, press *Suggest*, move people by **drag and drop**, then *Send*:
+each teacher gets one message with all their programs, and says yes to all or one by
+one. These requests do not expire. If a teacher has not answered after 7 days, staffing
+is told once. Which types it covers, the rest days between programs and the 7 days are
+on the **Settings** page.
+
+**HY is staffed on its own.** Only HY teachers see and take HY programs. The **HY
+staffing coordinator** login (today: Dakshith Thakur) staffs HY only. A staffing
+coordinator with no program types ticked on their login staffs everything *except* HY.
+
+**IE support jobs.** IEO is online and conducted by the Isha Yoga Center, so it has no
+seats of its own here — only **support jobs** (Step 7 callers and POCs, WhatsApp groups).
+All support seats are for **part-timers** by default; pick lists have *show the others
+too*. The part-time monthly plan fills the Step 7 callers and POCs (POCs need the *IEO
+POC* add-on training, and rotate) and the 40-day groups. How many seats each job has
+comes from the sheet `data/support-jobs.csv`. When that sheet changes, load it again:
+
+```
+python manage.py apply_support_jobs data/support-jobs.csv
+```
+
+If a job's dates move, the people on it are asked to confirm the new dates.
+
 ### 6.5 Milestones and status — mostly automatic now
 
 The system ticks most milestones and moves the status by itself:
@@ -638,8 +703,29 @@ at once. Before letting it send, look at what it would send:
    were already weblisted when they were added.
 3. If something is wrong, stop. Cancel the rows in the back office (Notifications) or
    fix the setting, and run step 1 again — it never queues the same message twice.
-4. When it looks right, turn on the scheduled run (every 5 minutes). The first one sends
-   what is queued.
+4. When it looks right, turn on the scheduled run (every 5 minutes) **the same day**. The
+   first one sends what is queued. Do not leave the queue overnight: a reminder that is
+   more than a day late is called off rather than sent, and is not queued again.
+5. Two things the first days will show, both normal: feedback requests for programs that
+   ended in the last week (as a first request, never "a reminder"), and an email to the
+   admins listing anybody with no email on file who should have heard something.
+
+**Laptop email.** On the laptop (`DEBUG=True`) every email goes to one inbox —
+`LAPTOP_EMAIL_TO` in `.env`, or the mail account's own inbox — with "for <who>" in the
+subject. Real people are only emailed from the server.
+
+**If part of the automatic run breaks,** the rest still runs and messages still go. The
+admins get an email ("Part of the automatic run is broken") once a day per broken part,
+and the still-alive monitor (`HEALTHCHECK_URL`) is not called, so it raises its alarm.
+Only one sending run goes at a time; one that finds another still going stops.
+
+**Failed and unreachable messages.** Within the hour, the admins get one email listing
+messages that failed after several tries, and teachers who could not be reached because
+they have no email on file — with their phone number, to call. Every Send page shows the
+same warning before you send.
+
+**The email limit** (`daily-email-cap`) counts the last 24 hours, as Gmail does. When it
+is reached, emails wait and are tried again each hour, but not between 10 pm and 6 am.
 
 The first run makes up no missed days: there are none yet. From then on, if the
 scheduler is down for a day or two, the next run sends the reminders it missed — up to
@@ -734,7 +820,7 @@ If you genuinely must delete a program, note what it was somewhere first.
 ## 10. Personal data and backups
 
 **This system holds real people's names, email addresses and phone numbers** — around
-113 people today. Treat it accordingly:
+200 people today. Treat it accordingly:
 
 - Do not share your login
 - Do not export the teacher roster to somewhere it does not need to be
@@ -760,8 +846,42 @@ confirm with Praful where they live before you rely on there being any.
    live in the application, not the database, and a direct edit walks straight past them
 
 Everything the system does to your data is covered by tests: `python manage.py test core`
-should end with **OK** (about 690 tests, around 6 minutes). If it does not, something is
+should end with **OK** (about 890 tests, around 10 minutes). If it does not, something is
 broken — that is worth raising before you trust the data.
+
+---
+
+## 11a. Something broke and Praful is away
+
+Keep calm: nothing here is lost by waiting a day. Work down this list.
+
+1. **Read your email first.** The app tells the admins by itself when:
+   - one of its daily jobs broke ("Part of the automatic run is broken") — the other
+     jobs still ran;
+   - messages could not be sent ("… messages could not be sent", or "… reached nobody —
+     please call") — at most one email an hour, with each person's phone number and what
+     to do;
+   - a program brief gave up after 6 tries ("Brief not delivered to …") — call that
+     person instead.
+2. **Is the app open?** Open it in a browser. If it does not load, the server is down.
+   Nothing in the database is lost. Contact whoever hosts it; until it is back, call
+   people on the phone for anything urgent this week.
+3. **Messages not going out?** Open **Message log** (in the admin menu). *Failed* rows
+   are tried again by themselves. *Nobody to send to* means the person has no email —
+   add it on their page, or phone them. Gmail allows about 500 emails a day; past that,
+   the rest wait and go the next hour they can.
+4. **A teacher says they got a wrong or strange message?** Look them up in Message log
+   to see exactly what was sent and when. Fix the data (a date, a venue) on the program
+   page — the people on it are told about date changes by themselves.
+5. **Something is wrong with one program?** Its **History** (bottom of its page) shows
+   every change, who made it and what it was before. Put it back by hand the same way.
+6. **Do not** edit `db.sqlite3` with another tool, run commands you are not sure of, or
+   delete people or programs to "clean up". Cancel a program; mark a person inactive.
+7. **Before any bigger change**, copy `db.sqlite3` into `backups/` with today's date in
+   the name. If a change goes badly, that copy is how you get back.
+8. **Still stuck?** Write down what you saw, the time, and which page — a screenshot is
+   best — and keep it for Praful. Phone the people affected so no program is left
+   without a teacher.
 
 ---
 
@@ -769,8 +889,11 @@ broken — that is worth raising before you trust the data.
 
 So you know where the edges are ([roadmap.md](roadmap.md) has the full plan):
 
-- **No WhatsApp.** Email and Telegram both work; WhatsApp is waiting on Meta Business
-  approval, and until then WhatsApp numbers are contact details rather than a way to send
+- **No WhatsApp.** WhatsApp is waiting on Meta Business approval; until then WhatsApp
+  numbers are contact details rather than a way to send
+- **Telegram is on hold** (December 2026). Everything goes by email and the app. The
+  setting `channel-order` is `email`; putting `telegram,email` back turns it on again,
+  once the server bot is set up (see [telegram-setup.md](telegram-setup.md))
 - **No live map link on most venues**, so most briefs currently say "Map: not on file".
   That is data entry, not code — see §6.3
 - **Programs have no language set** from the import, because the workbook never recorded

@@ -6,6 +6,7 @@
   <h1>Namaskaram {{ teacher.person.full_name }}</h1>
   <p>Your next three months. Tell us what you <strong>can't</strong> do &mdash; the team plans the rest.
     {% if full_time %}You see every program in your region that you could take.{% else %}You see the programs near you that you could take.{% endif %}</p>
+  <p class="sub">Use this page to answer requests, mark days away and say "I can't". To see who you are teaching with and the hall details, open <a href="{% url 'my_programs' %}">My programs</a>.</p>
 </div>
 
 {% if no_area %}
@@ -33,9 +34,10 @@
       <li><span class="tc-key state-opted_out"></span>You said you can't</li>
       <li><span class="tc-key is-away-key"></span>Away</li>
       <li><span class="tc-dot src-india"></span>Holiday</li>
-      <li><span class="tc-dot src-isha"></span>Isha lunar day</li>
-      <li><span class="tc-dot src-iyc"></span>IYC event</li>
+      <li><span class="tc-dot src-isha"></span>Ekadashi, Amavasya and other Isha days</li>
+      <li><span class="tc-dot src-iyc"></span>Event at the Isha Yoga Center</li>
     </ul>
+    <p class="muted tc-hint">To mark days away: tap the first day, then the last day, then press Save days away below the calendar.</p>
 
     <h2 class="tc-month-name">{{ shown.label }}</h2>
     <div class="tc-grid">
@@ -65,7 +67,7 @@
         </div>
       {% endfor %}
     </div>
-    <p class="muted tc-hint">Tap a day, then another, to fill in days away below.</p>
+
   </div>
 </div>
 
@@ -91,11 +93,11 @@
           <div class="tc-row-act">
             {% if row.state == 'on' %}
               <span class="pill status-staffed">You're on it &middot; {{ row.role }}</span>
-              <a class="btn btn-small" href="{% url 'pull_out' row.assignment.pk %}">Pull out</a>
+              <a class="btn btn-small" href="{% url 'pull_out' row.assignment.pk %}">I can't</a>
             {% elif row.state == 'asked' %}
               <span class="pill pill-warn">Asked &middot; {{ row.role }}</span>
-              <a class="btn btn-small btn-primary" href="{% url 'invitation_response' row.invitation.token 'accept' %}">{% if row.invitation.auto_planned %}Yes{% else %}Accept{% endif %}</a>
-              <a class="btn btn-small" href="{% url 'invitation_response' row.invitation.token 'decline' %}">{% if row.invitation.auto_planned %}No{% else %}Decline{% endif %}</a>
+              <a class="btn btn-small btn-primary" href="{% url 'invitation_response' row.invitation.token 'accept' %}">Yes, I can</a>
+              <a class="btn btn-small" href="{% url 'invitation_response' row.invitation.token 'decline' %}">I can't</a>
             {% elif row.state == 'opted_out' %}
               <span class="pill pill-quiet">You said you can't: &ldquo;{{ row.opt_out.reason }}&rdquo;</span>
               <form method="post" class="inline-form">
@@ -107,12 +109,13 @@
               </form>
             {% else %}
               {% if row.take %}
-                <form method="post" class="inline-form">
+                <form method="post" class="inline-form" data-confirm="Take this seat? It is yours straight away, and the coordinators are told.">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="take">
                   <input type="hidden" name="seat" value="{{ row.take.pk }}">
                   <input type="hidden" name="month" value="{{ shown.key }}">
                   <button class="btn btn-small btn-primary" type="submit" title="It is yours at once. The coordinators are told.">I'll take this{% if not row.job %} &middot; {{ row.take.get_role_display }}{% endif %}</button>
+                  <span class="sub">Yours at once — the coordinators are told.</span>
                 </form>
               {% endif %}
               {% if row.state == 'full' %}<span class="pill pill-quiet">Already staffed</span>{% endif %}

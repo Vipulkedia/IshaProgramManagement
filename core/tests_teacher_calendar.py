@@ -133,7 +133,7 @@ class PageTests(CalendarFixture):
             {"action": "opt_out", "program": self.program.pk, "reason": "Ill", "month": self.program.start_date.strftime("%Y-%m")},
             follow=True,
         )
-        self.assertContains(response, "Use Pull out")
+        self.assertContains(response, "on it to come off it")
         self.assertFalse(models.ProgramOptOut.objects.exists())
         self.assertContains(response, reverse("pull_out", args=[assignment.pk]))
 

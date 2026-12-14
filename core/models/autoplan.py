@@ -79,6 +79,14 @@ class PlanMonth(models.Model):
         blank=True,
         help_text="When part-timers were asked to mark what they can't do this month: the opt-out week.",
     )
+    made_keys = models.TextField(
+        blank=True,
+        help_text=(
+            "Every program the plan made for this month, one per line (kind:centre, or "
+            "kind:centre:date for Ekadashi). Building again never makes one of these a "
+            "second time, so a satsang a coordinator moved or deleted stays that way."
+        ),
+    )
     hand_planned = models.CharField(
         max_length=40,
         blank=True,

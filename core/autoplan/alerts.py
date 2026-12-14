@@ -16,6 +16,7 @@ A planned request is never closed by the clock (``core/notify.py`` leaves planne
 requests alone): a late Yes still counts and clears the flag, a late No works like any No.
 """
 
+import logging
 from datetime import timedelta
 
 from django.utils import timezone
@@ -23,6 +24,8 @@ from django.utils import timezone
 from .. import access, channels, notify, quarterplan, wording
 from ..models import Invitation, Notification, PlanMonth, PlanSeen, Region, StaffingEvent
 from . import rules
+
+logger = logging.getLogger(__name__)
 
 TODAY_PATH = "/staffing/"
 
@@ -251,6 +254,8 @@ def ready_deadlines(today=None):
     today = today or timezone.localdate()
     told = 0
     for region in Region.objects.filter(is_active=True):
+        if not rules.get("pt-planning-on", region):
+            continue  # nothing to warn about where the part-time plan is not running
         profiles = people.profiles(region, today, today, teachers=people.pool(region).filter(experienced_override=False))
         for profile in profiles.values():
             if not profile.ready_by_time:
@@ -282,8 +287,13 @@ def run(today=None, now=None):
     for region in Region.objects.filter(is_active=True):
         if not rules.get("pt-planning-on", region):
             continue
-        for key, n in cycle.run_for_region(region, today).items():
-            done[f"months {key}"] += n
+        try:
+            for key, n in cycle.run_for_region(region, today).items():
+                done[f"months {key}"] += n
+        except Exception:  # noqa: BLE001 — one region's trouble must not stop another's
+            logger.exception("part-time plan: the daily step broke for %s", region)
+            failed = done.setdefault("regions that broke (see the log)", 0)
+            done["regions that broke (see the log)"] = failed + 1
     done["reminders"] = queue_reminders(now)
     done["at risk"] = mark_at_risk(now)
     done["ready-to-conduct deadlines"] = ready_deadlines(today)

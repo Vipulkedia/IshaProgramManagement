@@ -210,9 +210,16 @@ def waiting_drafts(region, month, today, hold_problems=False):
 
 
 @transaction.atomic
-def send_dates(region, month, *, by=None, hold_problems=False, today=None):
-    """Put everyone drafted in the month straight on their dates, and send each one
-    notice listing them. Returns (bundles, held: {program: reasons}, skipped: [(draft, why)])."""
+def send_dates(region, month, *, by=None, hold_problems=False, today=None, asked=None):
+    """Put everyone the plan drafted in the month straight on their dates, and send each
+    one notice listing them. Returns (bundles, held: {program: reasons}, skipped: [(draft, why)]).
+
+    Only drafts the plan made go straight on (14 Dec 2026 review). A draft a coordinator
+    made by hand, or placed despite days away or "I can't", is sent as a normal request
+    that needs a yes; pass a list as ``asked`` to get those back. Nobody is put on a day
+    they already have something confirmed. Pressing Send twice at once is harmless: each
+    draft is claimed before it is used.
+    """
     today = today or timezone.localdate()
     now = timezone.now()
     waiting, held = waiting_drafts(region, month, today, hold_problems)
@@ -220,6 +227,18 @@ def send_dates(region, month, *, by=None, hold_problems=False, today=None):
     for invitation in waiting:
         slot = invitation.teacher_slot
         if inviting.closed(slot) or slot.assignments.filter(withdrawn_at__isnull=True).exists():
+            continue
+        if not invitation.auto_planned or invitation.override_reason:
+            why = inviting.blocks(invitation.teacher, slot) if invitation.override_reason else why_not_now(invitation)
+            if why:
+                skipped.append((invitation, why))
+                continue
+            try:
+                inviting.send(invitation, by=by, kind=StaffingEvent.Kind.ASKED)
+            except ValueError:
+                continue  # already sent by another press
+            if asked is not None:
+                asked.append(invitation)
             continue
         why = why_not_now(invitation)
         if why:
@@ -230,25 +249,41 @@ def send_dates(region, month, *, by=None, hold_problems=False, today=None):
     bundles, touched = [], set()
     for teacher, invitations in by_teacher.items():
         invitations.sort(key=lambda i: i.teacher_slot.starts)
-        bundle = QuarterBundle.objects.create(teacher=teacher, region=region, first=month, sent_by=by, part_time=True)
+        bundle, placed = None, []
         for invitation in invitations:
+            clash = inviting.clash_reason(teacher, invitation.teacher_slot)
+            if clash:
+                skipped.append((invitation, clash))
+                continue
+            claimed = Invitation.objects.filter(pk=invitation.pk, status=Invitation.Status.DRAFT).update(
+                status=Invitation.Status.PENDING, sent_at=now, deadline_at=None
+            )
+            if not claimed:
+                continue  # another press got there first
+            if bundle is None:
+                bundle = QuarterBundle.objects.create(
+                    teacher=teacher, region=region, first=month, sent_by=by, part_time=True
+                )
             invitation.status = Invitation.Status.PENDING
             invitation.sent_at = now
             invitation.deadline_at = None
             invitation.bundle = bundle
-            invitation.save(update_fields=["status", "sent_at", "deadline_at", "bundle"])
-            invitation.accept(channel=Invitation.Channel.WEB)  # straight on: no reply needed
+            invitation.save(update_fields=["bundle"])
+            invitation.accept(channel=Invitation.Channel.PLAN)  # straight on: no reply needed
             inviting.log(
                 invitation.program, StaffingEvent.Kind.ACCEPTED, slot=invitation.teacher_slot, teacher=teacher,
                 note="Put on by the part-time plan, after the opt-out week", by=by,
             )
             touched.add(invitation.program)
+            placed.append(invitation)
+        if not placed:
+            continue
         context = {
             "name": teacher.person.full_name,
             "role_word": notify.role_word_for(teacher),
             "month": f"{month:%B %Y}",
-            "count": quarterplan.plural(len(invitations), "date"),
-            "programs": "\n".join(line(i) for i in invitations),
+            "count": quarterplan.plural(len(placed), "date"),
+            "programs": "\n".join(line(i) for i in placed),
             "link": channels.site_url("/my/calendar/"),
             "team": team_name(region),
         }
@@ -320,8 +355,11 @@ def build_and_tell(region, month, today):
     extra += made.notes + filled.notes
     link = channels.site_url(f"/pt/{month:%Y-%m}/?region={region.pk}")
     if rules.get("pt-auto-send", region):
-        bundles, held, skipped = send_dates(region, month, hold_problems=True, today=today)
+        asked = []
+        bundles, held, skipped = send_dates(region, month, hold_problems=True, today=today, asked=asked)
         text = f"{len(bundles)} people are on their {label} dates and got one notice each."
+        if asked:
+            text += f"\n\n{len(asked)} draft(s) made by hand were sent as requests: they need a yes."
         if held:
             text += "\n\nHeld back for you:\n" + lines(
                 f"{p.type_label}, {p.centre.name if p.centre_id else 'online'}, {p.start_date:%a %d %b}: {', '.join(r)}"
@@ -359,6 +397,7 @@ def run_for_region(region, today=None):
             make(region, month, today)
             done["made"] += 1
 
+    never_built(region, this)
     _, open_day, _, _ = key_days(region, nxt)
     plan = plan_of(region, nxt)
     if today < open_day or (plan and plan.sent_at):
@@ -366,6 +405,7 @@ def run_for_region(region, today=None):
     if not (plan and (plan.opened_at or plan.built_at)):
         open_month(region, nxt, today)
         done["opened"] = 1
+        short_week(region, nxt, today)
     day = build_on(region, nxt)
     reminder = remind_on(region, nxt)
     if reminder is not None and reminder <= today < day and (opened_on(region, nxt) or today) < today:
@@ -376,3 +416,39 @@ def run_for_region(region, today=None):
     done["built"] = 1
     done["sent"] = build_and_tell(region, nxt, today)
     return done
+
+
+def never_built(region, month):
+    """A month the plan started (dates made or opt-out week opened) but never built —
+    the daily run was down past its build day. Tell the coordinator once."""
+    plan = plan_of(region, month)
+    if not plan or plan.built_at or plan.sent_at or not (plan.made_at or plan.opened_at):
+        return 0
+    label = f"{month:%B %Y}"
+    return alerts.note(
+        region.pk,
+        f"{label} was never built",
+        f"The part-time plan for {label} was started but never built, so nobody has been "
+        "put on its dates. Open the part-time plan and press Build, then Send — or fill "
+        "the month by hand.",
+        dedupe=f"pt-never-built:{region.pk}:{month}",
+        link=channels.site_url(f"/pt/{month:%Y-%m}/?region={region.pk}"),
+    )
+
+
+def short_week(region, month, today):
+    """The opt-out week opened late — the switch was turned on late, or the run was down.
+    Tell the coordinator how many days part-timers really had."""
+    days = (build_on(region, month) - today).days
+    if days >= 7:
+        return 0
+    label = f"{month:%B %Y}"
+    had = "no time at all" if days <= 0 else f"only {days} day{'s' if days != 1 else ''}"
+    return alerts.note(
+        region.pk,
+        f"{label}: a short opt-out week",
+        f"The opt-out week for {label} opened late, so part-timers had {had} to mark what "
+        "they can't do before the build. Check the drafts with them before you Send.",
+        dedupe=f"pt-short-week:{region.pk}:{month}",
+        link=channels.site_url(f"/pt/{month:%Y-%m}/?region={region.pk}"),
+    )

@@ -343,20 +343,24 @@ def queue_reminders(today=None):
     )
     late = {}
     window = notify.catch_up_window(today)
+    asked = already_asked(today)
     for feedback in rows:
         program = feedback.assignment.teacher_slot.program
         days = (today - program.end_date).days
         days_list = reminder_days(program.region_id)
         mark = notify.counting_up(days, days_list, window)
         if mark is not None:
+            # Never "a gentle reminder" to somebody who was never asked — the first day
+            # the app runs, say: they get the first request instead.
             sent = queue_request(
                 feedback,
                 scheduled_for=notify.at_local_hour(today, region=program.region),
                 key=f"feedback:{feedback.pk}:{mark}",
-                reminder=mark != min(days_list),
+                reminder=mark != min(days_list) and feedback.pk in asked,
             )
             queued += bool(sent)
-        if days >= escalate_day(program.region_id):
+        # Nurturing hears only about people who were asked, and had a day to answer.
+        if days >= escalate_day(program.region_id) and feedback.pk in asked:
             late.setdefault(program, []).append(feedback.assignment.teacher.person.full_name)
 
     for program, names in late.items():
@@ -375,6 +379,15 @@ def queue_reminders(today=None):
             )
             queued += bool(row)
     return queued
+
+
+def already_asked(today):
+    """The feedback rows somebody was asked about before ``today``."""
+    keys = Notification.objects.filter(
+        kind=Notification.Kind.FEEDBACK, dedupe_key__startswith="feedback:",
+        scheduled_for__lt=notify.at_local_hour(today, hour=0),
+    ).values_list("dedupe_key", flat=True)
+    return {int(key.split(":")[1]) for key in keys if key.split(":")[1].isdigit()}
 
 
 def remind_now(program):

@@ -24,6 +24,7 @@ member of its groups; nobody asks them.
 from datetime import timedelta
 
 from django.db import transaction
+from django.utils import timezone
 
 from .models import Invitation, SupportJob, SupportJobTemplate, TeacherSlot
 
@@ -141,13 +142,47 @@ def set_seats(job, want):
 
 
 def follow_dates(program):
-    """The program's dates moved: move its jobs with them."""
+    """The program's dates moved: move its jobs with them.
+
+    Returns ``[(job, "old dates")]`` for each job whose dates really changed, so the
+    people on it can be asked whether the new dates still work (14 Dec 2026 review).
+    """
+    moved = []
     for job in program.support_jobs.all():
         template = template_for(job)
         if template is None:
             continue
+        before = (job.start_date, job.end_date)
         job.start_date, job.end_date, job.on_days = dates_for(template, program)
         job.save(update_fields=["start_date", "end_date", "on_days"])
+        if before != (job.start_date, job.end_date) and before[0] is not None:
+            start, end = before
+            moved.append((job, f"{start:%d %b %Y}" if start == end else f"{start:%d %b} to {end:%d %b %Y}"))
+    return moved
+
+
+def tell_moved(moved):
+    """Ask everybody on a moved job whether the new dates still work, and send any
+    unanswered request again. Returns (asked, resent)."""
+    from . import inviting, notify
+
+    asked = resent = 0
+    now = timezone.now()
+    for job, before in moved:
+        for slot in job.seats.all():
+            live = slot.assignments.filter(withdrawn_at__isnull=True).select_related("teacher__person").first()
+            if live is not None:
+                live.ask_to_reconfirm()
+                notify.queue_reconfirm(live, before)
+                asked += 1
+            for invitation in slot.invitations.filter(status=Invitation.Status.PENDING).select_related("teacher__person"):
+                invitation.sent_at = now
+                if invitation.deadline_at is not None:
+                    invitation.deadline_at = inviting.deadline_for(invitation, now)
+                invitation.save(update_fields=["sent_at", "deadline_at"])
+                notify.queue_new_dates_invitation(invitation, before)
+                resent += 1
+    return asked, resent
 
 
 def group_member(job):

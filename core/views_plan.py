@@ -26,12 +26,21 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import access, inviting, models
+from . import access, inviting, models, notify
 from .access import NURTURE, PTPLAN, STAFF
 from .autoplan import answers, calendar, cycle, months, people, picker, rules, sending
 from .autoplan.months import add_months, first_of
+
+
+def _back(request):
+    """The page to go back to, only if it is on this site (never an outside address)."""
+    target = request.POST.get("next") or ""
+    if target and url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}):
+        return target
+    return ""
 
 
 # ------------------------------------------------------------------------- helpers
@@ -115,6 +124,9 @@ def month_summary(region, month, today):
                 held += 1
         drafts += sending.drafts([program]).count()
     return {
+        "unreachable": notify.unreachable(
+            invitation.teacher.person for invitation in sending.drafts(programs)
+        ) if drafts else [],
         "month": month,
         "plan": plan,
         "programs": len(programs),
@@ -302,9 +314,20 @@ def pt_send(request):
     month = parse_month(request.POST.get("month"))
     if region is None:
         raise Http404("No region.")
-    bundles, _, skipped = cycle.send_dates(region, month, by=person_of(request))
+    asked = []
+    bundles, _, skipped = cycle.send_dates(region, month, by=person_of(request), asked=asked)
     placed = sum(bundle.invitations.count() for bundle in bundles)
-    messages.success(request, f"{month:%B %Y}: {len(bundles)} people put on {placed} date(s), one notice each.")
+    if bundles or asked:
+        messages.success(request, f"{month:%B %Y}: {len(bundles)} people put on {placed} date(s), one notice each.")
+    else:
+        messages.info(request, f"{month:%B %Y}: nothing waiting to send — it may already have gone.")
+    if asked:
+        messages.info(
+            request,
+            f"{len(asked)} draft(s) made by hand were sent as requests: "
+            + ", ".join(i.teacher.person.full_name for i in asked)
+            + ". They need to say yes.",
+        )
     for invitation, why in skipped:
         messages.warning(
             request,
@@ -326,7 +349,7 @@ def pt_calendars(request):
             messages.success(request, f"{label}: {result} entries.")
         else:
             messages.error(request, f"{label}: {result}. The last copy is kept.")
-    return redirect(request.POST.get("next") or "pt_plan")
+    return redirect(_back(request) or "pt_plan")
 
 
 @access.requires(PTPLAN)
@@ -338,7 +361,7 @@ def pt_ask(request):
     A silent person "at risk" in the seat is taken off first.
     """
     slot = get_object_or_404(models.TeacherSlot.objects.select_related("program"), pk=request.POST.get("slot"))
-    teacher = get_object_or_404(models.Teacher, pk=request.POST.get("teacher"))
+    teacher = get_object_or_404(access.teachers_for(request.user), pk=request.POST.get("teacher"))
     access.check_program(request.user, STAFF, slot.program)
     by = person_of(request)
     try:
@@ -357,7 +380,7 @@ def pt_ask(request):
                 messages.success(request, f"{teacher.person.full_name} drafted. Send the month when ready.")
     except ValueError as error:
         messages.error(request, str(error))
-    return redirect(request.POST.get("next") or "staffing")
+    return redirect(_back(request) or "staffing")
 
 
 @access.requires(PTPLAN)
@@ -366,7 +389,7 @@ def pt_seen(request):
     key = (request.POST.get("key") or "").strip()[:80]
     if key:
         models.PlanSeen.objects.get_or_create(key=key, defaults={"by": person_of(request)})
-    return redirect(request.POST.get("next") or "staffing")
+    return redirect(_back(request) or "staffing")
 
 
 @access.requires(PTPLAN)
@@ -383,7 +406,7 @@ def pt_swap(request, pk, decision):
             messages.success(request, f"Turned down. {row.teacher.person.full_name} has been told.")
     except ValueError as error:
         messages.error(request, str(error))
-    return redirect(request.POST.get("next") or "staffing")
+    return redirect(_back(request) or "staffing")
 
 
 # --------------------------------------------------------------------- the rules page

@@ -330,6 +330,10 @@ class BriefRetryTests(BriefFixture):
             briefing.circulate_due()
         self.assertIsNone(self.line_for(self.anuj.person).circulated_at)
         mail.outbox.clear()
+        # The next try waits a few minutes (and longer each time) since the Dec 2026 review.
+        models.BriefRecipient.objects.filter(person=self.anuj.person).update(
+            tried_at=timezone.now() - timedelta(minutes=10)
+        )
 
         done = briefing.circulate_due()
 

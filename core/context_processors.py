@@ -16,11 +16,20 @@ def region_label(login):
     return names[0] if len(names) == 1 else f"{len(names)} regions"
 
 
+def telegram_on():
+    try:
+        from . import channels
+
+        return channels.telegram_on()
+    except Exception:  # noqa: BLE001 — a menu detail must never break a page
+        return False
+
+
 def me(request):
     """The signed-in person's role and reach, so menus show only what they can use."""
     login = access.login_for(getattr(request, "user", None))
     if login is None:
-        return {"me": None}
+        return {"me": None, "telegram_on": telegram_on()}
     abilities = login.abilities
     return {
         "me": {
@@ -35,6 +44,7 @@ def me(request):
             "today_count": today_count(request, login, abilities),
         },
         "region_name": region_label(login),
+        "telegram_on": telegram_on(),
     }
 
 

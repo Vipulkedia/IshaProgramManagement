@@ -251,7 +251,7 @@ class SignInLinkTests(AccessFixture):
         self.assertNotIn("_auth_user_id", self.client.session, "a preview must not sign in")
 
         response = self.client.post(path)
-        self.assertRedirects(response, reverse("dashboard"), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse("home"), fetch_redirect_response=False)
         self.assertIn("_auth_user_id", self.client.session)
 
     def test_a_link_works_only_once(self):

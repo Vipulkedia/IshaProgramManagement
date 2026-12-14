@@ -175,6 +175,17 @@ ISHANGA_COLUMNS = [
 ]
 
 
+FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def safe_cell(value):
+    """Text that Excel would run as a formula (it starts with = + - @) gets a leading
+    apostrophe, so a name typed as "=HYPERLINK(...)" is shown, never run."""
+    if isinstance(value, str) and value.startswith(FORMULA_STARTS):
+        return "'" + value
+    return value
+
+
 def as_csv(rows, columns):
     """The rows as CSV, starting with a byte-order mark: without it, Excel reads the file
     in the computer's own code page and Hindi names come out as question marks."""
@@ -183,7 +194,7 @@ def as_csv(rows, columns):
     writer = csv.writer(out)
     writer.writerow([label for _, label in columns])
     for row in rows:
-        writer.writerow([row[key] for key, _ in columns])
+        writer.writerow([safe_cell(row[key]) for key, _ in columns])
     return out.getvalue()
 
 

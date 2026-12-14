@@ -395,6 +395,16 @@ def blocks(teacher, slot):
         return f"does not hold {slot.required_training.name}"
     if slot.role in TeacherSlot.NEEDS_EXPERIENCE and teacher.is_newly_trained(on=slot.starts):
         return "is newly trained, so cannot monitor yet"
+    return clash_reason(teacher, slot)
+
+
+def clash_reason(teacher, slot):
+    """Why this teacher can't be on this seat because of another confirmed duty, or "".
+
+    Checked again at the moment anybody is put on — a Yes, a Send, a seat taken from
+    the calendar — so nobody ends up on two things on one day.
+    """
+    program = slot.program
     if not slot.support_job_id and clashes(teacher, program):
         return "is already on another program those days"
     if slot.support_job_id and not slot.support_job.is_online and clashes(teacher, program, slot.starts, slot.ends):
@@ -496,8 +506,9 @@ def resend_with_new_dates(program, before):
     """The program's dates moved: send every unanswered request again, with the new
     dates and a deadline worked out afresh. Returns how many went.
 
-    Support-job seats keep their own dates (see ``core/support.py``), so their requests
-    are left alone. Drafts have not been sent, and get their deadline when they are.
+    Support-job seats are handled with their job's own dates by ``support.tell_moved``,
+    only when the job really moved. Drafts have not been sent, and get their deadline
+    when they are.
     """
     now = timezone.now()
     sent = 0
@@ -707,6 +718,17 @@ def record_response(invitation, accepted, channel, reason=""):
         return False, "This invitation has expired. The coordinators have been told."
 
     if accepted:
+        clash = clash_reason(invitation.teacher, invitation.teacher_slot)
+        if clash:
+            # Left open: the coordinator sorts it out with them. Nobody is on two
+            # things on one day.
+            notify.queue_proposal(
+                invitation, reason=f"said yes, but {clash}"
+            )
+            return False, (
+                "You are already on another program on those days, so we could not confirm "
+                "this one. Your coordinator has been told and will be in touch."
+            )
         invitation.accept(channel=channel)
         log(program, StaffingEvent.Kind.ACCEPTED, slot=invitation.teacher_slot, teacher=invitation.teacher)
         refresh_brief(program)
@@ -939,10 +961,14 @@ def last_programs(teacher_ids, today=None):
 
 
 def best_free(slot, limit=3):
-    """The top few people who could take this seat now: free, not away, not asked."""
+    """The top few people who could take this seat now: free, not away, not asked, and
+    not somebody who already pulled out of it or was taken off it."""
+    left = set(slot.assignments.filter(withdrawn_at__isnull=False).values_list("teacher_id", flat=True))
     picks = []
     for row in rank_candidates(slot):
         if row["clashes"] or row["blacked_out"] or row["opted_out"] is not None or row["invited_before"]:
+            continue
+        if row["teacher"].pk in left:
             continue
         picks.append(row)
         if len(picks) >= limit:

@@ -50,7 +50,7 @@
             {% for row in roster %}
               <tr>
                 <td>{{ row.role_label }}</td>
-                <td>{{ row.person.full_name }}{% if row.person.whatsapp_number %}<span class="sub">{{ row.person.whatsapp_number }}</span>{% endif %}</td>
+                <td>{{ row.person.full_name }}{% if user.is_authenticated and row.person.whatsapp_number %}<span class="sub">{{ row.person.whatsapp_number }}</span>{% endif %}</td>
                 <td>
                   {% if row.standing == 'confirmed' %}
                     <span class="pill pill-ok">Confirmed</span>
@@ -66,6 +66,7 @@
           </tbody>
         </table>
       </div>
+      {% if not user.is_authenticated %}<p class="sub">Phone numbers are in the brief email, or on the program page once you sign in.</p>{% endif %}
     {% endif %}
   </div>
 </div>

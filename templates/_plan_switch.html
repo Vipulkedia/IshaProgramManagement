@@ -1,6 +1,16 @@
 <nav class="view-switch" aria-label="View">
   <a href="{% url 'plan_centres' %}" class="{% if view_mode == 'centre' %}active{% endif %}">Centre</a>
-  <a href="{% url 'plan' %}" class="{% if not view_mode %}active{% endif %}">Program</a>
+  <a href="{% url 'plan' %}" class="{% if not view_mode or view_mode == 'jobs' %}active{% endif %}">Program</a>
   <a href="{% url 'plan_year' %}" class="{% if view_mode == 'teacher' %}active{% endif %}">Teacher</a>
   <a href="{% url 'plan_quarter' %}" class="{% if view_mode == 'quarter' %}active{% endif %}">Quarter</a>
 </nav>
+<p class="sub view-use">
+  {% if view_mode == 'centre' %}Use this for: each centre's year at a glance — which months have which programs, and where a centre has gaps.
+  {% elif view_mode == 'teacher' %}Use this for: each teacher's year — who is busy when, and who has room for more.
+  {% elif view_mode == 'quarter' %}Use this for: full-time teachers conducting IE programs, a quarter at a time — draft, adjust by dragging, then send one message each.
+  {% elif view_mode == 'jobs' %}Use this for: the IE support jobs (WhatsApp groups, Step 7) and who is on them.
+  {% else %}Use this for: one program type, month by month — add dates, then draft and ask teachers by hand.
+  {% endif %}
+  Part-time satsangs, practice corrections and Ekadashi are planned on <a href="{% url 'pt_plan' %}">Part-time plan</a>.
+</p>
+<p class="note laptop-note">These plan tables are wide. They work best on a laptop or a tablet held sideways.</p>

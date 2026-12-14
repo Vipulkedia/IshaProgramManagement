@@ -1,7 +1,7 @@
 # IE staffing: who takes what, and which parts the app plans (Dec 2026)
 
 Written 14 Dec 2026 from the user's notes and `data/support-jobs.csv`.
-Status: **built 14 Dec 2026** on branch pt-auto-scheduling (section 6). Q2 (IEO's 6 seats) still to be confirmed — built as 6, easy to change.
+Status: **built 14 Dec 2026** on branch pt-auto-scheduling (sections 6–7). Section 7 wins over anything earlier.
 
 ---
 
@@ -168,3 +168,13 @@ Opt-in seats still empty 14 days before their day: the staffing coordinator is t
 - **Part-time monthly plan:** after the three programs, fills IEO Supporting, Step 7 callers and POCs, and the 40-day groups that start that month. Shown at the bottom of the month page ("IE work this month") and sent with the month. Nobody is in more than 2 WhatsApp groups at once (setting).
 - **Practice correction support is in person:** it now clashes with other programs that day.
 - **Quarter plan:** covers IE 4D, IE 7D, IE 8D (Student), IEC. Drag a seat onto a teacher's row; rows they can't take go grey. Tapping a seat still opens the pick list.
+
+---
+
+## 7. Later the same day (14 Dec 2026) — these win over everything above
+
+- **IEO is an online program conducted by IYC.** The region does only its support jobs. IEO programs have **no seats of their own** (no Conducting, no Supporting). The three upcoming IEOs keep the Conducting seat that already has someone named, as a record.
+- **Opt-in seats are never a must.** An empty one never makes a program short and never holds it up. They show as "nice to have". The "still empty" email to staffing is **off** (setting `pt-opt-in-alert-days` = 0); a region can turn it on.
+- **Sheet updated:** 40-day WhatsApp group now **4** seats on every IE program (this replaces "3"). Practice correction support added for IE 8D (Student) and IEC (6 each). Guru Pooja practice correction support now 4.
+- **Step 7 POCs take turns.** Only people with the "IEO POC" training; whoever did it least recently goes first, so nobody gets two IEOs back to back while another POC is free. The list of POC-trained people will come from the region.
+- **HY staffing coordinator:** Dakshith Thakur (login made; Delhi/UP). He keeps his own teacher calendar too.

@@ -1664,8 +1664,8 @@ def seat_states(program, sent, slots=None):
         elif slot.open:
             who = slot.open[0].teacher
             state = "draft" if slot.open[0].is_draft else "waiting"
-        elif not slot.is_required:
-            state = "extra"
+        elif not slot.is_required or slot.opt_in:
+            state = "extra"  # opt-in seats are never a must (user, 14 Dec 2026)
         else:
             state = "short" if sent else "empty"
         seats.append({"slot": slot, "who": who, "state": state, "label": SEAT_STATES[state]})

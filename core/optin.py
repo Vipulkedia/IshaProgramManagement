@@ -15,8 +15,9 @@ history all work unchanged. The hard rules still hold: the seat's training, regi
 language; not on another program that day; not away (for a short job); no more WhatsApp
 groups at once than the rule ``pt-groups-at-once`` allows.
 
-Seats nobody has taken a fortnight before (``pt-opt-in-alert-days``) are flagged to
-staffing once, so somebody can be asked.
+Opt-in seats are never a must: an empty one never makes a program short or holds it
+up (user, 14 Dec 2026). If a region wants it, seats nobody has taken some days before
+(``pt-opt-in-alert-days``, 0 = off, the starting value) are flagged to staffing once.
 """
 
 from datetime import timedelta
@@ -178,7 +179,8 @@ def queue_empty_alerts(today=None):
     for slot in seats:
         if slot.starts < today or not is_empty(slot):
             continue
-        if (slot.starts - today).days > rules.get("pt-opt-in-alert-days", slot.program.region_id):
+        days = rules.get("pt-opt-in-alert-days", slot.program.region_id)
+        if days <= 0 or (slot.starts - today).days > days:
             continue
         key = ("job", slot.support_job_id) if slot.support_job_id else ("program", slot.program_id, slot.role)
         groups.setdefault(key, []).append(slot)

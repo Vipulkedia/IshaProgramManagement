@@ -38,22 +38,21 @@ No support seat is a must (user, 12 Dec 2026). Last, any other
 empty support seat. Every placement is a draft: nobody hears anything until the
 month is sent.
 
-**IE work (14 Dec 2026).** After the three programs, the plan fills the IE seats meant
-for part-timers that nobody opts in to (docs/ie-staffing-plan-dec-2026.md): an IEO's
-Supporting seats, then the planned support jobs starting that month — Step 7 proctoring
-(callers, and the POCs, who need the IEO POC training) and every IE program's 40-day
-WhatsApp group. The seats with the fewest people able go first. Who comes first: people
-due for IEO work (every 6 months); then, for a group, people in fewer groups at that
-time; then fewest online jobs this year; then name. Nobody is in more WhatsApp groups
-at once than ``pt-groups-at-once`` (2). An online job never clashes with a program and
-is not a duty for the caps.
+**IE work (14 Dec 2026).** After the three programs, the plan fills the IE support jobs
+nobody opts in to, starting that month (docs/ie-staffing-plan-dec-2026.md): Step 7
+proctoring (callers, and the POCs, who need the IEO POC training) and every IE program's
+40-day WhatsApp group. The seats with the fewest people able go first. Who comes first:
+people due for IEO work (every 6 months); then, for a group, people in fewer groups at
+that time; then whoever did this job least recently — so the few POCs rotate and nobody
+gets two IEOs back to back while another is free; then fewest online jobs this year;
+then name. Nobody is in more WhatsApp groups at once than ``pt-groups-at-once`` (2). An
+online job never clashes with a program and is not a duty for the caps.
 """
 
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from .. import inviting, support
@@ -105,11 +104,18 @@ def why_not_job(profile, program, slot):
     return ""
 
 
+def last_did(profile, job):
+    """When they last did (or are lined up for) this kind of job before this one."""
+    return profile.latest(job.start_date, lambda d: d.job_kind == job.kind and d.program_id != job.program_id)
+
+
 def job_key(profile, program, slot):
     job = slot.support_job
+    last = last_did(profile, job)
     return (
         urgency(profile, "", slot, job.start_date, program),
         profile.groups_between(job.start_date, job.end_date) if job.is_group else 0,
+        last.toordinal() if last else 0,  # least recently first: they take turns
         profile.jobs_this_year(job.start_date),
         profile.this_year(job.start_date),
         profile.name,
@@ -238,6 +244,8 @@ def why_you_job(profile, program, slot):
     if job.is_group:
         now = profile.groups_between(job.start_date, job.end_date)
         phrases.append("in no other group then" if not now else f"in {now} other group then")
+    last = last_did(profile, job)
+    phrases.append(f"last did this {last:%b %Y}" if last else "has not done this yet")
     done = profile.jobs_this_year(job.start_date)
     phrases.append(f"{done} online job{'s' if done != 1 else ''} this year")
     return "; ".join(phrases[:3])[:200]
@@ -321,19 +329,17 @@ def plan_programs(region, month, today=None):
 
 
 def ie_seats(region, month, today=None):
-    """The month's IE seats the plan fills (14 Dec 2026): seats on IE programs meant for
-    part-timers that nobody opts in to — an IEO's Supporting seats, by the program's
-    first day — and the planned support jobs, by the job's first day. [(program, seat)]."""
+    """The month's IE seats the plan fills (14 Dec 2026): the seats on IE programs'
+    support jobs that nobody opts in to, by the job's first day. [(program, seat)]."""
     today = today or timezone.localdate()
     first = first_of(month)
     after = add_months(first, 1)
     found = (
-        TeacherSlot.objects.filter(program__region=region, program__program_type__category__code="IE", opt_in=False)
-        .filter(
-            Q(support_job__isnull=True, pool="part_time", program__start_date__gte=first, program__start_date__lt=after)
-            | Q(support_job__isnull=False, support_job__start_date__gte=first, support_job__start_date__lt=after)
+        TeacherSlot.objects.filter(
+            program__region=region, program__program_type__category__code="IE", opt_in=False,
+            support_job__start_date__gte=first, support_job__start_date__lt=after,
+            support_job__start_date__gt=today,
         )
-        .filter(Q(support_job__isnull=True, program__start_date__gt=today) | Q(support_job__start_date__gt=today))
         .exclude(program__status__in=["cancelled", "completed"])
         .select_related("program__program_type__category", "program__centre", "program__language", "program__region",
                         "support_job", "required_training")
@@ -541,14 +547,9 @@ class Run:
         return self.result
 
     def fill_ie(self):
-        """The IE seats for part-timers: IEO Supporting first (in person, so the hardest),
-        then the support jobs, the fewest people able first."""
+        """The IE support jobs for part-timers, the fewest people able first."""
         todo = [(program, seat) for program, seat in ie_seats(self.region, self.month, self.today) if is_empty(seat)]
-        todo.sort(key=lambda pair: (
-            1 if pair[1].support_job_id else 0,
-            len(self.candidates(*pair)),
-            pair[1].starts,
-        ))
+        todo.sort(key=lambda pair: (len(self.candidates(*pair)), pair[1].starts))
         for program, seat in todo:
             if self.place(program, seat) is None:
                 self.result.short.append((program, seat, self.short_reason(program, seat)))

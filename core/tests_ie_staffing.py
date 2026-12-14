@@ -142,8 +142,10 @@ class OptInTests(IEFixture):
         with self.assertRaisesMessage(ValueError, "already in 2 WhatsApp groups"):
             optin.take(self.rahul, pre.seats.first().pk)
 
-    def test_still_empty_two_weeks_before_tells_staffing_once(self):
+    def test_still_empty_alerts_are_off_unless_a_region_turns_them_on(self):
         program = self.ie4d_on(timezone.localdate() + timedelta(days=10))
+        self.assertEqual(optin.queue_empty_alerts(), 0, "opt-in seats are never a must")
+        models.Setting.put("pt-opt-in-alert-days", "14")
         self.assertEqual(optin.queue_empty_alerts(), 2, "the extra Supporting seat, and the practice correction job")
         optin.queue_empty_alerts()
         self.assertEqual(models.Notification.objects.filter(kind=models.Notification.Kind.OPT_IN_EMPTY).count(), 2)
@@ -178,27 +180,27 @@ class CalendarTests(IEFixture):
 
 
 class PlanTests(IEFixture):
-    def test_the_monthly_plan_fills_ieo_supporting_and_planned_jobs(self):
+    def test_the_monthly_plan_fills_the_planned_ieo_jobs_only(self):
         start = (timezone.localdate().replace(day=1) + timedelta(days=70)).replace(day=1)
         ieo = self.ieo_on(start)  # on the 1st: its Pre-Step 7 jobs fall the month before
-        models.TeacherSlot.objects.create(
-            program=ieo, role="supporting", required_training=self.sps, is_required=False, pool="part_time"
-        )
-        ieo.teacher_slots.filter(support_job__isnull=True, role="conducting").delete()
-        ieo.centre = self.noida
-        ieo.save()
         month = ieo.start_date.replace(day=1)
         seats = [seat for _, seat in picker.ie_seats(self.region, month)]
-        kinds = {seat.support_job.kind if seat.support_job_id else "seat" for seat in seats}
-        self.assertIn("seat", kinds)
-        self.assertIn(KIND.STEP7_PROCTORING, kinds)
-        self.assertNotIn(KIND.PRE_STEP7_WEBINAR, kinds, "starts the month before")
-        self.assertNotIn(KIND.PRE_STEP7_GROUP, kinds, "starts the month before")
+        kinds = {seat.support_job.kind for seat in seats}
+        self.assertEqual(kinds, {KIND.STEP7_PROCTORING, KIND.WHATSAPP_GROUP})
+        self.assertFalse(any(seat.support_job_id is None for seat in seats), "IEO has no seats of its own to plan")
         result = picker.fill_month(self.region, month)
-        drafted = {i.teacher_slot_id for i in result.placed}
-        supporting = ieo.teacher_slots.get(support_job__isnull=True, role="supporting", pool="part_time")
-        self.assertIn(supporting.pk, drafted)
-        self.assertTrue(all(i.auto_planned for i in result.placed))
+        self.assertTrue(result.placed)
+        self.assertTrue(all(i.auto_planned and i.teacher_slot.support_job_id for i in result.placed))
+
+    def test_the_few_pocs_take_turns(self):
+        first = self.ieo_on(timezone.localdate() + timedelta(days=60))
+        second = self.ieo_on(timezone.localdate() + timedelta(days=90))
+        proctor = first.support_jobs.get(kind=KIND.STEP7_PROCTORING).seats.first()
+        models.Assignment.objects.create(teacher_slot=proctor, teacher=self.rahul)
+        seat = second.support_jobs.get(kind=KIND.STEP7_PROCTORING).seats.first()
+        run = picker.Run(self.region, seat.starts, programs=[])
+        names = [p.teacher for p in run.candidates(second, seat)]
+        self.assertEqual(names[-1], self.rahul, "who did the last one goes last")
 
     def test_a_group_seat_respects_two_at_once(self):
         start = timezone.localdate().replace(day=1) + timedelta(days=70)

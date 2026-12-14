@@ -12,7 +12,8 @@ It also sets the seats the user decided on 14 Dec 2026 (docs/ie-staffing-plan-de
 
 - every IE program but IEO: Conducting (the quarter plan's); Supporting seat 1, meant for
   full-timers and picked by hand; one extra Supporting seat that part-timers opt in to;
-- IEO: no Conducting seat; six Supporting seats, filled by the part-time monthly plan.
+- IEO: no seats of its own. It is an online program conducted by IYC; the region only
+  does its support jobs (user, 14 Dec 2026).
 
 Then every program from today on gets the same: missing jobs made, dates moved, seats
 added to the new numbers. Seats somebody holds, was asked for or was drafted for are
@@ -39,8 +40,6 @@ from core.models import (
     Training,
 )
 from core.quarterplan import DEFAULT_TYPES
-
-IEO_SUPPORTING = 6  # user, 14 Dec 2026 — still to be confirmed as in-person seats on the day
 
 # The sheet's job names, matched by their start.
 JOBS = [
@@ -157,18 +156,8 @@ class Command(BaseCommand):
         sps = Training.objects.filter(code="SPS").first()
         for program_type in self.ie_types():
             if program_type.name.upper().startswith("IEO"):
-                gone, _ = program_type.slot_templates.filter(role="conducting").delete()
-                self.counts["IEO Conducting templates removed"] += gone
-                supporting = list(program_type.slot_templates.filter(role="supporting"))
-                for template in supporting:
-                    template.pool, template.opt_in, template.is_required = "part_time", False, False
-                    template.save()
-                for n in range(len(supporting), IEO_SUPPORTING):
-                    SlotTemplate.objects.create(
-                        program_type=program_type, role="supporting", required_training=sps,
-                        is_required=False, pool="part_time", opt_in=False, sort_order=1 + n,
-                    )
-                    self.counts["IEO Supporting templates added"] += 1
+                gone, _ = program_type.slot_templates.all().delete()
+                self.counts["IEO seat templates removed (support jobs only)"] += gone
                 continue
             supporting = list(program_type.slot_templates.filter(role="supporting").order_by("sort_order", "pk"))
             if not supporting:
@@ -218,25 +207,17 @@ class Command(BaseCommand):
             after = support.set_seats(job, template.seats)
             if after != before:
                 self.counts["job seat counts changed"] += 1
-            job.seats.update(pool="part_time", opt_in=template.opt_in)
+            job.seats.update(pool="part_time", opt_in=template.opt_in, is_required=not template.opt_in)
 
     def ie_seats(self, program):
         seats = program.teacher_slots.filter(support_job__isnull=True)
         if support.is_ieo(program):
-            for seat in seats.filter(role="conducting"):
+            # Online, conducted by IYC: only its support jobs are the region's. A seat
+            # somebody holds or was asked for stays, as a record.
+            for seat in seats:
                 if support.is_free(seat) and not seat.assignments.exists():
                     seat.delete()
-                    self.counts["IEO Conducting seats removed"] += 1
-            supporting = list(seats.filter(role="supporting"))
-            TeacherSlot.objects.filter(pk__in=[s.pk for s in supporting]).update(pool="part_time", opt_in=False)
-            sps = Training.objects.filter(code="SPS").first()
-            top = max([s.sort_order for s in seats] or [0])
-            for n in range(len(supporting), IEO_SUPPORTING):
-                TeacherSlot.objects.create(
-                    program=program, role="supporting", required_training=sps, is_required=False,
-                    pool="part_time", opt_in=False, sort_order=top + 1 + n,
-                )
-                self.counts["IEO Supporting seats added"] += 1
+                    self.counts["IEO seats removed (support jobs only)"] += 1
             return
         supporting = list(seats.filter(role="supporting").order_by("sort_order", "pk"))
         if not supporting:

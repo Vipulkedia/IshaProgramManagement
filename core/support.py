@@ -91,7 +91,8 @@ def add_seat(job, template, number=0):
         support_job=job,
         role=template.role if template else "supporting",
         required_training=template.required_training if template else None,
-        is_required=True,
+        # An opt-in seat is welcome, never a must (user, 14 Dec 2026).
+        is_required=not (template.opt_in if template else False),
         pool="part_time",
         opt_in=template.opt_in if template else False,
         sort_order=JOB_SEAT_ORDER + 10 * (template.sort_order if template else 0) + number,

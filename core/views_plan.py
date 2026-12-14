@@ -190,7 +190,7 @@ def pt_month(request, month):
                 "sent": inviting.is_sent(program),
             }
         )
-    # The IE seats the plan fills (14 Dec 2026): IEO Supporting and the planned jobs.
+    # The IE support jobs the plan fills (14 Dec 2026): Step 7 and the 40-day groups.
     ie_groups = {}
     for program, seat in picker.ie_seats(region, month, today):
         ie_groups.setdefault((program.pk, seat.support_job_id), (program, seat.support_job, []))[2].append(seat)

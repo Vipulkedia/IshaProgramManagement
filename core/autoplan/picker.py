@@ -4,9 +4,14 @@
 the seat's training; the program's language; not away (for a satsang a Satsang
 Ishanga's setup day counts too); not said "I can't do this one" about the program;
 not on anything else those days; the centre is their
-home centre or one near it; under every cap. For Ekadashi, a Satsang Ishanga or an
+home centre or one near it. For Ekadashi, a Satsang Ishanga or an
 SPS Ishanga ticked "can do Ekadashi". A newly trained Satsang Ishanga conducts a
 satsang only once they are ready (see :mod:`.people`); nobody newly trained monitors.
+
+**Monthly caps** (most duties, most conducting, most Ekadashi a month). A nice-to-have
+seat never goes over them. A must-have seat (conducting, monitoring — any required seat)
+does, but only when nobody within them is free: then it goes to whoever it takes least
+far over, the why line says so, and the coordinator sees a note (user, 14 Dec 2026).
 
 **Order of choice — who comes first.** Most important first:
 
@@ -122,8 +127,29 @@ def job_key(profile, program, slot):
     )
 
 
-def why_not(profile, program, slot, kind, ekadashi_reach=None):
-    """Why this person cannot take this seat, or "" if they can. Hard rules and caps."""
+OVER = "over their monthly limit: nobody else free"
+
+
+def beyond(profile, program, slot, kind):
+    """How far past their monthly caps this seat would take them: 0 when within."""
+    month = first_of(program.start_date)
+    region = program.region_id
+    over = max(0, len(profile.in_month(month)) + 1 - rules.get("pt-max-duties-month", region))
+    if slot.role == "conducting":
+        over += max(0, profile.conducting_in(month) + 1 - rules.get("pt-max-conducting-month", region))
+    if kind == EKADASHI:
+        over += max(0, profile.ekadashi_in(month) + 1 - rules.get("pt-max-ekadashi-month", region))
+    return over
+
+
+def can_stretch(slot):
+    """A must-have seat may go over the monthly caps when nobody else is free."""
+    return slot.is_required and not slot.support_job_id
+
+
+def why_not(profile, program, slot, kind, ekadashi_reach=None, caps=True):
+    """Why this person cannot take this seat, or "" if they can. Hard rules, then the
+    monthly caps (left out with ``caps=False``)."""
     if slot.support_job_id:
         return why_not_job(profile, program, slot)
     region = program.region_id
@@ -150,6 +176,8 @@ def why_not(profile, program, slot, kind, ekadashi_reach=None):
         return "marked the day away"
     if profile.busy(first, program.end_date):
         return "already on something that day"
+    if not caps:
+        return ""
     month = first_of(program.start_date)
     caps_region = region
     if len(profile.in_month(month)) >= rules.get("pt-max-duties-month", caps_region):
@@ -392,27 +420,38 @@ class Run:
             self.reach_cache[program.centre_id] = rules.ekadashi_reach(program.centre) if program.centre_id else set()
         return self.reach_cache[program.centre_id]
 
-    def candidates(self, program, slot, only=None):
+    def candidates(self, program, slot, only=None, stretch=False):
+        """Everyone who may take this seat, best first. ``stretch``: the monthly caps are
+        set aside, and whoever it takes least far over comes first."""
         kind = self.kind(program)
         reach = self.ekadashi_reach(program) if kind == EKADASHI else None
         rows = []
         for profile in self.profiles.values():
             if only is not None and not only(profile):
                 continue
-            if why_not(profile, program, slot, kind, reach):
+            if why_not(profile, program, slot, kind, reach, caps=not stretch):
                 continue
             rows.append(profile)
         if slot.support_job_id:
             rows.sort(key=lambda p: job_key(p, program, slot))
+        elif stretch:
+            rows.sort(key=lambda p: (beyond(p, program, slot, kind), sort_key(p, program, slot, kind)))
         else:
             rows.sort(key=lambda p: sort_key(p, program, slot, kind))
         return rows
 
-    def place(self, program, slot, only=None):
+    def place(self, program, slot, only=None, stretch=False):
         """Draft the best person for this seat. Returns the invitation, or None."""
         kind = self.kind(program)
-        for profile in self.candidates(program, slot, only):
+        for profile in self.candidates(program, slot, only, stretch):
             why = why_you(profile, program, slot, kind)
+            if stretch and beyond(profile, program, slot, kind):
+                why = f"{OVER}; {why}"[:200]
+                where = program.centre.name if program.centre_id else "online"
+                self.result.notes.append(
+                    f"{profile.name} goes over their monthly limit for the {program.type_label} at {where} on "
+                    f"{program.start_date:%a %d %b}: nobody else was free."
+                )
             try:
                 invitation = inviting.place(slot, profile.teacher, by=self.by)
             except ValueError:
@@ -450,6 +489,11 @@ class Run:
             seats = seats.filter(is_required=required)
         return [seat for seat in seats if is_empty(seat)]
 
+    def place_must(self, program, seat):
+        """A must-have seat: within the caps if anyone can, over them if nobody can."""
+        if self.place(program, seat) is None and self.place(program, seat, stretch=True) is None:
+            self.result.short.append((program, seat, self.short_reason(program, seat)))
+
     def fill_required(self, programs, role):
         """Fill one required role across programs, the fewest candidates first."""
         todo = []
@@ -458,8 +502,7 @@ class Run:
                 todo.append((program, seat))
         todo.sort(key=lambda pair: (len(self.candidates(*pair)), pair[0].start_date, pair[0].centre.name if pair[0].centre_id else ""))
         for program, seat in todo:
-            if self.place(program, seat) is None:
-                self.result.short.append((program, seat, self.short_reason(program, seat)))
+            self.place_must(program, seat)
 
     def short_reason(self, program, slot):
         kind = self.kind(program)
@@ -527,8 +570,7 @@ class Run:
             for seat in self.empty_seats(program, required=True):
                 if seat.role in {"conducting", "monitoring"}:
                     continue
-                if self.place(program, seat) is None:
-                    self.result.short.append((program, seat, self.short_reason(program, seat)))
+                self.place_must(program, seat)
         region = self.region
         ideal = rules.get("pt-support-ideal", region)
         most = max(ideal, rules.get("pt-support-max", region))
@@ -594,7 +636,13 @@ def replacements_with(run, slot, limit=3):
     for profile in run.candidates(program, slot, only=lambda p: p.teacher.pk not in said_no):
         rows.append((profile.teacher, why_you(profile, program, slot, kind)))
         if len(rows) >= limit:
-            break
+            return rows
+    if can_stretch(slot):  # a must-have seat: people over their monthly limit, after
+        listed = said_no | {teacher.pk for teacher, _ in rows}
+        for profile in run.candidates(program, slot, only=lambda p: p.teacher.pk not in listed, stretch=True):
+            rows.append((profile.teacher, f"{OVER}; {why_you(profile, program, slot, kind)}"[:200]))
+            if len(rows) >= limit:
+                break
     return rows
 
 

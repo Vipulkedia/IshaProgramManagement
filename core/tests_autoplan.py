@@ -297,16 +297,34 @@ class PickerTests(PlanFixture):
         picker.fill_month(self.region, self.month, self.today)
         self.assertFalse(self.conducting(program).invitations.exists())
 
-    def test_one_conducting_a_month_and_one_program_a_day(self):
+    def test_one_program_a_day_is_never_broken(self):
         asha = self.ishanga("Asha Gupta", self.satsang_rung, self.gurugram)
         self.satsang_at(self.gurugram)
         self.satsang_at(self.dwarka)
-        pc_day = sunday(self.month, 3)
-        pc = models.Program.objects.create(program_type=self.pc, centre=self.gurugram, language=self.hindi, start_date=pc_day, end_date=pc_day)
-        pc.create_slots_from_template()
         picker.fill_month(self.region, self.month, self.today)
         conducting = self.drafts_for(asha).filter(teacher_slot__role="conducting")
-        self.assertEqual(conducting.count(), 1, "the cap is one conducting a month")
+        self.assertEqual(conducting.count(), 1, "one program a day, even for a must-have seat")
+
+    def test_one_conducting_a_month_while_somebody_else_is_free(self):
+        asha = self.ishanga("Asha Gupta", self.satsang_rung, self.gurugram)
+        bina = self.ishanga("Bina Rao", self.satsang_rung, self.gurugram)
+        self.satsang_at(self.gurugram, sunday(self.month, 1))
+        self.satsang_at(self.gurugram, sunday(self.month, 2))
+        picker.fill_month(self.region, self.month, self.today)
+        for person in (asha, bina):
+            self.assertEqual(self.drafts_for(person).filter(teacher_slot__role="conducting").count(), 1)
+
+    def test_a_must_have_seat_goes_over_the_cap_when_nobody_else_is_free(self):
+        asha = self.ishanga("Asha Gupta", self.satsang_rung, self.gurugram)
+        self.satsang_at(self.gurugram, sunday(self.month, 1))
+        self.satsang_at(self.gurugram, sunday(self.month, 2))
+        filled = picker.fill_month(self.region, self.month, self.today)
+        conducting = self.drafts_for(asha).filter(teacher_slot__role="conducting")
+        self.assertEqual(conducting.count(), 2, "rather over her limit than no satsang")
+        self.assertEqual(sum(picker.OVER in i.why for i in conducting), 1)
+        self.assertEqual(len(filled.notes), 1)
+        self.assertIn("Asha Gupta", filled.notes[0])
+        self.assertFalse(filled.short)
 
     def test_not_at_the_same_centre_two_months_running(self):
         asha = self.ishanga("Asha Gupta", self.satsang_rung, self.gurugram)

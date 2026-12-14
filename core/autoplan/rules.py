@@ -44,7 +44,7 @@ class Rule:
 
 
 SENDING = "Building and sending"
-CAPS = "Caps — the most one person gets"
+CAPS = "Caps — the most one person gets (a must-have seat goes over only when nobody else is free)"
 PREFER = "Preferences — followed when possible, never forced"
 MINIMUMS = "Minimums — the least each person does"
 SEATS = "Practice correction support at each satsang"
@@ -54,15 +54,20 @@ ANSWERS = "Answers and reminders"
 FESTIVALS = "Festivals"
 TYPES = "The program types in the plan"
 
+CAP_HELP = (
+    "Nice-to-have seats never go over this. A must-have seat (conducting, monitoring) does when nobody "
+    "else is free: it goes to whoever is least over, and you see a note (14 Dec 2026)."
+)
+
 RULES = [
     Rule("pt-planning-on", "Build each new month by itself", "bool", False, SENDING,
          "On: each month is built about three months ahead, on the 1st. Off: only when you press Build."),
     Rule("pt-auto-send", "Send each new month by itself", "bool", False, SENDING,
          "Programs with a problem — nobody to conduct, a festival — are held back for you. You get a short summary."),
     Rule("pt-months-ahead", "Months each part-timer sees ahead", "int", 3, SENDING, low=1, high=12),
-    Rule("pt-max-conducting-month", "Conducting a month, at most", "int", 1, CAPS, low=0, high=10),
-    Rule("pt-max-duties-month", "All duties a month, at most", "int", 2, CAPS, low=0, high=10),
-    Rule("pt-max-ekadashi-month", "Ekadashi a month, at most", "int", 1, CAPS, low=0, high=10),
+    Rule("pt-max-conducting-month", "Conducting a month, at most", "int", 1, CAPS, CAP_HELP, low=0, high=10),
+    Rule("pt-max-duties-month", "All duties a month, at most", "int", 2, CAPS, CAP_HELP, low=0, high=10),
+    Rule("pt-max-ekadashi-month", "Ekadashi a month, at most", "int", 1, CAPS, CAP_HELP, low=0, high=10),
     Rule("pt-home-fair-share", "Give each Satsang Ishanga a fair share of satsangs at their home centre", "bool", True, PREFER,
          "The centre's satsangs in the year, shared among the Satsang Ishangas who live there. "
          "12 satsangs and 4 Ishangas: about 3 each, spread over the year. Followed when possible, never forced."),

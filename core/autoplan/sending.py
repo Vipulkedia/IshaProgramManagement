@@ -127,6 +127,8 @@ def run_for_region(region, today=None):
                 f"{len(made.created)} program(s) made, {len(filled.placed)} people drafted, "
                 f"{len(filled.short)} required seat(s) nobody could fill. Nobody has been told yet."
             )
+            if filled.notes:
+                text += "\n\n" + "\n".join(f"• {note}" for note in filled.notes)
             alerts.note(
                 region.pk,
                 f"{label} is ready to send",

@@ -522,7 +522,7 @@ class SendingTests(PlanFixture):
         with mock.patch.object(calendar, "refresh_if_stale") as refresh:
             done = alerts.run(self.today)
         refresh.assert_not_called()
-        self.assertEqual(done["quarters built"], 0)
+        self.assertEqual(done["months built"], 0)
         # The monthly cycle itself: core/tests_pt_cycle.py
 
     def test_an_automatic_send_holds_back_a_program_with_a_problem(self):
@@ -662,7 +662,9 @@ class ScreenTests(PlanFixture):
         self.assertContains(page, "Asha Gupta")
         self.assertContains(page, "draft — not told yet")
         self.client.post(reverse("pt_send"), {"region": self.region.pk, "month": f"{self.month:%Y-%m}"})
-        self.assertTrue(models.Invitation.objects.filter(teacher=asha, status="pending").exists())
+        # Put straight on, no reply needed (14 Dec 2026).
+        self.assertTrue(models.Assignment.objects.filter(teacher=asha, withdrawn_at__isnull=True).exists())
+        self.assertFalse(models.Invitation.objects.filter(teacher=asha, status="pending").exists())
 
     def test_the_rules_page_saves_a_regions_own_value_and_resets_it(self):
         page = self.client.get(reverse("pt_rules"), {"region": self.region.pk})

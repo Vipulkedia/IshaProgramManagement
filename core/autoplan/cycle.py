@@ -26,7 +26,7 @@ opens and the coordinator is told at once, with who to ask instead. Everyone is
 reminded before each date.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -36,6 +36,14 @@ from ..models import Invitation, Notification, PlanMonth, Program, QuarterBundle
 from ..models.places import team_name
 from . import alerts, months, people, picker, rules, sending
 from .months import add_months, first_of
+
+
+def stamp(today):
+    """The moment a step happened, on the day the run is for: today, now."""
+    now = timezone.localtime()
+    if today == now.date():
+        return timezone.now()
+    return timezone.make_aware(datetime.combine(today, now.time().replace(microsecond=0)))
 
 
 def plan_of(region, month):
@@ -133,7 +141,7 @@ def open_month(region, month, today=None):
     made = make(region, month, today)
     plan = PlanMonth.objects.get(region=region, month=month)
     if plan.opened_at is None:
-        plan.opened_at = timezone.now()
+        plan.opened_at = stamp(today)
         plan.save(update_fields=["opened_at"])
     asked = ask(region, month, Notification.Kind.PT_MONTH_OPEN, "pt_month_open", today)
     return made, asked
@@ -307,6 +315,7 @@ def build_and_tell(region, month, today):
     label = f"{month:%B %Y}"
     dropped = drop_no_hall(region, month, today) if rules.get("pt-pc-needs-hall", region) else []
     made, filled = sending.build(region, month, today=today)
+    PlanMonth.objects.filter(region=region, month=month).update(built_at=stamp(today))
     extra = [f"No Practice Correction at {p.centre.name} on {p.start_date:%a %d %b}: no hall confirmed." for p in dropped]
     extra += made.notes + filled.notes
     link = channels.site_url(f"/pt/{month:%Y-%m}/?region={region.pk}")

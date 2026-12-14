@@ -43,7 +43,9 @@ class MonthlyCycleTests(PlanFixture):
         self.assertFalse(self.satsangs().exists())
         self.assertEqual(self.run_on(self.two_before.replace(day=15))["months made"], 1)
         self.assertTrue(self.satsangs().exists())
-        self.assertEqual(self.asked("pt_month_open"), 0)
+        about_target = models.Notification.objects.filter(
+            kind="pt_month_open", person=self.asha.person, dedupe_key__contains=f":{self.target}:")
+        self.assertFalse(about_target.exists(), "asked about it only the month before")
 
     def test_the_opt_out_week_asks_everyone_once(self):
         self.assertEqual(self.run_on(self.before)["months opened"], 1)
@@ -118,7 +120,7 @@ class HallTests(PlanFixture):
         with mock.patch.object(calendar, "refresh_if_stale"):
             return alerts.run(day)
 
-    def pc(self):
+    def pc_program(self):
         return models.Program.objects.get(program_type=self.pc, start_date=sunday(self.target, 3))
 
     def test_a_new_practice_correction_does_not_copy_last_times_hall(self):
@@ -126,18 +128,18 @@ class HallTests(PlanFixture):
         earlier = sunday(add_months(self.target, -2), 3)
         models.Program.objects.create(program_type=self.pc, centre=self.gurugram, venue=hall, start_date=earlier, end_date=earlier)
         cycle.make(self.region, self.target, self.before)
-        self.assertIsNone(self.pc().venue_id)
+        self.assertIsNone(self.pc_program().venue_id)
 
     def test_no_hall_by_the_build_day_and_it_is_cancelled_unstaffed(self):
         self.run_on(self.before)
         self.run_on(self.before.replace(day=8))
-        pc = self.pc()
+        pc = self.pc_program()
         self.assertEqual(pc.status, "cancelled")
         self.assertFalse(models.Invitation.objects.filter(teacher_slot__program=pc).exists())
 
     def test_a_hall_confirmed_and_it_is_staffed(self):
         self.run_on(self.before)
-        pc = self.pc()
+        pc = self.pc_program()
         pc.venue = models.Venue.objects.create(centre=self.gurugram, name="Gurugram hall")
         pc.save(update_fields=["venue"])
         self.run_on(self.before.replace(day=8))

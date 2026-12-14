@@ -356,7 +356,7 @@ class SettingsForm(forms.Form):
     def current(cls, region=None):
         """The form's starting values: the shared ones, or what one region works to."""
         initial = {field: Setting.get(key, "", region=region) for field, key in cls.KEYS.items()}
-        for field, default in (("quarter_plan_types", "IE 4D"), ("quarter_rest_days", "7"), ("quarter_answer_days", "7")):
+        for field, default in (("quarter_plan_types", "IE 4D, IE 7D, IE 8D (Student), IEC"), ("quarter_rest_days", "7"), ("quarter_answer_days", "7")):
             initial[field] = initial[field] or default
         initial["program_reminders_on"] = Setting.get_bool("program-reminders-on", True, region=region)
         initial["count_observing"] = Setting.get_bool("count-observing", True, region=region)

@@ -45,6 +45,7 @@
   {% if total %}
     <form class="picker-search" method="get" action="{% url 'slot_pick' slot.pk %}" data-load role="search">
       {% if from_program %}<input type="hidden" name="from" value="program">{% endif %}
+      {% if pool.everyone %}<input type="hidden" name="everyone" value="1">{% endif %}
       <input type="search" name="q" value="{{ query }}" placeholder="Search {{ total }} by name, city or centre" aria-label="Search by name, city or centre" data-live{% if query %} data-focus{% endif %}>
       <button class="btn btn-small" type="submit">Search</button>
       {% if query %}<a class="btn btn-small" href="{% url 'slot_detail' slot.pk %}" data-pick="{% url 'slot_pick' slot.pk %}{% if from_program %}?from=program{% endif %}">Clear</a>{% endif %}
@@ -53,6 +54,12 @@
       {% if query %}{{ page.paginator.count }} of {{ total }} match &ldquo;{{ query }}&rdquo;.{% else %}All {{ total }} who can take this seat, best first{% if busy %} ({{ busy }} already on another program those days, at the end){% endif %}.{% endif %}
       Placing someone makes a <strong>draft</strong> — they hear nothing until you press Send.
     </p>
+    {% if pool %}
+      <p class="sub">
+        {% if pool.everyone %}Showing everyone: {{ pool.meant }} first, then {{ pool.other }}.{% else %}This seat is for {{ pool.meant }}.{% endif %}
+        <a class="btn btn-small" href="{% url 'slot_detail' slot.pk %}?{{ switch_query }}" data-pick="{% url 'slot_pick' slot.pk %}?{{ switch_query }}">{% if pool.everyone %}Only {{ pool.meant }}{% else %}Show {{ pool.other }} too{% endif %}</a>
+      </p>
+    {% endif %}
     {% if candidates %}
     <ul class="picker-list">
       {% for row in candidates %}
@@ -60,6 +67,7 @@
           <div class="picker-who">
             <a class="row-link" href="{% url 'teacher_detail' row.teacher.pk %}">{{ row.teacher.person.full_name }}</a>
             <span class="pill pill-{{ row.tone }}">{{ row.note }}</span>
+            {% if row.other_pool %}<span class="pill pill-quiet">{{ row.teacher.get_commitment_display|lower }}</span>{% endif %}
             {% if row.is_local %}<span class="pill pill-ok">home centre</span>{% elif row.is_extra_centre %}<span class="pill pill-teal">will travel here</span>{% endif %}
             <span class="sub">
               {% if row.teacher.current_city %}{{ row.teacher.current_city }} &middot; {% endif %}

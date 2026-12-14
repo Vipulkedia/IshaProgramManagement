@@ -1173,3 +1173,7 @@ button.yc { font-family: inherit; }
 .qp-asked { background: var(--warn-tint); border-color: var(--warn); color: var(--warn); }
 .qp-draft { background: var(--teal-tint); border: 1px dashed var(--teal); color: var(--teal); }
 .plan-table .seats .sub { display: block; font-size: 12px; color: var(--ink-quiet); }
+[data-drag-slot] { cursor: grab; }
+.qp-grid tr.qp-no { opacity: .35; }
+.qp-grid tr.qp-target td:first-child { box-shadow: inset 3px 0 0 var(--teal); }
+.qp-grid tr.qp-over td { background: var(--teal-tint); }

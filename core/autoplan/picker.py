@@ -37,15 +37,26 @@ three each, then any SPS Ishanga still without a duty that month, up to seven ea
 No support seat is a must (user, 12 Dec 2026). Last, any other
 empty support seat. Every placement is a draft: nobody hears anything until the
 month is sent.
+
+**IE work (14 Dec 2026).** After the three programs, the plan fills the IE seats meant
+for part-timers that nobody opts in to (docs/ie-staffing-plan-dec-2026.md): an IEO's
+Supporting seats, then the planned support jobs starting that month — Step 7 proctoring
+(callers, and the POCs, who need the IEO POC training) and every IE program's 40-day
+WhatsApp group. The seats with the fewest people able go first. Who comes first: people
+due for IEO work (every 6 months); then, for a group, people in fewer groups at that
+time; then fewest online jobs this year; then name. Nobody is in more WhatsApp groups
+at once than ``pt-groups-at-once`` (2). An online job never clashes with a program and
+is not a duty for the caps.
 """
 
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
-from .. import inviting
+from .. import inviting, support
 from ..models import Invitation, Program, TeacherSlot
 from . import people, rules
 from .months import add_months, first_of, in_month
@@ -58,8 +69,8 @@ SATURDAY, SUNDAY = 5, 6
 # ----------------------------------------------------------------------- the rules
 
 
-def why_not(profile, program, slot, kind, ekadashi_reach=None):
-    """Why this person cannot take this seat, or "" if they can. Hard rules and caps."""
+def basics(profile, program, slot):
+    """Region, language and the seat's training: "" when they pass."""
     region = program.region_id
     if profile.region_id and region and profile.region_id != region:
         return "serves another region"
@@ -72,6 +83,47 @@ def why_not(profile, program, slot, kind, ekadashi_reach=None):
                 return f"does not hold {training.name}"
         elif training.pk not in profile.training_ids:
             return f"does not hold {training.name}"
+    return ""
+
+
+def why_not_job(profile, program, slot):
+    """Why this person cannot take a seat on a planned support job, or ""."""
+    problem = basics(profile, program, slot)
+    if problem:
+        return problem
+    if program.pk in profile.opted_out:
+        return "said they can't do this one"
+    job = slot.support_job
+    if profile.on_job(slot):
+        return "already on this job"
+    if support.is_short(slot) and profile.is_away(job.start_date, job.end_date):
+        return "marked the day away"
+    if not job.is_online and profile.busy(job.start_date, job.end_date):
+        return "already on something that day"
+    if job.is_group and profile.groups_between(job.start_date, job.end_date) >= rules.get("pt-groups-at-once", program.region_id):
+        return "in their most WhatsApp groups at once"
+    return ""
+
+
+def job_key(profile, program, slot):
+    job = slot.support_job
+    return (
+        urgency(profile, "", slot, job.start_date, program),
+        profile.groups_between(job.start_date, job.end_date) if job.is_group else 0,
+        profile.jobs_this_year(job.start_date),
+        profile.this_year(job.start_date),
+        profile.name,
+    )
+
+
+def why_not(profile, program, slot, kind, ekadashi_reach=None):
+    """Why this person cannot take this seat, or "" if they can. Hard rules and caps."""
+    if slot.support_job_id:
+        return why_not_job(profile, program, slot)
+    region = program.region_id
+    problem = basics(profile, program, slot)
+    if problem:
+        return problem
     if slot.role in TeacherSlot.NEEDS_EXPERIENCE and profile.newly:
         return "newly trained, so cannot monitor"
     if kind == SATSANG and slot.role == "conducting" and profile.newly and profile.stage != READY:
@@ -104,10 +156,12 @@ def why_not(profile, program, slot, kind, ekadashi_reach=None):
     return ""
 
 
-def urgency(profile, kind, slot, day):
+def urgency(profile, kind, slot, day, program=None):
     """Days until the minimum this seat serves runs out; NEVER when it serves none."""
     deadline = None
-    if kind == SATSANG and slot.role == "conducting":
+    if program is not None and not kind and people.is_ieo(program):
+        deadline = people.ieo_deadline(profile, day)
+    elif kind == SATSANG and slot.role == "conducting":
         deadline = people.conduct_deadline(profile, day)
     elif kind == SATSANG and slot.role in SUPPORT_ROLES:
         deadline = people.support_deadline(profile, day)
@@ -153,7 +207,7 @@ def sort_key(profile, program, slot, kind):
         0 if (profile.refused_home and at_home) else 1,
         lower_rung_first,
         weekday_key,
-        urgency(profile, kind, slot, day),
+        urgency(profile, kind, slot, day, program),
         len(profile.in_month(month)),
         home_key,
         1 if conducted_running(profile, program, slot, kind) else 0,
@@ -176,10 +230,27 @@ def conducted_running(profile, program, slot, kind):
     )
 
 
+def why_you_job(profile, program, slot):
+    job = slot.support_job
+    phrases = []
+    if urgency(profile, "", slot, job.start_date, program) < NEVER:
+        phrases.append("due for IEO work")
+    if job.is_group:
+        now = profile.groups_between(job.start_date, job.end_date)
+        phrases.append("in no other group then" if not now else f"in {now} other group then")
+    done = profile.jobs_this_year(job.start_date)
+    phrases.append(f"{done} online job{'s' if done != 1 else ''} this year")
+    return "; ".join(phrases[:3])[:200]
+
+
 def why_you(profile, program, slot, kind):
     """A short line for the coordinator: why the plan chose this person."""
+    if slot.support_job_id:
+        return why_you_job(profile, program, slot)
     day = program.start_date
     phrases = []
+    if not kind and people.is_ieo(program) and urgency(profile, kind, slot, day, program) < NEVER:
+        phrases.append("due for IEO work")
     if practising(profile, kind, slot):
         if slot.role in SUPPORT_ROLES:
             phrases.append(
@@ -249,6 +320,28 @@ def plan_programs(region, month, today=None):
     )
 
 
+def ie_seats(region, month, today=None):
+    """The month's IE seats the plan fills (14 Dec 2026): seats on IE programs meant for
+    part-timers that nobody opts in to — an IEO's Supporting seats, by the program's
+    first day — and the planned support jobs, by the job's first day. [(program, seat)]."""
+    today = today or timezone.localdate()
+    first = first_of(month)
+    after = add_months(first, 1)
+    found = (
+        TeacherSlot.objects.filter(program__region=region, program__program_type__category__code="IE", opt_in=False)
+        .filter(
+            Q(support_job__isnull=True, pool="part_time", program__start_date__gte=first, program__start_date__lt=after)
+            | Q(support_job__isnull=False, support_job__start_date__gte=first, support_job__start_date__lt=after)
+        )
+        .filter(Q(support_job__isnull=True, program__start_date__gt=today) | Q(support_job__start_date__gt=today))
+        .exclude(program__status__in=["cancelled", "completed"])
+        .select_related("program__program_type__category", "program__centre", "program__language", "program__region",
+                        "support_job", "required_training")
+        .order_by("program__start_date", "sort_order", "pk")
+    )
+    return [(seat.program, seat) for seat in found]
+
+
 def is_empty(slot):
     return not slot.assignments.filter(withdrawn_at__isnull=True).exists() and not slot.invitations.filter(
         status__in=[Invitation.Status.DRAFT, Invitation.Status.PENDING]
@@ -303,7 +396,10 @@ class Run:
             if why_not(profile, program, slot, kind, reach):
                 continue
             rows.append(profile)
-        rows.sort(key=lambda p: sort_key(p, program, slot, kind))
+        if slot.support_job_id:
+            rows.sort(key=lambda p: job_key(p, program, slot))
+        else:
+            rows.sort(key=lambda p: sort_key(p, program, slot, kind))
         return rows
 
     def place(self, program, slot, only=None):
@@ -318,16 +414,19 @@ class Run:
             invitation.auto_planned = True
             invitation.why = why
             invitation.save(update_fields=["auto_planned", "why"])
-            first = program.start_date
-            if people.setup_counts(profile.rank, program.program_type):
-                first -= timedelta(days=1)
-            profile.duties.append(
-                Duty(
-                    program_id=program.pk, slot_id=slot.pk, day=program.start_date, first=first,
-                    last=program.end_date, centre_id=program.centre_id, kind=kind, role=slot.role,
-                    state=people.DRAFT,
+            if slot.support_job_id:
+                profile.duties.append(people.job_duty(slot, people.DRAFT))
+            else:
+                first = program.start_date
+                if people.setup_counts(profile.rank, program.program_type):
+                    first -= timedelta(days=1)
+                profile.duties.append(
+                    Duty(
+                        program_id=program.pk, slot_id=slot.pk, day=program.start_date, first=first,
+                        last=program.end_date, centre_id=program.centre_id, kind=kind, role=slot.role,
+                        state=people.DRAFT, is_ieo=people.is_ieo(program),
+                    )
                 )
-            )
             profile.placed_now += 1
             if kind == SATSANG and slot.role in SUPPORT_ROLES and profile.stage == NEEDS_SUPPORT:
                 profile.supports_lined_up += 1
@@ -435,10 +534,24 @@ class Run:
                 continue
             for seat in self.empty_seats(program, required=False):
                 self.place(program, seat)
+        self.fill_ie()
         for profile in self.profiles.values():
             if not profile.home and not profile.reach:
                 self.result.cannot_plan.append((profile, "no home centre"))
         return self.result
+
+    def fill_ie(self):
+        """The IE seats for part-timers: IEO Supporting first (in person, so the hardest),
+        then the support jobs, the fewest people able first."""
+        todo = [(program, seat) for program, seat in ie_seats(self.region, self.month, self.today) if is_empty(seat)]
+        todo.sort(key=lambda pair: (
+            1 if pair[1].support_job_id else 0,
+            len(self.candidates(*pair)),
+            pair[1].starts,
+        ))
+        for program, seat in todo:
+            if self.place(program, seat) is None:
+                self.result.short.append((program, seat, self.short_reason(program, seat)))
 
 
 @transaction.atomic
@@ -464,6 +577,12 @@ def replacements(slot, limit=3, today=None):
     if program.region_id is None:
         return []
     run = Run(program.region, program.start_date, today, programs=[program])
+    return replacements_with(run, slot, limit)
+
+
+def replacements_with(run, slot, limit=3):
+    """:func:`replacements` from a run already made — one run serves a whole page."""
+    program = slot.program
     said_no = set(
         slot.invitations.filter(status__in=[Invitation.Status.DECLINED, Invitation.Status.EXPIRED]).values_list(
             "teacher_id", flat=True

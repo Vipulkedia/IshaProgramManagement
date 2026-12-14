@@ -31,7 +31,7 @@
                 <td class="nowrap">{{ job.start_date|date:"j M" }}{% if job.end_date != job.start_date %} – {{ job.end_date|date:"j M" }}{% endif %}</td>
                 <td>
                   <a class="row-link" href="{% url 'program_detail' job.program.pk %}">{{ job.label }}</a>
-                  <span class="sub">{{ job.program.type_label }}, {{ job.program.centre.name|default:"Online" }} &middot; {{ job.program.start_date|date:"j M" }}{% if job.participants %} &middot; {{ job.participants }} participants{% endif %}</span>
+                  <span class="sub">{{ job.program.type_label }}, {{ job.program.centre.name|default:"Online" }} &middot; {{ job.program.start_date|date:"j M" }}</span>
                   {% if row.member %}<span class="sub">with {{ row.member.person.full_name }}</span>{% endif %}
                 </td>
                 <td>

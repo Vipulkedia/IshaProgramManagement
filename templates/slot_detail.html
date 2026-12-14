@@ -78,6 +78,7 @@
     <h2>Who can take this seat</h2>
     <span class="note">
       {{ candidate_total }} qualified &middot; best first &middot;
+      {% if pool %}{% if pool.everyone %}{{ pool.meant }} first, then {{ pool.other }} &middot; <a href="?">only {{ pool.meant }}</a>{% else %}{{ pool.meant }} only &middot; <a href="?everyone=1">show {{ pool.other }} too</a>{% endif %} &middot;{% endif %}
       placing somebody makes a <strong>draft</strong>
       <form method="post" action="{% url 'build_shortlist' slot.pk %}" style="display:inline">
         {% csrf_token %}
@@ -110,6 +111,7 @@
               </td>
               <td>
                 <span class="pill pill-{{ row.tone }}">{{ row.note }}</span>
+                {% if row.other_pool %}<span class="pill pill-quiet">{{ row.teacher.get_commitment_display|lower }}</span>{% endif %}
               </td>
               <td class="num">{{ row.this_year }}</td>
               <td class="nowrap">{% if row.last %}{{ row.last.teacher_slot.program.end_date|date:"j M Y" }}<span class="sub">{{ row.last.teacher_slot.program.centre.name|default:"Online" }} &middot; {{ row.last.teacher_slot.get_role_display|lower }}</span>{% else %}<span class="muted">none yet</span>{% endif %}</td>

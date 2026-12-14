@@ -6,6 +6,7 @@ from .briefing import BriefRecipient
 from .feedback import Feedback
 from .catalog import (
     JobKind,
+    Pool,
     ProgramCategory,
     ProgramType,
     SessionTemplate,
@@ -70,6 +71,7 @@ __all__ = [
     "ProgramOptOut",
     "QuarterBundle",
     "JobKind",
+    "Pool",
     "Language",
     "Login",
     "MessageTemplate",

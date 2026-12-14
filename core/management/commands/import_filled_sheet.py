@@ -70,8 +70,8 @@ MONITORED = "Monthly Satsang"
 # The new support job (IE support jobs tab). It needs SPS: an assumption, asked on the
 # Dec 2026 sheet's Checks tab.
 IE4D_CORRECTION = dict(
-    kind=models.JobKind.IE4D_PRACTICE_CORRECTION, anchor="end", offset_days=0, duration_days=1,
-    seats=1, participants_per_ishanga=0, role="practice_correction", sort_order=9,
+    kind=models.JobKind.PRACTICE_CORRECTION, anchor="end", offset_days=0, duration_days=1,
+    seats=6, opt_in=True, role="practice_correction", sort_order=9,
 )
 
 # People and roles: the sheet's role words -> Login role.

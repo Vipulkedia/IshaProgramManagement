@@ -15,9 +15,17 @@ Every teacher, part time and full time, sees on one page:
   Programs they are already on, or have been asked about, always show;
 - **their days away**, each stretch with its reason.
 
-What they can do here is say no, never yes: "I can't do this one" on a program, and
-days away. Choosing who does what stays with the planners — the part-time plan, and
-the coordinators' suggested drafts. Being on a program is shown in colour, and pulling
+Which seats count is the seat's own "meant for" (``TeacherSlot.meant_for``, 14 Dec
+2026): a full-timer sees a program for its Conducting seat only; a part-timer for the
+seats meant for anyone or for part-timers — never an IE program's first Supporting seat,
+which is the coordinator's pick for a full-timer.
+
+What they can do here is mostly say no: "I can't do this one" on a program, and days
+away. Choosing who does what stays with the planners — the part-time plan, and the
+coordinators' suggested drafts. The one yes is an **opt-in seat** (core/optin.py): a
+part-timer sees the empty ones they could take — practice correction support on a last
+day, an IE program's extra Supporting seat, an IEO's Pre-Step 7 jobs — and "I'll take
+this" makes it theirs at once. Support jobs show as rows of their own, on their own days. Being on a program is shown in colour, and pulling
 out of one goes through the usual pull-out, with staffing told and the seat reopened.
 
 A review that comes with a program (an IE 4D's SCK Review) is not shown on its own:
@@ -30,7 +38,7 @@ from datetime import date, timedelta
 
 from django.utils import timezone
 
-from . import dates
+from . import dates, optin, support
 from .models.access import HY_CATEGORY
 from .models import (
     Assignment,
@@ -38,6 +46,7 @@ from .models import (
     Invitation,
     Program,
     ProgramOptOut,
+    SupportJob,
     Teacher,
     TeacherSlot,
     Training,
@@ -92,6 +101,7 @@ class Fit:
     languages: set
     newly: bool
     hatha_yoga: bool = False
+    part_time: bool = True
 
     @classmethod
     def of(cls, teacher):
@@ -108,9 +118,14 @@ class Fit:
             languages=set(teacher.languages.values_list("pk", flat=True)),
             newly=teacher.is_newly_trained(),
             hatha_yoga=hatha_yoga,
+            part_time=teacher.commitment == Teacher.Commitment.PART_TIME,
         )
 
     def seat(self, slot):
+        # Full-timers see Conducting; part-timers the seats meant for them or anyone.
+        pool = slot.meant_for
+        if pool != "anyone" and not (self.part_time and pool == "part_time"):
+            return False
         training = slot.required_training
         if training is not None:
             if training.kind == Training.Kind.LADDER:
@@ -135,7 +150,8 @@ class Fit:
 
 @dataclass
 class Row:
-    """One program on the teacher's calendar, as it stands for them."""
+    """One program — or one support job on it — on the teacher's calendar, as it stands
+    for them."""
 
     program: Program
     state: str
@@ -143,9 +159,35 @@ class Row:
     assignment: Assignment = None
     invitation: Invitation = None
     opt_out: ProgramOptOut = None
+    job: SupportJob = None
+    take: TeacherSlot = None  # an empty opt-in seat they could take, when OPEN
+
+    @property
+    def label(self):
+        return self.job.label if self.job else self.program.type_label
+
+    @property
+    def start(self):
+        return self.job.start_date if self.job else self.program.start_date
+
+    @property
+    def end(self):
+        return self.job.end_date if self.job else self.program.end_date
+
+    @property
+    def place(self):
+        if self.job and self.job.is_online:
+            return "Online"
+        return self.program.centre.name if self.program.centre_id else "Online"
 
     @property
     def days(self):
+        """The days it shows on. A long online job (a 40-day group) shows on its first
+        day only; the list gives its dates."""
+        if self.job:
+            if self.job.on_days or not self.job.is_online or self.job.duration_days <= support.SHORT_JOB_DAYS:
+                return self.job.days
+            return [self.job.start_date]
         return list(dates.days_in(self.program.start_date, self.program.end_date))
 
 
@@ -216,9 +258,56 @@ def programs_for(teacher, today=None):
         elif program.pk in opted:
             rows.append(Row(program, OPTED_OUT, opt_out=opted[program.pk]))
         else:
-            required = [s for s in slots if s.is_required]
-            filled = all(any(a.withdrawn_at is None for a in s.assignments.all()) for s in required)
-            rows.append(Row(program, FULL if required and filled else OPEN))
+            theirs = [s for s in slots if fit.seat(s)]
+            # Drafts are the planners' and unseen by teachers: only a holder fills a seat.
+            unfilled = [s for s in theirs if not any(a.withdrawn_at is None for a in s.assignments.all())]
+            take = next((s for s in unfilled if s.opt_in and optin.is_empty(s)), None) if fit.part_time else None
+            rows.append(Row(program, OPEN if unfilled else FULL, take=take))
+    rows.extend(job_rows(teacher, fit, region, centres, first, last, today))
+    rows.sort(key=lambda row: (row.start, row.label, row.program.pk))
+    return rows
+
+
+def job_rows(teacher, fit, region, centres, first, last, today):
+    """The support jobs on the teacher's calendar: the ones they are on or asked about,
+    and — for a part-timer — the opt-in ones with an empty seat they could take."""
+    span = dict(start_date__lte=last, end_date__gte=first)
+    rows, seen = [], set()
+    for model, states in ((Assignment, ON), (Invitation, ASKED)):
+        held = model.objects.filter(
+            teacher=teacher,
+            teacher_slot__support_job__start_date__lte=last,
+            teacher_slot__support_job__end_date__gte=first,
+        ).select_related("teacher_slot__support_job__program__program_type__category", "teacher_slot__support_job__program__centre")
+        held = held.filter(withdrawn_at__isnull=True) if model is Assignment else held.filter(status=Invitation.Status.PENDING)
+        for item in held:
+            job = item.teacher_slot.support_job
+            if job.pk in seen or job.program.status == Program.Status.CANCELLED:
+                continue
+            seen.add(job.pk)
+            extra = {"assignment": item} if model is Assignment else {"invitation": item}
+            rows.append(Row(job.program, states, role=item.teacher_slot.get_role_display(), job=job, **extra))
+    if not fit.part_time or region is None:
+        return rows
+    jobs = (
+        SupportJob.objects.filter(program__region_id=region, seats__opt_in=True, **span)
+        .exclude(program__status=Program.Status.CANCELLED)
+        .exclude(pk__in=seen)
+        .select_related("program__program_type__category", "program__centre", "program__language")
+        .distinct()
+    )
+    opted = set(ProgramOptOut.objects.filter(teacher=teacher).values_list("program_id", flat=True))
+    for job in jobs:
+        if job.start_date < today or job.program_id in opted:
+            continue
+        program = job.program
+        if not job.is_online and centres is not None and program.centre_id not in centres:
+            continue  # in person, outside their area
+        if program.language_id and program.language_id not in fit.languages:
+            continue
+        seat = next((s for s in job.seats.filter(opt_in=True).order_by("sort_order", "pk") if fit.seat(s) and optin.is_empty(s)), None)
+        if seat is not None:
+            rows.append(Row(program, OPEN, job=job, take=seat))
     return rows
 
 
@@ -241,11 +330,11 @@ class Day:
         order = [ON, ASKED, OPEN, FULL, OPTED_OUT]
         groups = {}
         for row in self.programs:
-            groups.setdefault((order.index(row.state), row.program.type_label), []).append(row)
+            groups.setdefault((order.index(row.state), row.label), []).append(row)
         chips = []
         for (rank, label), rows in sorted(groups.items()):
-            if len(rows) == 1 and rows[0].program.centre_id:
-                label = f"{label} · {rows[0].program.centre.name}"
+            if len(rows) == 1 and rows[0].place != "Online":
+                label = f"{label} · {rows[0].place}"
             elif len(rows) > 1:
                 label = f"{label} × {len(rows)}"
             chips.append({"state": order[rank], "label": label})
@@ -295,8 +384,8 @@ def build(teacher, today=None):
         in_month = [
             row
             for row in rows
-            if row.program.start_date <= add_months(start, 1) - timedelta(days=1)
-            and row.program.end_date >= start
+            if row.start <= add_months(start, 1) - timedelta(days=1)
+            and row.end >= start
         ]
         months.append(
             {
@@ -326,7 +415,7 @@ def build(teacher, today=None):
 def row_for(teacher, program_id, today=None):
     """This program as it stands on the teacher's calendar, or None if it is not there."""
     for row in programs_for(teacher, today):
-        if row.program.pk == program_id:
+        if row.program.pk == program_id and row.job is None:
             return row
     return None
 

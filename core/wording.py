@@ -722,7 +722,45 @@ MESSAGES["quarter_at_risk"] = {
     CHAT: ("", "⏳ {teacher} has not answered {count} in their {quarter} plan for {days_waiting} days."),
 }
 
-for _kind in ("quarter_dates", "quarter_plan", "quarter_nudge", "quarter_at_risk"):
+# Opt-in seats: part-timers take them from their calendar (14 Dec 2026).
+MESSAGES["opt_in_taken"] = {
+    "label": "A part-timer took a seat",
+    "audience": "Staffing coordinators, by email, when a part-timer takes an opt-in seat",
+    "words": {
+        **PERSON_WORDS,
+        **PROGRAM_WORDS,
+        "teacher": "The part-timer who took it",
+        "seat": "The seat, e.g. 'IE 4D practice correction support'",
+        "link": "The program's page",
+    },
+    EMAIL: (
+        "{teacher} took a seat: {seat}, {start_date}",
+        "Namaskaram {name},\n\n{teacher} took a seat from their calendar: {seat}.\n\n{details}\n\n"
+        "Nothing to do unless it needs changing:\n{link}\n\n" + SIGNATURE,
+    ),
+    CHAT: ("", "✅ {teacher} took {seat} ({start_date}, {centre})."),
+}
+
+MESSAGES["opt_in_empty"] = {
+    "label": "Opt-in seats still empty",
+    "audience": "Staffing coordinators, by email, once, when opt-in seats are still empty two weeks ahead",
+    "words": {
+        **PERSON_WORDS,
+        **PROGRAM_WORDS,
+        "seat": "The job or seat, e.g. 'IE 4D practice correction support'",
+        "count": "How many of its seats are empty",
+        "link": "The program's page",
+    },
+    EMAIL: (
+        "Still empty: {seat}, {start_date}",
+        "Namaskaram {name},\n\n{count} of the seats for {seat} are still empty. Part-timers can take "
+        "them from their calendar, but nobody has yet. You may want to ask somebody:\n{link}\n\n"
+        "{details}\n\n" + SIGNATURE,
+    ),
+    CHAT: ("", "⏳ {count} still empty: {seat} ({start_date}, {centre})."),
+}
+
+for _kind in ("quarter_dates", "quarter_plan", "quarter_nudge", "quarter_at_risk", "opt_in_taken", "opt_in_empty"):
     for _word, _meaning in COMMON_WORDS.items():
         MESSAGES[_kind]["words"].setdefault(_word, _meaning)
 
@@ -892,6 +930,7 @@ def sample_context(kind):
         "link": "https://programs.example.org/staffing/",
         "headline": "April 2027 is ready to send",
         "text": "The plan for April 2027 has 31 programs and 52 people drafted. 2 programs are short.",
+        "seat": "IE 4D practice correction support",
     }
     if kind == "venue_reminder":
         sample["count"] = "2 programs"

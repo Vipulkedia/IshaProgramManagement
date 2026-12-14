@@ -85,15 +85,32 @@ def training_for_new_seat(program, role):
     return like.required_training if like else None
 
 
-def clashes(teacher, program):
-    """Whether the teacher is already committed to an overlapping program."""
-    start, end = date_range(teacher, program)
-    return Assignment.objects.filter(
-        teacher=teacher,
-        withdrawn_at__isnull=True,
+def in_person_between(start, end):
+    """Seats that put somebody somewhere in person between these days: any program
+    seat, and a seat on an in-person support job (practice correction support on a
+    program's last day) by the job's own dates."""
+    from .models.catalog import IN_PERSON_JOBS
+
+    return Q(
         teacher_slot__support_job__isnull=True,
         teacher_slot__program__start_date__lte=end,
         teacher_slot__program__end_date__gte=start,
+    ) | Q(
+        teacher_slot__support_job__kind__in=IN_PERSON_JOBS,
+        teacher_slot__support_job__start_date__lte=end,
+        teacher_slot__support_job__end_date__gte=start,
+    )
+
+
+def clashes(teacher, program, start=None, end=None):
+    """Whether the teacher is already committed in person on overlapping days.
+
+    ``start`` and ``end`` default to the program's days (with a setup day); an
+    in-person support job passes its own."""
+    if start is None:
+        start, end = date_range(teacher, program)
+    return Assignment.objects.filter(
+        in_person_between(start, end), teacher=teacher, withdrawn_at__isnull=True,
     ).exclude(family(program)).exclude(
         teacher_slot__program__status="cancelled"
     ).exists()
@@ -225,21 +242,36 @@ def assess(teacher, program, slot=None):
     }
 
 
-def rank_candidates(slot):
+def in_pool(teacher, slot):
+    """Whether the teacher is in the group the seat is meant for (14 Dec 2026)."""
+    pool = slot.meant_for
+    return pool == "anyone" or teacher.commitment == pool
+
+
+def rank_candidates(slot, everyone=False):
     """Eligible teachers, best first, each annotated with why they sit where they do.
 
-    Order, most to least important: not already on something those days; not away; not
+    Only the group the seat is meant for (:attr:`TeacherSlot.meant_for`): part-timers for
+    a support seat, full-timers for an IE program's first Supporting seat, anyone for a
+    Conducting seat. ``everyone`` adds the rest, after them — for the rare time a
+    coordinator needs somebody from the other group (user, 14 Dec 2026).
+
+    Order, most to least important: not already on something those days; in the seat's
+    group; not away; not
     said "I can't do this one" about this program; not drafted or asked for another
     program those days; not already placed on or asked about this program; furthest
     behind their yearly target; fewest programs this target year (April to March), so work spreads across the roster instead of landing on the same three willing
     people; home centre, then their extra centres, then everyone else; and name.
     """
     program = slot.program
-    candidates = slot.eligible_teachers()
+    candidates = [t for t in slot.eligible_teachers() if everyone or in_pool(t, slot)]
     assessed = [assess(teacher, program, slot) for teacher in candidates]
+    for row in assessed:
+        row["other_pool"] = not in_pool(row["teacher"], slot)
     assessed.sort(
         key=lambda row: (
             row["clashes"],
+            row["other_pool"],
             row["blacked_out"],
             row["opted_out"] is not None,
             row["held_elsewhere"],
@@ -365,6 +397,8 @@ def blocks(teacher, slot):
         return "is newly trained, so cannot monitor yet"
     if not slot.support_job_id and clashes(teacher, program):
         return "is already on another program those days"
+    if slot.support_job_id and not slot.support_job.is_online and clashes(teacher, program, slot.starts, slot.ends):
+        return "is already on another program that day"
     return ""
 
 

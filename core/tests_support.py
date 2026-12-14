@@ -33,7 +33,7 @@ class SupportFixture(ProgressFixture):
         for order, (kind, anchor, offset, days, per, role, training) in enumerate(rows):
             models.SupportJobTemplate.objects.create(
                 program_type=cls.ieo, kind=kind, anchor=anchor, offset_days=offset, duration_days=days,
-                participants_per_ishanga=per, seats=1, role=role, required_training=training, sort_order=order,
+                seats=1, role=role, required_training=training, sort_order=order,
             )
 
     def ieo_on(self, start):
@@ -64,12 +64,12 @@ class MakingJobsTests(SupportFixture):
         self.assertEqual(program.staffing_summary, "1/1")
         self.assertEqual(lifecycle.slot_facts(program), (1, 1, 1))
 
-    def test_one_ishanga_per_thirty_participants_and_placed_seats_are_never_dropped(self):
+    def test_seat_numbers_change_and_placed_seats_are_never_dropped(self):
         program = self.ieo_on(timezone.localdate() + timedelta(days=30))
         group = self.job(program, KIND.WHATSAPP_GROUP)
-        self.assertEqual(support.resize(group, 75), 3)
+        self.assertEqual(support.set_seats(group, 3), 3)
         inviting.place(group.seats.order_by("pk").last(), self.rahul, ask_now=False)
-        self.assertEqual(support.resize(group, 10), 1)
+        self.assertEqual(support.set_seats(group, 1), 1)
         self.assertTrue(group.seats.get().invitations.exists(), "the drafted seat is the one kept")
 
     def test_dates_moving_moves_the_jobs(self):
@@ -178,9 +178,9 @@ class ScreenTests(SupportFixture):
         self.assertEqual(len(page.context["jobs"]), 4)
         self.assertEqual(len(page.context["slots"]), 1, "the program's own seat only")
 
-    def test_participants_resize_the_group(self):
+    def test_the_seats_box_resizes_the_job(self):
         program = self.ieo_on(timezone.localdate() + timedelta(days=30))
         group = self.job(program, KIND.WHATSAPP_GROUP)
         self.client.force_login(self.staff_user)
-        self.client.post(reverse("job_participants", args=[group.pk]), {"participants": "61"})
+        self.client.post(reverse("job_seats", args=[group.pk]), {"seats": "3"})
         self.assertEqual(group.seats.count(), 3)

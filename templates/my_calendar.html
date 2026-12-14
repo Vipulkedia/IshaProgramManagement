@@ -48,7 +48,7 @@
                       class="tc-day{% if day.past %} is-past{% endif %}{% if day.today %} is-today{% endif %}{% if day.away %} is-away{% endif %}"
                       data-day="{{ day.date|date:'Y-m-d' }}"
                       {% if day.past %}disabled{% endif %}
-                      title="{{ day.date|date:'D j M' }}{% if day.away %} · away{% endif %}{% for source, name in day.notes %} · {{ name }}{% endfor %}{% for row in day.programs %} · {{ row.program.type_label }}{% endfor %}">
+                      title="{{ day.date|date:'D j M' }}{% if day.away %} · away{% endif %}{% for source, name in day.notes %} · {{ name }}{% endfor %}{% for row in day.programs %} · {{ row.label }}{% endfor %}">
                 <span class="tc-num">{{ day.date.day }}</span>
                 {% for source, name in day.notes %}
                   <span class="tc-item"><span class="tc-dot src-{{ source }}"></span><span class="tc-label">{{ name }}</span></span>
@@ -80,11 +80,12 @@
         {% with program=row.program %}
         <li class="tc-row state-{{ row.state }}">
           <div class="tc-row-main">
-            <span class="tc-when">{{ program.start_date|date:"D j M" }}{% if program.end_date != program.start_date %} &ndash; {{ program.end_date|date:"D j M" }}{% endif %}</span>
-            <strong>{{ program.type_label }}</strong>
+            <span class="tc-when">{% if row.job.on_days %}{% for d in row.job.days %}{{ d|date:"D j M" }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}{{ row.start|date:"D j M" }}{% if row.end != row.start %} &ndash; {{ row.end|date:"D j M" }}{% endif %}{% endif %}</span>
+            <strong>{{ row.label }}</strong>
             <span class="sub">
-              {% if program.centre %}{{ program.centre.name }}{% else %}Online{% endif %}
+              {{ row.place }}
               {% if program.language %} &middot; {{ program.language.name }}{% endif %}
+              {% if row.job %} &middot; for the {{ program.type_label }} of {{ program.start_date|date:"j M" }}{% endif %}
             </span>
           </div>
           <div class="tc-row-act">
@@ -105,7 +106,17 @@
                 <button class="btn btn-small" type="submit">Undo</button>
               </form>
             {% else %}
+              {% if row.take %}
+                <form method="post" class="inline-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="take">
+                  <input type="hidden" name="seat" value="{{ row.take.pk }}">
+                  <input type="hidden" name="month" value="{{ shown.key }}">
+                  <button class="btn btn-small btn-primary" type="submit" title="It is yours at once. The coordinators are told.">I'll take this{% if not row.job %} &middot; {{ row.take.get_role_display }}{% endif %}</button>
+                </form>
+              {% endif %}
               {% if row.state == 'full' %}<span class="pill pill-quiet">Already staffed</span>{% endif %}
+              {% if not row.job %}
               <details class="tc-optout">
                 <summary class="btn btn-small">I can't do this one</summary>
                 <form method="post">
@@ -118,6 +129,7 @@
                   <button class="btn btn-small btn-primary" type="submit">Save</button>
                 </form>
               </details>
+              {% endif %}
             {% endif %}
           </div>
         </li>

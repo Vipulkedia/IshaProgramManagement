@@ -47,6 +47,19 @@ def plan_quarter(request):
             messages.success(request, f"Drafted {len(made)} seat{'s' if len(made) != 1 else ''}. Nobody has been told yet.")
             for program, why in short:
                 messages.warning(request, f"{program.type_label}, {program.centre.name if program.centre_id else 'Online'}, {program.start_date:%d %b}: {why}.")
+        elif action == "move":
+            slot = models.TeacherSlot.objects.filter(pk=request.POST.get("slot") or 0).select_related("program").first()
+            teacher = quarterplan.full_timers(region.pk).filter(pk=request.POST.get("teacher") or 0).first()
+            if slot is None or teacher is None or slot.program.region_id != region.pk or slot not in quarterplan.seats(slot.program):
+                messages.error(request, "That seat or teacher is not in this quarter plan.")
+            elif not quarterplan.movable(slot, today):
+                messages.error(request, "That seat has already been sent or filled. Open it to change who is in it.")
+            else:
+                try:
+                    quarterplan.move(slot, teacher, by=by)
+                    messages.success(request, f"{teacher.person.full_name} drafted for {slot.program.type_label}, {slot.program.start_date:%d %b}. Nobody has been told yet.")
+                except ValueError as error:
+                    messages.error(request, str(error))
         elif action == "send":
             bundles = quarterplan.send(region.pk, first, by=by, user=request.user)
             seats = sum(b.invitations.count() for b in bundles)
@@ -66,6 +79,8 @@ def plan_quarter(request):
         for seat in seats:
             open_invitation = seat["slot"].invitations.filter(status__in=quarterplan.LIVE).first()
             seat["why"] = open_invitation.why if open_invitation else ""
+            free = data["free"].get(seat["slot"].pk)
+            seat["free"] = ",".join(str(pk) for pk in free) if free is not None else None
         rows.append({"program": program, "seats": seats})
     return render(
         request,

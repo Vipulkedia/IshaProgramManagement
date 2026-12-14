@@ -39,7 +39,7 @@
         <button class="btn btn-small" type="submit">Suggest a quarter plan</button></form>
     </li>
     <li>
-      <div><strong>Adjust.</strong> Tap a seat below to change who is in it. Each teacher's days are counted underneath.</div>
+      <div><strong>Adjust.</strong> Drag a seat — from the Programs list, or a draft from a teacher's row — onto another teacher's row. Rows that teacher can't take go grey. Or tap a seat to pick from a list.</div>
     </li>
     <li>
       <div><strong>Send.</strong> Each teacher gets one message with all their programs: yes to all, or one by one.</div>
@@ -67,7 +67,7 @@
                 <td>
                   <div class="seats">
                     {% for seat in row.seats %}
-                      <a class="seat seat-{{ seat.state }}" href="{% url 'slot_detail' seat.slot.pk %}" data-pick="{% url 'slot_pick' seat.slot.pk %}" title="{{ seat.label }}">
+                      <a class="seat seat-{{ seat.state }}" href="{% url 'slot_detail' seat.slot.pk %}" data-pick="{% url 'slot_pick' seat.slot.pk %}" title="{{ seat.label }}{% if seat.free is not None %} — drag onto a teacher{% endif %}"{% if seat.free is not None %} draggable="true" data-drag-slot="{{ seat.slot.pk }}" data-free="{{ seat.free }}"{% endif %}>
                         <span class="seat-dot">{% if seat.who %}{{ seat.who.person.full_name|slice:":1" }}{% endif %}</span>
                         <span class="seat-text">
                           <span class="seat-role">{{ seat.label }}</span>
@@ -97,12 +97,12 @@
         <thead><tr><th>Teacher</th>{% for m in months %}<th>{{ m|date:"F" }}</th>{% endfor %}<th class="num">Days</th><th class="num">Away</th></tr></thead>
         <tbody>
           {% for row in teachers %}
-            <tr>
+            <tr data-teacher="{{ row.teacher.pk }}">
               <td><a class="row-link" href="{% url 'teacher_detail' row.teacher.pk %}">{{ row.teacher.person.full_name }}</a></td>
               {% for month in row.months %}
                 <td>
-                  {% for program, state in month %}
-                    <span class="qp-chip qp-{{ state }}" title="{{ state }}">{{ program.type_label }} &middot; {{ program.centre.name|default:"Online" }} &middot; {{ program.start_date|date:"j M" }}</span>
+                  {% for program, state, slot_id in month %}
+                    <span class="qp-chip qp-{{ state }}" title="{{ state }}{% if slot_id %} — drag onto another teacher{% endif %}"{% if slot_id %} draggable="true" data-drag-slot="{{ slot_id }}"{% endif %}>{{ program.type_label }} &middot; {{ program.centre.name|default:"Online" }} &middot; {{ program.start_date|date:"j M" }}</span>
                   {% empty %}<span class="sub">&mdash;</span>{% endfor %}
                 </td>
               {% endfor %}
@@ -118,6 +118,52 @@
     <div class="empty">No full-time teachers who could take these programs.</div>
   {% endif %}
 </div>
+<form id="qp-move" method="post" hidden>{% csrf_token %}
+  <input type="hidden" name="action" value="move"><input type="hidden" name="q" value="{{ first|date:'Y-m' }}"><input type="hidden" name="region" value="{{ region.pk }}">
+  <input type="hidden" name="slot"><input type="hidden" name="teacher">
+</form>
+<script>
+  // Adjust by dragging: a seat onto a teacher's row drafts them in it (nobody is told).
+  // Rows the seat can't go to are greyed while dragging; a tap still opens the pick list.
+  (function () {
+    var form = document.getElementById('qp-move');
+    var rows = document.querySelectorAll('tr[data-teacher]');
+    var free = {};
+    document.querySelectorAll('[data-drag-slot][data-free]').forEach(function (el) {
+      free[el.dataset.dragSlot] = el.dataset.free ? el.dataset.free.split(',') : [];
+    });
+    var current = null;
+    function clear() {
+      rows.forEach(function (r) { r.classList.remove('qp-no', 'qp-over', 'qp-target'); });
+      current = null;
+    }
+    document.querySelectorAll('[data-drag-slot]').forEach(function (el) {
+      el.addEventListener('dragstart', function (e) {
+        current = el.dataset.dragSlot;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', current);
+        var ok = free[current] || [];
+        rows.forEach(function (r) {
+          r.classList.add(ok.indexOf(r.dataset.teacher) >= 0 ? 'qp-target' : 'qp-no');
+        });
+      });
+      el.addEventListener('dragend', clear);
+    });
+    rows.forEach(function (row) {
+      row.addEventListener('dragover', function (e) {
+        if (current && !row.classList.contains('qp-no')) { e.preventDefault(); row.classList.add('qp-over'); }
+      });
+      row.addEventListener('dragleave', function () { row.classList.remove('qp-over'); });
+      row.addEventListener('drop', function (e) {
+        e.preventDefault();
+        if (!current || row.classList.contains('qp-no')) return;
+        form.elements.slot.value = current;
+        form.elements.teacher.value = row.dataset.teacher;
+        form.submit();
+      });
+    });
+  })();
+</script>
 {% include "_seat_picker.html" %}
 {% endif %}
 {% endblock %}

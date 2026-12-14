@@ -1021,6 +1021,9 @@ def queue_all(today=None):
     from . import quarterplan
 
     done.update({f"quarter plan: {k}": v for k, v in quarterplan.run().items()})
+    from . import optin
+
+    done["opt-in seats still empty, staffing told"] = optin.queue_empty_alerts(today)
     # Last, so that a run which broke part-way is not counted as a day that ran.
     DailyTally.add(DailyTally.SWEEP, today)
     return done

@@ -78,10 +78,12 @@ SEAT_STATE = {
 }
 
 
-def seat_rows(program):
-    """Every seat on a program, with who holds it and how."""
+def seat_rows(program, seats=None):
+    """Every seat on a program — or just these seats — with who holds it and how."""
     rows = []
-    for seat in program.teacher_slots.filter(support_job__isnull=True).select_related("required_training").order_by("sort_order", "pk"):
+    if seats is None:
+        seats = program.teacher_slots.filter(support_job__isnull=True).select_related("required_training").order_by("sort_order", "pk")
+    for seat in seats:
         live = seat.assignments.filter(withdrawn_at__isnull=True).select_related("teacher__person", "invitation").first()
         offer = seat.invitations.filter(
             status__in=[models.Invitation.Status.DRAFT, models.Invitation.Status.PENDING]
@@ -188,6 +190,25 @@ def pt_month(request, month):
                 "sent": inviting.is_sent(program),
             }
         )
+    # The IE seats the plan fills (14 Dec 2026): IEO Supporting and the planned jobs.
+    ie_groups = {}
+    for program, seat in picker.ie_seats(region, month, today):
+        ie_groups.setdefault((program.pk, seat.support_job_id), (program, seat.support_job, []))[2].append(seat)
+    ie_rows = []
+    ie_run = picker.Run(region, month, today, programs=[]) if ie_groups else None
+    for program, job, seats in ie_groups.values():
+        rows_here = seat_rows(program, seats)
+        for row in rows_here:
+            if row["state"] == "empty" and program.start_date > today:
+                row["best"] = picker.replacements_with(ie_run, row["seat"])
+        ie_rows.append({
+            "program": program,
+            "label": job.label if job else f"{program.type_label} supporting",
+            "start": job.start_date if job else program.start_date,
+            "end": job.end_date if job else program.end_date,
+            "seats": rows_here,
+            "sent": inviting.is_sent(program),
+        })
     return render(
         request,
         "pt_month.html",
@@ -198,6 +219,7 @@ def pt_month(request, month):
             "month": month,
             "summary": month_summary(region, month, today),
             "rows": rows,
+            "ie_rows": ie_rows,
             "kinds": kinds,
             "states": SEAT_STATE,
             "previous": add_months(month, -1),

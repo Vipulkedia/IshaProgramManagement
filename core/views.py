@@ -357,6 +357,7 @@ def program_detail(request, pk):
     if can_staff:
         for job in program.support_jobs.all():
             job.seat_rows = [slot for slot in job_slots if slot.support_job_id == job.pk]
+            job.opt_in = any(slot.opt_in for slot in job.seat_rows)
             job.member = support.group_member(job)
             job.is_over = job.end_date < today
             jobs.append(job)
@@ -1004,6 +1005,19 @@ def staffing(request):
     )
 
 
+POOL_WORDS = {"full_time": ("full-timers", "part-timers"), "part_time": ("part-timers", "full-timers")}
+
+
+def pool_switch(slot, everyone):
+    """What the "show the others too" switch says on a seat's pick list, or None for a
+    seat open to anyone. A support seat lists part-timers, an IE program's first
+    Supporting seat full-timers; the switch adds the rest (user, 14 Dec 2026)."""
+    words = POOL_WORDS.get(slot.meant_for)
+    if words is None:
+        return None
+    return {"meant": words[0], "other": words[1], "everyone": everyone}
+
+
 @access.requires(STAFF)
 def slot_detail(request, pk):
     """One slot, its candidates in order, and the button that invites one of them."""
@@ -1021,7 +1035,8 @@ def slot_detail(request, pk):
     )
     access.check_program(request.user, STAFF, slot.program)
 
-    candidates = inviting.rank_candidates(slot)
+    everyone = request.GET.get("everyone") == "1"
+    candidates = inviting.rank_candidates(slot, everyone=everyone)
     for row in candidates:
         row["note"] = inviting.availability_note(row)
         row["can_invite"] = not row["clashes"]
@@ -1044,6 +1059,7 @@ def slot_detail(request, pk):
             "program": slot.program,
             "candidates": candidates[:40],
             "candidate_total": len(candidates),
+            "pool": pool_switch(slot, everyone),
             "assigned": slot.assigned_teacher,
             "pending": slot.invitations.filter(
                 status=models.Invitation.Status.PENDING
@@ -1109,9 +1125,10 @@ def slot_pick(request, pk):
         .first()
     )
     query = request.GET.get("q", "").strip()[:60]
+    everyone = request.GET.get("everyone") == "1"
     page, candidates, total, busy = None, [], 0, 0
     if assignment is None and (open_invitation is None or open_invitation.is_draft):
-        ranked = inviting.rank_candidates(slot)
+        ranked = inviting.rank_candidates(slot, everyone=everyone)
         total = len(ranked)
         busy = sum(1 for row in ranked if row["clashes"])
         found = [row for row in ranked if matches(row["teacher"], query)]
@@ -1149,6 +1166,8 @@ def slot_pick(request, pk):
             "from_program": from_program,
             "follows": linked.follows_automatically(slot),
             "can_remove": can_remove,
+            "pool": pool_switch(slot, everyone),
+            "switch_query": pick_query(request, everyone="" if everyone else "1", page=""),
             # From a program's pop-up, come back to it after placing or removing.
             "reopen": reverse("program_pick", args=[slot.program_id]) if from_program else "",
             "prev_query": pick_query(request, page=page.previous_page_number()) if page and page.has_previous() else "",
@@ -1376,6 +1395,11 @@ def my_calendar(request):
             elif action == "undo_opt_out":
                 teacher_calendar.undo_opt_out(teacher, int(request.POST.get("program") or 0))
                 messages.success(request, "Done. You can be planned for that program again.")
+            elif action == "take":
+                from . import optin
+
+                assignment = optin.take(teacher, int(request.POST.get("seat") or 0), today)
+                messages.success(request, f"It's yours: {optin.seat_name(assignment.teacher_slot)}. The coordinators have been told.")
         except ValueError as exc:
             messages.error(request, str(exc))
         back = reverse("my_calendar")
@@ -1473,6 +1497,9 @@ def new_seat(program, role):
         required_training=inviting.training_for_new_seat(program, role),
         sort_order=(max([s.sort_order for s in slots] or [0]) + 1),
         is_required=role in COUNTED_ROLES,
+        # A Supporting seat added to an IE program is an extra one: part-timers take it
+        # from their calendar (IEO's are the part-time plan's) (user, 14 Dec 2026).
+        opt_in=role == models.TeacherSlot.Role.SUPPORTING and support.is_ie(program) and not support.is_ieo(program),
     )
 
 
@@ -2487,23 +2514,24 @@ def add_jobs(request, pk):
 
 @access.requires(STAFF)
 @require_POST
-def job_participants(request, pk):
-    """How many are in a WhatsApp group — one Ishanga per 30, at least one."""
+def job_seats(request, pk):
+    """How many seats one support job has on this program."""
     job = get_object_or_404(models.SupportJob.objects.select_related("program"), pk=pk)
     access.check_program(request.user, STAFF, job.program)
-    raw = request.POST.get("participants", "").strip()
-    if not raw.isdigit() or int(raw) > 100000:
-        messages.error(request, "Give the number of participants as a whole number.")
+    raw = request.POST.get("seats", "").strip()
+    if not raw.isdigit() or not 1 <= int(raw) <= support.MOST_SEATS:
+        messages.error(request, f"Give the number of seats as a whole number from 1 to {support.MOST_SEATS}.")
     else:
-        seats = support.resize(job, int(raw))
-        messages.success(request, f"{job.label}: {raw} participants, {seats} seat(s).")
+        seats = support.set_seats(job, int(raw))
+        note = "" if seats == int(raw) else " (seats somebody holds or was asked for are kept)"
+        messages.success(request, f"{job.label}: {seats} seat(s){note}.")
     return redirect("program_detail", pk=job.program_id)
 
 
 JOB_TABS = {
     "groups": ("WhatsApp groups", ["whatsapp_group", "pre_step7_group"]),
-    "step7": ("Step 7", ["pre_step7_webinar", "step7_proctoring"]),
-    "correction": ("IE 4D practice correction", ["ie4d_practice_correction"]),
+    "step7": ("Step 7", ["pre_step7_webinar", "step7_proctoring", "step7_poc"]),
+    "correction": ("Practice correction support", ["practice_correction"]),
 }
 
 

@@ -324,20 +324,18 @@
     <div class="card">
       <div class="card-head">
         <h2>Support jobs</h2>
-        <span class="note">online, after or around the program — they count towards the online target</span>
+        <span class="note">for part-timers: online groups, the Step 7 jobs, and practice correction support on the last day</span>
       </div>
       {% for job in jobs %}
         <div class="card-body job">
           <h3>{{ job.label }} <span class="sub">{{ job.start_date|date:"j M" }}{% if job.end_date != job.start_date %} – {{ job.end_date|date:"j M Y" }}{% endif %}{% if job.is_over %} · over{% endif %}</span></h3>
-          {% if job.is_group %}
-            <form method="post" action="{% url 'job_participants' job.pk %}" class="inline-form">
-              {% csrf_token %}
-              <label>Participants <input type="number" name="participants" min="0" value="{{ job.participants|default_if_none:'' }}" style="width:90px"></label>
-              <button class="btn btn-small" type="submit">Save</button>
-              <span class="sub">one Ishanga per 30, at least one</span>
-            </form>
-            {% if job.member %}<p class="sub">Also in the group: {{ job.member.person.full_name }} (conducting the program — not asked)</p>{% endif %}
-          {% endif %}
+          <form method="post" action="{% url 'job_seats' job.pk %}" class="inline-form">
+            {% csrf_token %}
+            <label>Seats <input type="number" name="seats" min="1" max="50" value="{{ job.seat_rows|length }}" style="width:70px"></label>
+            <button class="btn btn-small" type="submit">Save</button>
+            <span class="sub">{% if job.opt_in %}part-timers take these themselves from their calendar{% else %}filled by the part-time monthly plan{% endif %}{% if job.on_days %} &middot; needed on {% for d in job.days %}{{ d|date:"j M" }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</span>
+          </form>
+          {% if job.member %}<p class="sub">Also in the group: {{ job.member.person.full_name }} (conducting the program — not asked)</p>{% endif %}
           <table>
             <tbody>
               {% for slot in job.seat_rows %}
@@ -375,7 +373,7 @@
         <form method="post" action="{% url 'add_jobs' program.pk %}" class="card-body">
           {% csrf_token %}
           <button class="btn btn-small" type="submit">Add the support jobs</button>
-          <span class="sub">The WhatsApp group{% if program.type_label == 'IEO' %}, the Pre-Step 7 webinar and group, and Step 7 proctoring{% endif %}, with their seats.</span>
+          <span class="sub">The jobs this kind of program gets, with their seats.</span>
         </form>
       {% endif %}
     </div>

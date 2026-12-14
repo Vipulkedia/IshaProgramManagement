@@ -175,17 +175,44 @@ class SessionTemplate(models.Model):
 
 
 class JobKind(models.TextChoices):
-    """The online support jobs that belong to an IE program. Not programs of their own."""
+    """The support jobs that belong to a program. Not programs of their own."""
 
     WHATSAPP_GROUP = "whatsapp_group", "40-day WhatsApp group"
     PRE_STEP7_GROUP = "pre_step7_group", "Pre-Step 7 WhatsApp group"
     PRE_STEP7_WEBINAR = "pre_step7_webinar", "Pre-Step 7 webinar"
-    STEP7_PROCTORING = "step7_proctoring", "Step 7 proctoring"
-    IE4D_PRACTICE_CORRECTION = "ie4d_practice_correction", "IE 4D practice correction support"
+    STEP7_PROCTORING = "step7_proctoring", "Step 7 proctoring callers"
+    # Only part-timers trained as IEO POC (the training IEO_POC) (sheet, 14 Dec 2026).
+    STEP7_POC = "step7_poc", "Step 7 proctoring POC"
+    # On the last day of an IE 4D, IE 7D, Shoonya Intensive or Guru Pooja (14 Dec 2026).
+    PRACTICE_CORRECTION = "practice_correction", "Practice correction support"
 
 
 # Support jobs done in person, at the program's own place. Every other job is online.
-IN_PERSON_JOBS = {JobKind.IE4D_PRACTICE_CORRECTION}
+IN_PERSON_JOBS = {JobKind.PRACTICE_CORRECTION}
+
+# The WhatsApp groups: one person may be in a few at once (rule ``pt-groups-at-once``).
+GROUP_JOBS = {JobKind.WHATSAPP_GROUP, JobKind.PRE_STEP7_GROUP}
+
+
+class Pool(models.TextChoices):
+    """Who a seat is meant for: which teachers its pick list shows first (14 Dec 2026).
+
+    Full-timers conduct; part-timers do every support job. The one exception is an IE
+    program's first Supporting seat, which is mostly a full-timer's. A coordinator can
+    always show everybody and place somebody else. Left empty, the seat's role decides:
+    Conducting is for anyone with the training, every other seat for part-timers.
+    """
+
+    ANYONE = "anyone", "Anyone with the training"
+    FULL_TIME = "full_time", "Full-timers"
+    PART_TIME = "part_time", "Part-timers"
+
+
+def pool_for(pool, role):
+    """The pool a seat is meant for: its own, or the one its role gives."""
+    if pool:
+        return pool
+    return Pool.ANYONE if role == "conducting" else Pool.PART_TIME
 
 
 class SupportJobTemplate(models.Model):
@@ -193,8 +220,9 @@ class SupportJobTemplate(models.Model):
 
     Copied onto each new program of the type. Dates are counted from the program's first
     or last day: the 40-day WhatsApp group starts the day after an IE ends (from "end",
-    +1 day, 40 days); the Pre-Step 7 group runs the week before an IEO's live Step 7
-    (from "start", -7 days, 7 days).
+    +1 day, 40 days). A job done on a few days only lists them in ``on_days``: the
+    Pre-Step 7 group's Ishanga is needed 9, 4 and 1 days before an IEO (from "start",
+    "-9,-4,-1"). Numbers from data/support-jobs.csv (14 Dec 2026).
     """
 
     class Anchor(models.TextChoices):
@@ -210,15 +238,24 @@ class SupportJobTemplate(models.Model):
         default=1, help_text="Days after the anchor day it starts (negative for before)."
     )
     duration_days = models.PositiveSmallIntegerField(default=1)
-    participants_per_ishanga = models.PositiveSmallIntegerField(
-        default=0,
+    on_days = models.CharField(
+        max_length=60,
+        blank=True,
         help_text=(
-            "For WhatsApp groups: one Ishanga per this many participants (30). Leave 0 "
-            "for a fixed number of seats."
+            "Only for a job done on a few days, not every day: those days, counted from "
+            "the anchor day, comma-separated (\"-9,-4,-1\"). Then it runs from the first "
+            "to the last of them, and the starting day and length above are not used."
         ),
     )
     seats = models.PositiveSmallIntegerField(
-        default=1, help_text="The number of seats — or, counted by participants, the fewest."
+        default=1, help_text="How many seats a new program gets. Change it on any one program."
+    )
+    opt_in = models.BooleanField(
+        default=False,
+        help_text=(
+            "Part-timers see its empty seats on their calendar and take one themselves, "
+            "first come first served. Unticked: the part-time monthly plan fills it."
+        ),
     )
     role = models.CharField(max_length=20, default="supporting")
     required_training = models.ForeignKey(
@@ -271,6 +308,13 @@ class SlotTemplate(models.Model):
     role = models.CharField(max_length=20, choices=Role.choices)
     required_training = models.ForeignKey(
         "core.Training", null=True, blank=True, on_delete=models.PROTECT, related_name="slot_templates"
+    )
+    pool = models.CharField(
+        max_length=20, choices=Pool.choices, blank=True,
+        help_text="Who the seat is meant for. Empty: Conducting for anyone, other seats for part-timers.",
+    )
+    opt_in = models.BooleanField(
+        default=False, help_text="Part-timers take it themselves from their calendar, first come first served."
     )
     sort_order = models.PositiveSmallIntegerField(default=0)
 

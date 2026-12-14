@@ -1,25 +1,26 @@
-"""Online support jobs on IE programs: the WhatsApp groups, the webinar, Step 7 proctoring.
+"""Support jobs on programs: the WhatsApp groups, the webinar, Step 7 proctoring, and
+practice correction support on a program's last day.
 
-Stage E of the part-time Ishanga integration (docs/part-time-ishanga/12-integration-plan.md).
-The region was clear these are **not programs**: they belong to one IE program. So each
-is a :class:`~core.models.SupportJob` on its program, and its seats are ordinary teacher
-slots marked with the job. Everything about placing people — drafts, sending, accepting,
+Stage E of the part-time Ishanga integration (docs/part-time-ishanga/12-integration-plan.md),
+widened 14 Dec 2026 (docs/ie-staffing-plan-dec-2026.md). The region was clear these are
+**not programs**: they belong to one program. So each is a
+:class:`~core.models.SupportJob` on its program, and its seats are ordinary teacher slots
+marked with the job. Everything about placing people — drafts, sending, accepting,
 pulling out, targets — then works unchanged. What is different about a job seat:
 
 - its dates are the job's, not the program's;
-- it counts towards the **online** target;
-- it never clashes with an in-person program, and a long job (a 40-day group) ignores
-  days away — a day off does not stop anybody answering a WhatsApp group;
+- an online one never clashes with an in-person program, and a long one (a 40-day
+  group) ignores days away — a day off does not stop anybody answering a WhatsApp group;
 - it never makes the program itself short, and its holder gets no program reminders,
-  no brief and no feedback form.
+  no brief and no feedback form;
+- it is for part-timers, and filled either by the part-time monthly plan or by a
+  part-timer taking it from their calendar (``opt_in``).
 
-A WhatsApp group needs one Ishanga per 30 participants, at least one. The number comes
-from the program's confirmed registrations, else its expected participants, and a
-coordinator can change it on the program page. The IE's Conducting teacher is shown as a
+Each job has a fixed number of seats from its template (data/support-jobs.csv), which a
+coordinator can change on any one program. The IE's Conducting teacher is shown as a
 member of its groups; nobody asks them.
 """
 
-import math
 from datetime import timedelta
 
 from django.db import transaction
@@ -29,25 +30,33 @@ from .models import Invitation, SupportJob, SupportJobTemplate, TeacherSlot
 # A job this long or shorter is treated like a day out: days away and free days matter.
 SHORT_JOB_DAYS = 2
 JOB_SEAT_ORDER = 100
+MOST_SEATS = 50
+
+
+def is_ie(program):
+    """An Inner Engineering program: IE 4D, IE 7D, IE 8D, IEC or IEO."""
+    category = program.program_type.category
+    return category is not None and category.code == "IE"
+
+
+def is_ieo(program):
+    return program.program_type.name.upper().startswith("IEO")
+
+
+def offsets(template):
+    """The listed days of a few-days job, as offsets from the anchor day."""
+    return sorted(int(n) for n in template.on_days.replace(" ", "").split(",") if n.lstrip("-").isdigit())
 
 
 def dates_for(template, program):
+    """(first day, last day, the listed days as text or "") for this program."""
     anchor = program.start_date if template.anchor == SupportJobTemplate.Anchor.START else program.end_date
+    listed = offsets(template) if template.on_days else []
+    if listed:
+        days = [anchor + timedelta(days=n) for n in listed]
+        return days[0], days[-1], ",".join(d.isoformat() for d in days)
     start = anchor + timedelta(days=template.offset_days)
-    return start, start + timedelta(days=max(1, template.duration_days) - 1)
-
-
-def participants_of(program):
-    registration = getattr(program, "registration", None)
-    if registration is not None and registration.confirmed:
-        return registration.confirmed
-    return program.expected_participants
-
-
-def seats_needed(template, participants):
-    if template.participants_per_ishanga and participants:
-        return max(template.seats or 1, math.ceil(participants / template.participants_per_ishanga))
-    return max(1, template.seats)
+    return start, start + timedelta(days=max(1, template.duration_days) - 1), ""
 
 
 def template_for(job):
@@ -61,21 +70,16 @@ def create_jobs(program):
     """Make the program type's support jobs and their seats. Skips any already there."""
     made = []
     existing = set(program.support_jobs.values_list("kind", flat=True))
-    participants = participants_of(program)
     for template in SupportJobTemplate.objects.filter(program_type_id=program.program_type_id).select_related(
         "required_training"
     ):
         if template.kind in existing:
             continue
-        start, end = dates_for(template, program)
+        start, end, listed = dates_for(template, program)
         job = SupportJob.objects.create(
-            program=program,
-            kind=template.kind,
-            start_date=start,
-            end_date=end,
-            participants=participants if template.participants_per_ishanga else None,
+            program=program, kind=template.kind, start_date=start, end_date=end, on_days=listed
         )
-        for number in range(seats_needed(template, participants)):
+        for number in range(max(1, template.seats)):
             add_seat(job, template, number)
         made.append(job)
     return made
@@ -88,6 +92,8 @@ def add_seat(job, template, number=0):
         role=template.role if template else "supporting",
         required_training=template.required_training if template else None,
         is_required=True,
+        pool="part_time",
+        opt_in=template.opt_in if template else False,
         sort_order=JOB_SEAT_ORDER + 10 * (template.sort_order if template else 0) + number,
     )
 
@@ -102,26 +108,34 @@ def is_free(slot):
 
 
 @transaction.atomic
-def resize(job, participants):
-    """Set a group's participant count and add or drop seats to match.
+def set_seats(job, want):
+    """Give a job this many seats, adding or dropping to match.
 
     Only empty seats are dropped — nobody who is placed, asked or drafted is ever taken
     off by a number changing. Returns the number of seats it now has.
     """
     template = template_for(job)
-    job.participants = participants
-    job.save(update_fields=["participants"])
-    want = seats_needed(template, participants) if template else max(1, job.seats.count())
     seats = list(job.seats.order_by("sort_order", "pk"))
-    for number in range(len(seats), want):
-        add_seat(job, template, number)
-    if len(seats) > want:
-        for slot in reversed(seats):
-            if len(seats) <= want:
-                break
-            if is_free(slot):
-                slot.delete()
-                seats.remove(slot)
+    if template is None and seats:
+        sample = seats[0]
+        template = SupportJobTemplate(
+            role=sample.role, required_training=sample.required_training, opt_in=sample.opt_in,
+            sort_order=max(0, (sample.sort_order - JOB_SEAT_ORDER) // 10),
+        )
+    used = {s.sort_order for s in seats}
+    number = 0
+    while len(seats) < want:
+        while JOB_SEAT_ORDER + 10 * (template.sort_order if template else 0) + number in used:
+            number += 1
+        seat = add_seat(job, template, number)
+        used.add(seat.sort_order)
+        seats.append(seat)
+    for slot in reversed(list(seats)):
+        if len(seats) <= want:
+            break
+        if is_free(slot) and not slot.assignments.exists():
+            slot.delete()
+            seats.remove(slot)
     return job.seats.count()
 
 
@@ -131,8 +145,8 @@ def follow_dates(program):
         template = template_for(job)
         if template is None:
             continue
-        job.start_date, job.end_date = dates_for(template, program)
-        job.save(update_fields=["start_date", "end_date"])
+        job.start_date, job.end_date, job.on_days = dates_for(template, program)
+        job.save(update_fields=["start_date", "end_date", "on_days"])
 
 
 def group_member(job):
@@ -146,7 +160,7 @@ def group_member(job):
 def is_short(slot):
     """Whether days away and free days matter for this seat."""
     job = slot.support_job
-    return job is None or job.duration_days <= SHORT_JOB_DAYS
+    return job is None or job.duration_days <= SHORT_JOB_DAYS or not job.is_online
 
 
 def can_have_jobs(program):

@@ -181,6 +181,8 @@ class Program(models.Model):
                     required_training=template.required_training,
                     sort_order=template.sort_order,
                     is_required=template.is_required,
+                    pool=template.pool,
+                    opt_in=template.opt_in,
                 )
             )
         return created
@@ -243,20 +245,22 @@ class Session(models.Model):
 
 
 class SupportJob(models.Model):
-    """An online job that belongs to one IE program: a WhatsApp group, a webinar, proctoring.
+    """A job that belongs to one program: a WhatsApp group, a webinar, proctoring, or
+    practice correction support on its last day.
 
     Not a program of its own. Its seats are ordinary teacher slots on the program, marked
     with this job, so placing, sending, accepting, pulling out and the yearly targets all
-    work as they do for any seat. They count towards the online target, never clash with
-    in-person programs, and never make the program itself short.
+    work as they do for any seat. An online one never clashes with in-person programs, and
+    no job ever makes the program itself short.
     """
 
     program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name="support_jobs")
     kind = models.CharField(max_length=30)
     start_date = models.DateField()
     end_date = models.DateField()
-    participants = models.PositiveIntegerField(
-        null=True, blank=True, help_text="How many are in the group — sets how many Ishangas it needs."
+    on_days = models.CharField(
+        max_length=200, blank=True,
+        help_text="For a job done on a few days only: those dates (ISO, comma-separated).",
     )
 
     class Meta:
@@ -272,11 +276,30 @@ class SupportJob(models.Model):
     def label(self):
         from .catalog import JobKind
 
+        if self.kind == JobKind.PRACTICE_CORRECTION:
+            return f"{self.program.type_label} practice correction support"
         return dict(JobKind.choices).get(self.kind, self.kind)
 
     @property
     def is_group(self):
-        return self.kind in {"whatsapp_group", "pre_step7_group"}
+        from .catalog import GROUP_JOBS
+
+        return self.kind in GROUP_JOBS
+
+    @property
+    def is_online(self):
+        from .catalog import IN_PERSON_JOBS
+
+        return self.kind not in IN_PERSON_JOBS
+
+    @property
+    def days(self):
+        """The days somebody is needed: the listed ones, else every day it runs."""
+        from datetime import date as _date, timedelta
+
+        if self.on_days:
+            return [_date.fromisoformat(d) for d in self.on_days.split(",") if d]
+        return [self.start_date + timedelta(days=n) for n in range(self.duration_days)]
 
     @property
     def duration_days(self):
@@ -322,6 +345,17 @@ class TeacherSlot(models.Model):
     required_training = models.ForeignKey(
         "core.Training", null=True, blank=True, on_delete=models.PROTECT, related_name="slots"
     )
+    pool = models.CharField(
+        max_length=20, blank=True,
+        help_text=(
+            "Who the seat is meant for: anyone, full_time or part_time. Empty: Conducting "
+            "for anyone, every other seat for part-timers."
+        ),
+    )
+    opt_in = models.BooleanField(
+        default=False,
+        help_text="Part-timers take it themselves from their calendar, first come first served.",
+    )
     sort_order = models.PositiveSmallIntegerField(default=0)
     unresolved_teacher_name = models.CharField(
         max_length=200,
@@ -343,6 +377,13 @@ class TeacherSlot(models.Model):
     @property
     def ends(self):
         return self.support_job.end_date if self.support_job_id else self.program.end_date
+
+    @property
+    def meant_for(self):
+        """anyone, full_time or part_time — whose pick list this seat shows first."""
+        from .catalog import pool_for
+
+        return pool_for(self.pool, self.role)
 
     @property
     def assigned_teacher(self):

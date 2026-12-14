@@ -113,4 +113,39 @@
 {% empty %}
   <div class="card"><div class="empty">No part-time programs in {{ month|date:"F Y" }} yet. Press Build to make them.</div></div>
 {% endfor %}
+
+{% if ie_rows %}
+<div class="card">
+  <div class="card-head">
+    <h2>IE work this month</h2>
+    <span class="note">IEO Supporting seats, Step 7 proctoring and the 40-day WhatsApp groups &mdash; filled with the month, sent with it</span>
+  </div>
+  {% for row in ie_rows %}
+    <div class="card-body">
+      <h3><a class="row-link" href="{% url 'program_detail' row.program.pk %}">{{ row.label }}</a>
+        <span class="sub">{{ row.start|date:"D j M" }}{% if row.end != row.start %} &ndash; {{ row.end|date:"D j M" }}{% endif %} &middot; for the {{ row.program.type_label }} at {{ row.program.centre.name|default:"online" }}, {{ row.program.start_date|date:"j M" }}</span></h3>
+      {% for s in row.seats %}
+        <div class="pt-seat">
+          {% if s.teacher %}<strong>{{ s.teacher.person.full_name }}</strong>{% endif %}
+          <span class="pill {{ s.pill }}">{{ s.label }}{% if s.declined and not s.teacher %}: {{ s.declined.teacher.person.full_name }}{% endif %}</span>
+          {% if s.why %}<span class="pt-why">{{ s.why }}</span>{% endif %}
+          {% if s.best %}
+            <span class="sub">Could fill it:</span>
+            {% for teacher, why in s.best %}
+              <form method="post" action="{% url 'pt_ask' %}" style="display:inline">
+                {% csrf_token %}
+                <input type="hidden" name="slot" value="{{ s.seat.pk }}"><input type="hidden" name="teacher" value="{{ teacher.pk }}">
+                <input type="hidden" name="why" value="{{ why }}"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button class="btn btn-small" type="submit" title="{{ why }}">{% if row.sent %}Ask{% else %}Draft{% endif %} {{ teacher.person.full_name }}</button>
+              </form>
+            {% endfor %}
+          {% elif s.state == 'empty' %}
+            <span class="sub">Nobody free fits the rules. <a href="{% url 'slot_detail' s.seat.pk %}">See everyone</a>.</span>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+</div>
+{% endif %}
 {% endblock %}

@@ -77,6 +77,10 @@ def send_month(region, month, *, by=None, hold_problems=False, today=None):
                 continue
         for invitation in drafts([program]):
             sent.append(inviting.send(invitation, by=by))
+    # The IE seats the plan fills — IEO Supporting, the planned support jobs — go too.
+    seats = [seat for _, seat in picker.ie_seats(region, month, today)]
+    for invitation in Invitation.objects.filter(status=Invitation.Status.DRAFT, teacher_slot__in=seats):
+        sent.append(inviting.send(invitation, by=by))
     plan, _ = PlanMonth.objects.get_or_create(region=region, month=month)
     plan.sent_at = timezone.now()
     plan.sent_by = by

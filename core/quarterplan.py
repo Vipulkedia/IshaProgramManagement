@@ -2,7 +2,9 @@
 
 The part-time plan (``core/autoplan``) looks after Monthly Satsang, Practice Correction
 and Ekadashi. This one is for the full-time teachers and the region's scarcest seats —
-IE 4D Conducting to start with (the rule ``quarter-plan-types``). It is *suggested*,
+the Conducting seat of every IE program but IEO (the rule ``quarter-plan-types``;
+all IE from 14 Dec 2026). Every other seat on those programs is a part-timer's or the
+coordinator's own pick (docs/ie-staffing-plan-dec-2026.md). It is *suggested*,
 never automatic: the system drafts, the coordinator adjusts, and nobody hears anything
 until the coordinator presses Send.
 
@@ -47,7 +49,8 @@ from .models import (
 )
 from .models.places import team_name
 
-DEFAULT_TYPES = "IE 4D"
+# Every IE program but IEO, whose Conducting is not staffed in the region (14 Dec 2026).
+DEFAULT_TYPES = "IE 4D, IE 7D, IE 8D (Student), IEC"
 DEFAULT_REST_DAYS = 7
 DEFAULT_ANSWER_DAYS = 7
 LIVE = [Invitation.Status.DRAFT, Invitation.Status.PENDING]
@@ -260,19 +263,62 @@ def suggest(region_id, first, *, by=None, user=None, today=None):
 # ------------------------------------------------------------------- step 3: the page
 
 
+def movable(slot, today):
+    """A seat the coordinator may still drag to somebody: empty, or only drafted."""
+    return slot.program.start_date > today and not slot.assignments.filter(withdrawn_at__isnull=True).exists() and not slot.invitations.filter(
+        status=Invitation.Status.PENDING
+    ).exists()
+
+
+def move(slot, teacher, *, by=None):
+    """Put ``teacher`` in a quarter-plan seat as a draft, in place of any draft there —
+    what a drag on the Quarter page does. Raises ValueError with the reason if not."""
+    if slot.program.region_id and teacher.serving_region_id and teacher.serving_region_id != slot.program.region_id:
+        raise ValueError(f"{teacher.person.full_name} serves another region.")
+    if not free_for(teacher, slot):
+        problem = inviting.blocks(teacher, slot)
+        if problem:
+            raise ValueError(f"{teacher.person.full_name} {problem}.")
+        raise ValueError(
+            f"{teacher.person.full_name} is away, said they can't do this one, or is lined up for something else "
+            "those days. Use the seat's pick list to place them anyway, with a reason."
+        )
+    invitation = inviting.place(slot, teacher, by=by)
+    invitation.why = "moved by hand"
+    invitation.save(update_fields=["why"])
+    return invitation
+
+
 def page(region_id, first, user=None, today=None):
-    """What the Quarter page shows: the programs, and every full-time teacher's quarter."""
+    """What the Quarter page shows: the programs, and every full-time teacher's quarter.
+
+    For dragging (Adjust): each seat that can still move carries the teachers free for
+    it, so the page greys the rest while a seat is being dragged; and each draft chip in
+    a teacher's row knows its seat."""
     today = today or timezone.localdate()
     last = last_day(first)
     found = list(programs(region_id, first, user))
     plan_seats = [slot for program in found for slot in seats(program)]
     months = [add_months(first, i) for i in range(3)]
+    teachers = list(full_timers(region_id))
+    free = {
+        slot.pk: [t.pk for t in teachers if free_for(t, slot)]
+        for slot in plan_seats
+        if movable(slot, today)
+    }
+    draft_seat = {
+        (i.teacher_id, i.teacher_slot.program_id): i.teacher_slot_id
+        for i in Invitation.objects.filter(status=Invitation.Status.DRAFT, teacher_slot__in=plan_seats).select_related("teacher_slot")
+    }
     rows = []
-    for teacher in full_timers(region_id):
+    for teacher in teachers:
         if plan_seats and not any(could_ever(teacher, slot) for slot in plan_seats):
             continue  # cannot take any of these seats: not their kind of program
         held = _commitments(teacher, first, last)
-        by_month = [[(p, s) for p, s in held if p.start_date.month == m.month] for m in months]
+        by_month = [
+            [(p, s, draft_seat.get((teacher.pk, p.pk)) if s == "draft" else None) for p, s in held if p.start_date.month == m.month]
+            for m in months
+        ]
         away = sum(
             (min(b.end_date, last) - max(b.start_date, first)).days + 1
             for b in teacher.blackouts.filter(start_date__lte=last, end_date__gte=first)
@@ -288,6 +334,7 @@ def page(region_id, first, user=None, today=None):
     return {
         "programs": found,
         "teachers": rows,
+        "free": free,
         "months": months,
         "drafts": Invitation.objects.filter(
             status=Invitation.Status.DRAFT, teacher_slot__in=plan_seats

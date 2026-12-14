@@ -48,6 +48,7 @@ CAPS = "Caps — the most one person gets"
 PREFER = "Preferences — followed when possible, never forced"
 MINIMUMS = "Minimums — the least each person does"
 SEATS = "Practice correction support at each satsang"
+JOBS = "IE support jobs: IEO seats, WhatsApp groups, opt-in seats"
 NEW = "Newly trained Satsang Ishangas"
 ANSWERS = "Answers and reminders"
 FESTIVALS = "Festivals"
@@ -74,7 +75,11 @@ RULES = [
     Rule("pt-min-ekadashi-year", "Satsang Ishanga: Ekadashi at least this many a year", "int", 1, MINIMUMS, low=0, high=12),
     Rule("pt-min-support-months", "SPS Ishanga: support a satsang at least once in (months)", "int", 3, MINIMUMS, low=1, high=24),
     Rule("pt-min-ieo-months", "Everybody: IEO work at least once in (months)", "int", 6, MINIMUMS,
-         "IEO is still placed by hand. This only puts people who are due on Today.", low=1, high=24),
+         "The plan places people who are due on IEO seats first.", low=1, high=24),
+    Rule("pt-groups-at-once", "WhatsApp groups one person is in at the same time, at most", "int", 2, JOBS,
+         "Counts 40-day groups and Pre-Step 7 groups, planned or taken from the calendar (user, 14 Dec 2026).", low=1, high=10),
+    Rule("pt-opt-in-alert-days", "Tell staffing when opt-in seats are still empty this many days before", "int", 14, JOBS,
+         "Once per job or program. Opt-in seats: practice correction support, extra IE Supporting, the Pre-Step 7 jobs.", low=0, high=90),
     Rule("pt-support-ideal", "Fill every satsang, in turn, up to", "int", 3, SEATS,
          "None is a must: an empty support seat never makes a program short.", low=0, high=7),
     Rule("pt-support-max", "…then place idle SPS Ishangas, up to", "int", 7, SEATS, low=0, high=12),
@@ -93,7 +98,7 @@ RULES = [
 ]
 
 BY_KEY = {rule.key: rule for rule in RULES}
-GROUPS = [SENDING, CAPS, PREFER, MINIMUMS, SEATS, NEW, ANSWERS, FESTIVALS, TYPES]
+GROUPS = [SENDING, CAPS, PREFER, MINIMUMS, SEATS, JOBS, NEW, ANSWERS, FESTIVALS, TYPES]
 
 # Settings that are shared by every region: which program types the plan is about.
 SHARED_ONLY = {"pt-type-satsang", "pt-type-pc", "pt-type-ekadashi"}

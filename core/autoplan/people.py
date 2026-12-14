@@ -60,6 +60,7 @@ class Duty:
     state: str
     is_ieo: bool = False
     online_job: bool = False
+    job_kind: str = ""  # the support job's kind, for a seat on one
 
     @property
     def month(self):
@@ -132,6 +133,21 @@ class Profile:
         days = [d.day for d in self.duties if d.day < before and test(d)]
         return max(days) if days else None
 
+    # ------------------------------------------------------- support jobs (14 Dec 2026)
+
+    def groups_between(self, first, last):
+        """WhatsApp groups they are in, or lined up for, on overlapping days."""
+        from ..models.catalog import GROUP_JOBS
+
+        return len({d.program_id for d in self.duties if d.job_kind in GROUP_JOBS and d.first <= last and d.last >= first})
+
+    def on_job(self, slot):
+        return any(d.slot_id == slot.pk or (d.job_kind and d.job_kind == slot.support_job.kind and d.program_id == slot.program_id) for d in self.duties)
+
+    def jobs_this_year(self, day):
+        first, last = progress.year_around(day, self.region_id)
+        return sum(1 for d in self.duties if d.online_job and first <= d.day <= last)
+
 
 def months_between(earlier, later):
     return (later.year - earlier.year) * 12 + later.month - earlier.month
@@ -184,11 +200,7 @@ def _duty(slot, teacher_rank, state, kinds):
     program = slot.program
     if slot.support_job_id:
         job = slot.support_job
-        return Duty(
-            program_id=program.pk, slot_id=slot.pk, day=job.start_date, first=job.start_date,
-            last=job.end_date, centre_id=program.centre_id, kind="", role=slot.role, state=state,
-            is_ieo=is_ieo(program), online_job=True,
-        )
+        return job_duty(slot, state)
     first = program.start_date
     if setup_counts(teacher_rank, program.program_type):
         first -= timedelta(days=1)
@@ -197,6 +209,17 @@ def _duty(slot, teacher_rank, state, kinds):
         last=program.end_date, centre_id=program.centre_id,
         kind=kinds.get(program.program_type_id, ""), role=slot.role, state=state,
         is_ieo=is_ieo(program),
+    )
+
+
+def job_duty(slot, state):
+    """A seat on a support job, as a duty. An online one never clashes and is not a duty
+    for the caps; practice correction support, in person, is like any other seat."""
+    job, program = slot.support_job, slot.program
+    return Duty(
+        program_id=program.pk, slot_id=slot.pk, day=job.start_date, first=job.start_date,
+        last=job.end_date, centre_id=program.centre_id, kind="", role=slot.role, state=state,
+        is_ieo=is_ieo(program), online_job=job.is_online, job_kind=job.kind,
     )
 
 

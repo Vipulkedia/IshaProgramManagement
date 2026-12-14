@@ -173,7 +173,7 @@ Opt-in seats still empty 14 days before their day: the staffing coordinator is t
 
 ## 7. Later the same day (14 Dec 2026) — these win over everything above
 
-- **IEO is an online program conducted by IYC.** The region does only its support jobs. IEO programs have **no seats of their own** (no Conducting, no Supporting). The three upcoming IEOs keep the Conducting seat that already has someone named, as a record.
+- **IEO is an online program conducted by IYC.** The region does only its support jobs. IEO programs have **no seats of their own** (no Conducting, no Supporting). The three upcoming IEOs' Conducting seats were removed; Rohan Sharma, named on all three, is now on each one's Step 7 proctoring POC seat. A Conducting or Supporting seat can no longer be added to an IEO, by hand or from a program sheet.
 - **Opt-in seats are never a must.** An empty one never makes a program short and never holds it up. They show as "nice to have". The "still empty" email to staffing is **off** (setting `pt-opt-in-alert-days` = 0); a region can turn it on.
 - **Sheet updated:** 40-day WhatsApp group now **4** seats on every IE program (this replaces "3"). Practice correction support added for IE 8D (Student) and IEC (6 each). Guru Pooja practice correction support now 4.
 - **Step 7 POCs take turns.** Only people with the "IEO POC" training; whoever did it least recently goes first, so nobody gets two IEOs back to back while another POC is free. The list of POC-trained people will come from the region.

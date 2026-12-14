@@ -15,6 +15,7 @@ urlpatterns = [
     path("pt/rules/", views_plan.pt_rules, name="pt_rules"),
     path("pt/build/", views_plan.pt_build, name="pt_build"),
     path("pt/send/", views_plan.pt_send, name="pt_send"),
+    path("pt/quarter/", views_plan.pt_quarter, name="pt_quarter"),
     path("pt/cancel/", views_plan.pt_cancel, name="pt_cancel"),
     path("pt/calendars/", views_plan.pt_calendars, name="pt_calendars"),
     path("pt/ask/", views_plan.pt_ask, name="pt_ask"),

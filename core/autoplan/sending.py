@@ -1,5 +1,8 @@
 """Building a month, and sending it — by the coordinator's hand, or by itself.
 
+Since 14 Dec 2026 the plan runs a quarter at a time (:mod:`.quarters`): the months are
+built together after the opt-out week, and sent as one message per person.
+
 **Agreed (Q3):** the coordinator looks over each new month and presses **Send**. A
 switch lets them make it automatic later. When it is automatic, a program with a
 problem — a required seat nobody could fill, or a date near a festival not yet marked
@@ -92,48 +95,4 @@ def send_month(region, month, *, by=None, hold_problems=False, today=None):
     return sent, held
 
 
-def due_months(region, today=None):
-    """Months in the horizon not yet built — what the daily run builds."""
-    today = today or timezone.localdate()
-    built = set(
-        PlanMonth.objects.filter(region=region, built_at__isnull=False).values_list("month", flat=True)
-    )
-    return [month for month in months.horizon(today, region) if month not in built]
-
-
-def run_for_region(region, today=None):
-    """The daily run for one region with planning switched on. Returns (built, sent)."""
-    from . import calendar
-
-    today = today or timezone.localdate()
-    calendar.refresh_if_stale(today)
-    built = sent = 0
-    for month in due_months(region, today):
-        made, filled = build(region, month, today=today)
-        built += 1
-        label = f"{month:%B %Y}"
-        if rules.get("pt-auto-send", region):
-            went, held = send_month(region, month, hold_problems=True, today=today)
-            sent += 1
-            text = f"{len(went)} request(s) went out for {label}."
-            if held:
-                text += "\n\nHeld back for you:\n" + "\n".join(
-                    f"• {p.type_label}, {p.centre.name if p.centre_id else 'online'}, {p.start_date:%a %d %b}: {', '.join(r)}"
-                    for p, r in held.items()
-                )
-            alerts.note(region.pk, f"{label}: the plan went out", text, dedupe=f"pt-sent:{region.pk}:{month}")
-        else:
-            text = (
-                f"{len(made.created)} program(s) made, {len(filled.placed)} people drafted, "
-                f"{len(filled.short)} required seat(s) nobody could fill. Nobody has been told yet."
-            )
-            if filled.notes:
-                text += "\n\n" + "\n".join(f"• {note}" for note in filled.notes)
-            alerts.note(
-                region.pk,
-                f"{label} is ready to send",
-                text,
-                dedupe=f"pt-ready:{region.pk}:{month}",
-                link=alerts.channels.site_url(f"/pt/{month:%Y-%m}/?region={region.pk}"),
-            )
-    return built, sent
+# The daily run builds a quarter at a time now: see :mod:`.quarters` (14 Dec 2026).

@@ -50,6 +50,8 @@ class Notification(models.Model):
         OPT_IN_TAKEN = "opt_in_taken", "A part-timer took a seat"
         OPT_IN_EMPTY = "opt_in_empty", "Opt-in seats still empty"
         GROUP_EMPTY = "group_empty", "WhatsApp group seats still empty"
+        PT_QUARTER_OPEN = "pt_quarter_open", "Part-time quarter: mark what you can't do"
+        PT_QUARTER_REMIND = "pt_quarter_remind", "Part-time quarter: last days to mark"
 
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"

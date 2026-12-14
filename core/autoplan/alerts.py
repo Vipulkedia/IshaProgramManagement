@@ -20,7 +20,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from .. import access, channels, notify, wording
+from .. import access, channels, notify, quarterplan, wording
 from ..models import Invitation, Notification, PlanMonth, PlanSeen, Region, StaffingEvent
 from . import rules
 
@@ -84,6 +84,10 @@ def queue_reminders(now=None):
             continue  # sent after that reminder's day: the request itself was the reminder
         if invitation.deadline_at and invitation.deadline_at <= now:
             continue
+        if invitation.bundle_id and (today - timezone.localdate(invitation.sent_at)).days < quarterplan.answer_days(
+            program.region_id
+        ):
+            continue  # sent in a quarter's message: its own nudges come first
         rows = notify.queue_everywhere(
             Notification.Kind.PT_REMINDER,
             invitation.teacher.person,
@@ -270,17 +274,16 @@ def ready_deadlines(today=None):
 
 def run(today=None, now=None):
     """Everything the part-time plan does each day. Called from the notification sweep."""
-    from . import sending
+    from . import quarters
 
     now = now or timezone.now()
     today = today or timezone.localdate(now)
-    done = {"months built": 0, "months sent": 0}
+    done = {"quarters opened": 0, "quarters built": 0, "quarters sent": 0}
     for region in Region.objects.filter(is_active=True):
         if not rules.get("pt-planning-on", region):
             continue
-        built, sent = sending.run_for_region(region, today)
-        done["months built"] += built
-        done["months sent"] += sent
+        for key, n in quarters.run_for_region(region, today).items():
+            done[f"quarters {key}"] += n
     done["reminders"] = queue_reminders(now)
     done["at risk"] = mark_at_risk(now)
     done["ready-to-conduct deadlines"] = ready_deadlines(today)

@@ -97,7 +97,7 @@ def make_programs(region, month, today=None):
     built = Built(month=month)
     types = rules.types()
     plan, _ = PlanMonth.objects.get_or_create(region=region, month=month)
-    if plan.built_at is None:
+    if plan.built_at is None and plan.opened_at is None:  # made by the opt-out week: ours
         plan.hand_planned = ",".join(
             kind
             for kind in (SATSANG, PC)

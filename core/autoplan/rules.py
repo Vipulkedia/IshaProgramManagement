@@ -60,10 +60,18 @@ CAP_HELP = (
 )
 
 RULES = [
-    Rule("pt-planning-on", "Build each new month by itself", "bool", False, SENDING,
-         "On: each month is built about three months ahead, on the 1st. Off: only when you press Build."),
-    Rule("pt-auto-send", "Send each new month by itself", "bool", False, SENDING,
-         "Programs with a problem — nobody to conduct, a festival — are held back for you. You get a short summary."),
+    Rule("pt-planning-on", "Run each quarter by itself", "bool", False, SENDING,
+         "On: in the month before each quarter (March for April–June), the opt-out week opens, a reminder goes, "
+         "and the quarter is built on the days below. Off: only when you press the buttons (14 Dec 2026)."),
+    Rule("pt-auto-send", "Send each quarter by itself, once built", "bool", False, SENDING,
+         "Each person gets one message with all their dates. Programs with a problem — nobody to conduct, a "
+         "festival — are held back for you. You get a short summary."),
+    Rule("pt-optout-day", "Opt-out week opens on this day of the month before the quarter", "int", 1, SENDING,
+         "The quarter's programs appear on everyone's calendar, and each part-timer is asked to mark days away "
+         "and \"I can't do this one\".", low=1, high=20),
+    Rule("pt-optout-remind-day", "…a reminder on this day (0: none)", "int", 5, SENDING, low=0, high=27),
+    Rule("pt-build-day", "…and the quarter is built on this day", "int", 8, SENDING,
+         "With what everyone marked. Opened late, the build waits as many days after the opening.", low=2, high=28),
     Rule("pt-months-ahead", "Months each part-timer sees ahead", "int", 3, SENDING, low=1, high=12),
     Rule("pt-max-conducting-month", "Conducting a month, at most", "int", 1, CAPS, CAP_HELP, low=0, high=10),
     Rule("pt-max-duties-month", "All duties a month, at most", "int", 2, CAPS, CAP_HELP, low=0, high=10),

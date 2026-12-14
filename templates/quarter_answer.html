@@ -26,9 +26,17 @@
       {% with program=invitation.teacher_slot.program %}
       <li class="tc-row {% if invitation.status == 'accepted' %}state-on{% elif invitation.status == 'pending' %}state-asked{% endif %}">
         <div class="tc-row-main">
-          <span class="tc-when">{{ program.start_date|date:"D j M Y" }}{% if program.end_date != program.start_date %} &ndash; {{ program.end_date|date:"D j M" }}{% endif %}</span>
-          <strong>{{ program.type_label }}</strong>
-          <span class="sub">{{ program.centre.name|default:"Online" }}{% if program.language %} &middot; {{ program.language.name }}{% endif %} &middot; {{ invitation.teacher_slot.get_role_display }}</span>
+          {% with job=invitation.teacher_slot.support_job %}
+          {% if job %}
+            <span class="tc-when">{{ job.start_date|date:"D j M Y" }}{% if job.end_date != job.start_date %} &ndash; {{ job.end_date|date:"D j M" }}{% endif %}</span>
+            <strong>{{ job.label }}</strong>
+            <span class="sub">for the {{ program.type_label }}, {{ program.start_date|date:"j M" }}{% if job.is_online %} &middot; online{% endif %}</span>
+          {% else %}
+            <span class="tc-when">{{ program.start_date|date:"D j M Y" }}{% if program.end_date != program.start_date %} &ndash; {{ program.end_date|date:"D j M" }}{% endif %}</span>
+            <strong>{{ program.type_label }}</strong>
+            <span class="sub">{{ program.centre.name|default:"Online" }}{% if program.language %} &middot; {{ program.language.name }}{% endif %} &middot; {{ invitation.teacher_slot.get_role_display }}</span>
+          {% endif %}
+          {% endwith %}
         </div>
         <div class="tc-row-act">
           {% if invitation.status == 'pending' %}

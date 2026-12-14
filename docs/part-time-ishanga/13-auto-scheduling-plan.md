@@ -535,7 +535,7 @@ Steps 2 to 6 are built on branch `pt-auto-scheduling`. Step 7, the practice run,
 
 | Screen | Who | What it does |
 |---|---|---|
-| **Part-time plan** (top menu) | Admin, PT scheduling coordinator | The next 3 months. Build a month, see every seat with a why line, fix by hand, press Send. Festival flags show here. |
+| **Part-time plan** (top menu) | Admin, PT scheduling coordinator | Quarters first (opt-out week, build, send — see section 15), then months. Every seat with a why line, fix by hand, press Send. Festival flags show here. |
 | **Part-time rules** | Same | Every number in section 4 and 5, the centres for each kind, the nearby list, the Ekadashi venue and reach. Each change is logged. A reset puts a rule back. |
 | **Today** (Staffing page, top) | Same | Who said No (with the top 3 to ask instead, one tap each), who is at risk, centre swaps to approve, refused requests, months ready to send, festival flags, people near a minimum. A number in the menu shows how many need a look. |
 | **My programs** | The part-timer | Yes / No / ask for a centre change on each duty. A swap asked of them. The "I'm ready to conduct" button for the newly trained. |
@@ -585,3 +585,33 @@ Not needed:
 - **Training dates.** Already loaded from the trainings file (37 recent SPS dates among them). SPS has no newly trained stage, so a new SPS Ishanga is planned like anyone else. Everyone holding Satsang on 12 Dec 2026 started as experienced, so nobody is "newly trained" today.
 
 Then the practice run: build January to March on a copy of the real data, look at it together, and fix what looks wrong.
+
+## 15. A quarter at a time (changed 14 Dec 2026)
+
+The plan no longer builds one month at a time. It follows the quarter, like the
+full-timers' quarter plan, and always plans the **next** quarter, a month early.
+
+For April–June (all days are settings on the Part-time rules page):
+
+| When | What happens |
+|---|---|
+| **1 March** | The opt-out week opens. April–June's satsangs, practice corrections and Ekadashis are made, so they show on everyone's calendar. Every part-timer gets one message: mark your days away and "I can't do this one" by 7 March. |
+| **5 March** | A reminder. |
+| **8 March** | April–June is built in one go, with what everyone marked, as drafts. The coordinator is told it is ready. |
+| **Send** | The coordinator presses Send (or it goes by itself if "Send each quarter by itself" is on). Each person gets **one** message with all their dates and one link: yes to all, or one by one. |
+| **After** | Silent people are nudged on days 3 and 6; after a week the coordinator is told once. Each date keeps its own answer-by day (3 weeks before) and at-risk flag. |
+| **During the quarter** | Changes one at a time: a No or a pull-out, and the coordinator asks the next person. Gaps filled later go out the same way, a small message. |
+
+Opened late (the switch turned on mid-month, or the coordinator pressed "Open opt-out
+week" late), the reminder and build move by the same number of days, but the build is
+always at least a week before the quarter starts.
+
+**Monthly limits stay as they were** (2 duties, 1 conducting, 1 Ekadashi a month; 2
+WhatsApp groups at once). A must-have seat may go over a limit only when nobody else is
+free; the coordinator sees a note. Nice-to-have seats never go over.
+
+**January–March 2027** is too close for the rhythm: plan it with Build and Send on the
+Part-time plan page. The first full cycle is April–June 2027, opt-out week 1–7 March.
+
+Code: `core/autoplan/quarters.py`. Settings: `pt-planning-on`, `pt-auto-send`,
+`pt-optout-day` (1), `pt-optout-remind-day` (5), `pt-build-day` (8).

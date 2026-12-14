@@ -672,7 +672,7 @@ MESSAGES["quarter_dates"] = {
 
 MESSAGES["quarter_plan"] = {
     "label": "Quarter plan: your programs",
-    "audience": "A full-time teacher, with every program planned for them in the quarter",
+    "audience": "A teacher, full or part time, with everything planned for them in the quarter",
     "words": {
         **PERSON_WORDS,
         **QUARTER_WORDS,
@@ -720,6 +720,43 @@ MESSAGES["quarter_at_risk"] = {
         "A phone call may help, or plan somebody else from the quarter plan:\n{link}\n\n" + SIGNATURE,
     ),
     CHAT: ("", "⏳ {teacher} has not answered {count} in their {quarter} plan for {days_waiting} days."),
+}
+
+# The part-time quarter: the opt-out week before it is built (14 Dec 2026).
+MESSAGES["pt_quarter_open"] = {
+    "label": "Part-time quarter: mark what you can't do",
+    "audience": "Every part-timer, when the opt-out week opens before their quarter is planned",
+    "words": {
+        **PERSON_WORDS,
+        **QUARTER_WORDS,
+        "by_day": "The last day to mark, e.g. Sun 7 Mar",
+        "build_day": "The day the quarter is planned, e.g. Mon 8 Mar",
+    },
+    EMAIL: (
+        "{quarter}: please mark what you can't do by {by_day}",
+        "Namaskaram {name},\n\nWe plan {quarter} on {build_day}. Before then, please open your calendar and:\n"
+        "• mark the days you are away\n"
+        "• press \"I can't do this one\" on any date you can't do\n\n{link}\n\n"
+        "Nothing to mark? Then nothing to do. After {by_day} the plan is made with what you marked, "
+        "and you get one message with all your dates.\n\n" + SIGNATURE,
+    ),
+    CHAT: (
+        "",
+        "🗓️ Namaskaram {name}, we plan {quarter} on {build_day}.\n"
+        "Away, or can't do a date? Please mark it on your calendar by {by_day}.",
+    ),
+}
+
+MESSAGES["pt_quarter_remind"] = {
+    "label": "Part-time quarter: last days to mark",
+    "audience": "Every part-timer, a few days before their quarter is planned",
+    "words": {**MESSAGES["pt_quarter_open"]["words"]},
+    EMAIL: (
+        "Reminder: mark what you can't do in {quarter} by {by_day}",
+        "Namaskaram {name},\n\nWe plan {quarter} on {build_day}. If you are away, or can't do a date, "
+        "please mark it on your calendar by {by_day}:\n{link}\n\n" + SIGNATURE,
+    ),
+    CHAT: ("", "🔔 Namaskaram {name}, last days: mark what you can't do in {quarter} by {by_day}."),
 }
 
 # Opt-in seats: part-timers take them from their calendar (14 Dec 2026).
@@ -779,7 +816,8 @@ MESSAGES["group_empty"] = {
     CHAT: ("", "⏳ {count} empty in the {seat} for {program} ({centre}), from {group_start}."),
 }
 
-for _kind in ("quarter_dates", "quarter_plan", "quarter_nudge", "quarter_at_risk", "opt_in_taken", "opt_in_empty", "group_empty"):
+for _kind in ("quarter_dates", "quarter_plan", "quarter_nudge", "quarter_at_risk", "opt_in_taken", "opt_in_empty", "group_empty",
+              "pt_quarter_open", "pt_quarter_remind"):
     for _word, _meaning in COMMON_WORDS.items():
         MESSAGES[_kind]["words"].setdefault(_word, _meaning)
 
@@ -951,6 +989,8 @@ def sample_context(kind):
         "text": "The plan for April 2027 has 31 programs and 52 people drafted. 2 programs are short.",
         "seat": "IE 4D practice correction support",
         "group_start": "Mon 16 Nov 2026",
+        "by_day": "Sun 7 Mar",
+        "build_day": "Mon 8 Mar",
     }
     if kind == "venue_reminder":
         sample["count"] = "2 programs"

@@ -521,20 +521,8 @@ class SendingTests(PlanFixture):
         with mock.patch.object(calendar, "refresh_if_stale") as refresh:
             done = alerts.run(self.today)
         refresh.assert_not_called()
-        self.assertEqual(done["months built"], 0)
-
-    def test_the_daily_run_builds_the_months_ahead_and_tells_the_coordinator(self):
-        rules.put("pt-planning-on", "1", region=self.region)
-        with mock.patch.object(calendar, "refresh_if_stale") as refresh:
-            done = alerts.run(self.today)
-        refresh.assert_called_once()
-        self.assertEqual(done["months built"], rules.get("pt-months-ahead", self.region))
-        self.assertEqual(done["months sent"], 0)
-        self.assertTrue(models.Notification.objects.filter(kind="pt_coordinator").exists())
-        self.invitation.refresh_from_db()
-        self.assertEqual(self.invitation.status, "draft")  # nobody told until Send
-        with mock.patch.object(calendar, "refresh_if_stale"):
-            self.assertEqual(alerts.run(self.today)["months built"], 0)  # once only
+        self.assertEqual(done["quarters built"], 0)
+        # The quarter rhythm itself: core/tests_pt_quarter.py
 
     def test_an_automatic_send_holds_back_a_program_with_a_problem(self):
         short = self.satsang_at(self.dwarka, sunday(self.month, 1))  # nobody left for it

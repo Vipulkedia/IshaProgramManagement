@@ -28,9 +28,9 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import access, inviting, models
+from . import access, inviting, models, quarterplan
 from .access import NURTURE, PTPLAN, STAFF
-from .autoplan import answers, calendar, months, people, picker, rules, sending
+from .autoplan import answers, calendar, months, people, picker, quarters, rules, sending
 from .autoplan.months import add_months, first_of
 
 
@@ -148,6 +148,8 @@ def pt_plan(request):
             "region": region,
             "regions": regions,
             "months": [month_summary(region, month, today) for month in shown],
+            "quarters": [quarter_summary(region, first, today) for first in (
+                quarterplan.quarter_of(today), quarters.next_quarter(today))],
             "ahead": ahead,
             "planning_on": rules.get("pt-planning-on", region),
             "auto_send": rules.get("pt-auto-send", region),
@@ -224,8 +226,55 @@ def pt_month(request, month):
             "states": SEAT_STATE,
             "previous": add_months(month, -1),
             "next": add_months(month, 1),
+            "quarter_label": quarterplan.label(quarterplan.quarter_of(month)),
         },
     )
+
+
+def quarter_summary(region, first, today):
+    """One quarter of the part-time plan: its days, and how far it has got."""
+    open_day, remind_day, _ = quarters.key_days(region, first)
+    return {
+        "first": first,
+        "label": quarterplan.label(first),
+        "open_day": open_day,
+        "remind_day": quarters.remind_on(region, first),
+        "build_day": quarters.build_on(region, first),
+        "opened": quarters.opened_on(region, first),
+        "built": quarters.built_on(region, first),
+        "drafts": quarters.drafts_in(region, first, today),
+        "bundles": models.QuarterBundle.objects.filter(region=region, first=first, part_time=True).count(),
+        "started": first <= today,
+    }
+
+
+@access.requires(PTPLAN)
+@require_POST
+def pt_quarter(request):
+    """The coordinator's hand on the quarter: open the opt-out week now, or build now."""
+    region, _ = pt_region(request)
+    first = quarterplan.parse(request.POST.get("quarter"))
+    if region is None or first is None or quarterplan.last_day(first) < timezone.localdate():
+        messages.error(request, "That quarter has passed.")
+        return redirect("pt_plan")
+    label = quarterplan.label(first)
+    action = request.POST.get("action")
+    if action == "open":
+        made, asked = quarters.open_quarter(region, first)
+        messages.success(
+            request,
+            f"{label}: opt-out week open. {len(made)} program(s) made; {asked} part-timer(s) asked to mark what they can't do.",
+        )
+    elif action == "build":
+        calendar.refresh_if_stale()
+        made, notes, filled = quarters.build_quarter(region, first, by=person_of(request))
+        words = [f"{len(made)} program(s) made", f"{len(filled.placed)} people drafted"]
+        if filled.short:
+            words.append(f"{len(filled.short)} required seat(s) nobody could fill")
+        messages.success(request, f"{label}: " + ", ".join(words) + ". Nobody has been told yet.")
+        for note in notes + filled.notes:
+            messages.warning(request, note)
+    return redirect(f"{reverse('pt_plan')}?region={region.pk}")
 
 
 @access.requires(PTPLAN)
@@ -282,8 +331,15 @@ def pt_send(request):
     month = parse_month(request.POST.get("month"))
     if region is None:
         raise Http404("No region.")
-    sent, _ = sending.send_month(region, month, by=person_of(request))
-    messages.success(request, f"{month:%B %Y} sent: {len(sent)} request(s) went out.")
+    first = quarterplan.quarter_of(month)
+    bundles, _ = quarters.send_quarter(region, first, by=person_of(request))
+    asked = sum(bundle.invitations.count() for bundle in bundles)
+    messages.success(
+        request,
+        f"{quarterplan.label(first)} sent: {len(bundles)} people got one message each, {asked} date(s) in all.",
+    )
+    if request.POST.get("back") == "plan":
+        return redirect(f"{reverse('pt_plan')}?region={region.pk}")
     return back_to_month(region, month)
 
 

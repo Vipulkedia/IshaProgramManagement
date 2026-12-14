@@ -123,7 +123,8 @@ def quarter_answer(request, token):
             messages.error(request, str(exc))
         return redirect("quarter_answer", token=token)
     invitations = bundle.invitations.select_related(
-        "teacher_slot__program__program_type", "teacher_slot__program__centre", "teacher_slot__program__language"
+        "teacher_slot__program__program_type", "teacher_slot__program__centre", "teacher_slot__program__language",
+        "teacher_slot__support_job",
     ).order_by("teacher_slot__program__start_date")
     return render(
         request,

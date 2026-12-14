@@ -505,7 +505,21 @@ def run(now=None):
                 dedupe_key=f"quarter-nudge:{bundle.pk}:{mark}",
             )
             nudged += bool(rows)
-        if bundle.at_risk_at is None and days >= answer_days(bundle.region_id):
+        if bundle.at_risk_at is None and days >= answer_days(bundle.region_id) and bundle.part_time:
+            from .autoplan import alerts  # a part-timer's quarter: the PT coordinators
+
+            alerts.note(
+                bundle.region_id,
+                f"No answer yet: {bundle.teacher.person.full_name}, {label(bundle.first)}",
+                f"{bundle.teacher.person.full_name} has not answered {plural(len(waiting), 'date')} in their "
+                f"{label(bundle.first)} plan after {days} days. A phone call may help.",
+                dedupe=f"pt-quarter-silent:{bundle.pk}",
+                link=channels.site_url(f"/pt/{bundle.first:%Y-%m}/?region={bundle.region_id}"),
+            )
+            bundle.at_risk_at = now
+            bundle.save(update_fields=["at_risk_at"])
+            flagged += 1
+        elif bundle.at_risk_at is None and days >= answer_days(bundle.region_id):
             program = waiting[0].teacher_slot.program
             for person in access.staffing_audience(program):
                 notify.queue(

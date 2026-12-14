@@ -161,6 +161,51 @@ def tell_staffing(slot, teacher):
 # ------------------------------------------------------------- still empty
 
 
+def queue_group_alerts(today=None):
+    """A 40-day WhatsApp group (a planned one, not opt-in) still with an empty seat a
+    week before it starts (``pt-group-alert-days``): staffing is emailed once per group,
+    so somebody is placed (user, 14 Dec 2026). Empty: nobody on it or asked."""
+    from .autoplan import rules
+    from .models import SupportJob
+
+    today = today or timezone.localdate()
+    jobs = (
+        SupportJob.objects.filter(kind__in=GROUP_JOBS, start_date__gte=today, start_date__lte=today + timedelta(days=60))
+        .exclude(program__status=Program.Status.CANCELLED)
+        .select_related("program__program_type", "program__centre", "program__region")
+    )
+    flagged = 0
+    for job in jobs:
+        days = rules.get("pt-group-alert-days", job.program.region_id)
+        if days <= 0 or (job.start_date - today).days > days:
+            continue
+        empty = [seat for seat in job.seats.filter(opt_in=False) if is_empty(seat)]
+        if not empty:
+            continue
+        program = job.program
+        rows = 0
+        for person in access.staffing_audience(program):
+            rows += bool(
+                notify.queue(
+                    Notification.Kind.GROUP_EMPTY,
+                    person,
+                    **notify.worded(
+                        "group_empty",
+                        wording.context_for(
+                            program, person, seat=job.label, count=str(len(empty)),
+                            group_start=f"{job.start_date:%a %d %b %Y}", link=program_link(program),
+                        ),
+                    ),
+                    scheduled_for=timezone.now(),
+                    program=program,
+                    dedupe_key=f"group-empty:{job.pk}:{person.pk}",
+                    send_by=Notification.Channel.EMAIL,
+                )
+            )
+        flagged += bool(rows)
+    return flagged
+
+
 def queue_empty_alerts(today=None):
     """Opt-in seats still empty close to their day: staffing is told once per job or
     program, so somebody can be asked. Returns how many were flagged."""

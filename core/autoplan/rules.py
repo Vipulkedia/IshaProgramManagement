@@ -78,6 +78,8 @@ RULES = [
          "The plan places people who are due on IEO seats first.", low=1, high=24),
     Rule("pt-groups-at-once", "WhatsApp groups one person is in at the same time, at most", "int", 2, JOBS,
          "Counts 40-day groups and Pre-Step 7 groups, planned or taken from the calendar (user, 14 Dec 2026).", low=1, high=10),
+    Rule("pt-group-alert-days", "Email staffing when a 40-day WhatsApp group still has an empty seat this many days before it starts (0: never)", "int", 7, JOBS,
+         "Once per group. Counts a seat as empty when nobody is on it or has been asked (user, 14 Dec 2026).", low=0, high=60),
     Rule("pt-opt-in-alert-days", "Tell staffing when opt-in seats are still empty this many days before (0: never)", "int", 0, JOBS,
          "Off to start: opt-in seats are never a must and never hold a program up (user, 14 Dec 2026). "
          "Once per job or program. Opt-in seats: practice correction support, extra IE Supporting, the Pre-Step 7 jobs.", low=0, high=90),

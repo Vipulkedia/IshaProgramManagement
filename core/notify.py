@@ -1024,6 +1024,7 @@ def queue_all(today=None):
     from . import optin
 
     done["opt-in seats still empty, staffing told"] = optin.queue_empty_alerts(today)
+    done["WhatsApp groups with empty seats, staffing told"] = optin.queue_group_alerts(today)
     # Last, so that a run which broke part-way is not counted as a day that ran.
     DailyTally.add(DailyTally.SWEEP, today)
     return done

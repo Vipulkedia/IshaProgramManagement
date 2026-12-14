@@ -297,3 +297,23 @@ class AddTeacherTests(IEFixture):
     def test_a_teacher_cannot_add_teachers(self):
         self.client.force_login(self.rep_user)
         self.assertNotEqual(self.client.get(reverse("teacher_add")).status_code, 200)
+
+
+class GroupAlertTests(IEFixture):
+    def test_an_empty_group_seat_a_week_before_emails_staffing_once(self):
+        program = self.ie4d_on(timezone.localdate() + timedelta(days=2))  # group starts in 6 days
+        group = program.support_jobs.get(kind=KIND.WHATSAPP_GROUP)
+        self.assertLessEqual((group.start_date - timezone.localdate()).days, 7)
+        self.assertEqual(optin.queue_group_alerts(), 1)
+        optin.queue_group_alerts()
+        rows = models.Notification.objects.filter(kind=models.Notification.Kind.GROUP_EMPTY)
+        self.assertEqual(rows.count(), 1, "once per group and coordinator")
+        self.assertIn("3 seat(s)", rows.first().subject)
+
+    def test_a_full_group_or_one_far_off_is_not_flagged(self):
+        far = self.ie4d_on(timezone.localdate() + timedelta(days=30))
+        self.assertEqual(optin.queue_group_alerts(), 0)
+        near = self.ie4d_on(timezone.localdate() + timedelta(days=2))
+        for seat, teacher in zip(near.support_jobs.get(kind=KIND.WHATSAPP_GROUP).seats.all(), [self.rahul, self.priya, self.vikram]):
+            models.Assignment.objects.create(teacher_slot=seat, teacher=teacher)
+        self.assertEqual(optin.queue_group_alerts(), 0)

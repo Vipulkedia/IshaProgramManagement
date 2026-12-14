@@ -760,7 +760,26 @@ MESSAGES["opt_in_empty"] = {
     CHAT: ("", "⏳ {count} still empty: {seat} ({start_date}, {centre})."),
 }
 
-for _kind in ("quarter_dates", "quarter_plan", "quarter_nudge", "quarter_at_risk", "opt_in_taken", "opt_in_empty"):
+MESSAGES["group_empty"] = {
+    "label": "WhatsApp group seats still empty",
+    "audience": "Staffing coordinators, by email, once, when a 40-day WhatsApp group has empty seats a week before it starts",
+    "words": {
+        **PERSON_WORDS,
+        **PROGRAM_WORDS,
+        "seat": "The group, e.g. '40-day WhatsApp group'",
+        "count": "How many of its seats are empty",
+        "group_start": "The day the group starts",
+        "link": "The program's page",
+    },
+    EMAIL: (
+        "Still empty: {count} seat(s) in the {seat} for {program}, from {group_start}",
+        "Namaskaram {name},\n\nThe {seat} for {program} ({centre}, {dates}) starts on {group_start}, "
+        "and {count} of its seats still have nobody. Please place somebody:\n{link}\n\n" + SIGNATURE,
+    ),
+    CHAT: ("", "⏳ {count} empty in the {seat} for {program} ({centre}), from {group_start}."),
+}
+
+for _kind in ("quarter_dates", "quarter_plan", "quarter_nudge", "quarter_at_risk", "opt_in_taken", "opt_in_empty", "group_empty"):
     for _word, _meaning in COMMON_WORDS.items():
         MESSAGES[_kind]["words"].setdefault(_word, _meaning)
 
@@ -931,6 +950,7 @@ def sample_context(kind):
         "headline": "April 2027 is ready to send",
         "text": "The plan for April 2027 has 31 programs and 52 people drafted. 2 programs are short.",
         "seat": "IE 4D practice correction support",
+        "group_start": "Mon 16 Nov 2026",
     }
     if kind == "venue_reminder":
         sample["count"] = "2 programs"

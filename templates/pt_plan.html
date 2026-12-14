@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <h1>Part-time plan</h1>
-  <p>Monthly Satsang, Practice Correction and Ekadashi, planned a quarter at a time: an opt-out week, then the build, then one message each.</p>
+  <p>Monthly Satsang, Practice Correction and Ekadashi, a month at a time: the dates two months ahead, an opt-out week the month before, then the build, and everyone put on their dates with one notice.</p>
 </div>
 
 {% if regions|length > 1 %}
@@ -25,58 +25,16 @@
 
 <div class="card">
   <div class="card-head">
-    <h2>Quarters</h2>
+    <h2>Months</h2>
     <span class="note">
-      {% if planning_on %}Each quarter runs by itself{% if auto_send %}, sending too{% else %}; you press Send{% endif %}.
+      {% if planning_on %}Each month runs by itself{% if auto_send %}, sending too{% else %}; you press Send{% endif %}.
       {% else %}The switch is off: nothing happens until you press a button.{% endif %}
       <a href="{% url 'pt_rules' %}?region={{ region.pk }}">Part-time rules</a>
     </span>
   </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Quarter</th><th>Opt-out week opens</th><th>Reminder</th><th>Built</th><th>Sent</th><th></th></tr></thead>
-      <tbody>
-        {% for q in quarters %}
-          <tr>
-            <td><a class="row-link" href="{% url 'pt_month' q.first|date:'Y-m' %}?region={{ region.pk }}">{{ q.label }}</a></td>
-            <td>{% if q.opened %}<span class="pill pill-ok">opened {{ q.opened|date:"j M" }}</span>{% elif q.started %}—{% else %}{{ q.open_day|date:"D j M" }}{% endif %}</td>
-            <td>{% if q.remind_day and not q.started %}{{ q.remind_day|date:"D j M" }}{% else %}—{% endif %}</td>
-            <td>{% if q.built %}<span class="pill pill-ok">built {{ q.built|date:"j M" }}</span>{% elif q.started %}<span class="pill pill-quiet">not built</span>{% else %}{{ q.build_day|date:"D j M" }}{% endif %}</td>
-            <td>{% if q.bundles %}<span class="pill pill-ok">{{ q.bundles }} message{{ q.bundles|pluralize }}</span>{% endif %}
-                {% if q.drafts %}<span class="pill pill-warn">{{ q.drafts }} draft{{ q.drafts|pluralize }} not sent</span>{% endif %}</td>
-            <td class="num nowrap">
-              {% if not q.started and not q.opened and not q.built %}
-                <form method="post" action="{% url 'pt_quarter' %}" style="display:inline">
-                  {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="quarter" value="{{ q.first|date:'Y-m' }}"><input type="hidden" name="action" value="open">
-                  <button class="btn btn-small" type="submit" title="Makes the quarter's programs so they show on calendars, and asks every part-timer to mark what they can't do.">Open opt-out week</button>
-                </form>
-              {% endif %}
-              <form method="post" action="{% url 'pt_quarter' %}" style="display:inline">
-                {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="quarter" value="{{ q.first|date:'Y-m' }}"><input type="hidden" name="action" value="build">
-                <button class="btn btn-small" type="submit" title="Fills every empty seat in the quarter as drafts. Nobody is told.">{% if q.built %}Fill gaps{% else %}Build{% endif %}</button>
-              </form>
-              {% if q.drafts %}
-                <form method="post" action="{% url 'pt_send' %}" style="display:inline">
-                  {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ q.first|date:'Y-m' }}"><input type="hidden" name="back" value="plan">
-                  <button class="btn btn-small btn-primary" type="submit" title="Puts everyone drafted on their dates, and sends each person one notice. No reply needed.">Send</button>
-                </form>
-              {% endif %}
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
-
-<div class="card">
-  <div class="card-head">
-    <h2>Months</h2>
-    <span class="note">One month at a time, when you need it: Fill gaps drafts its empty seats.</span>
-  </div>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>Month</th><th class="num">Programs</th><th class="num">Required seats held</th><th class="num">Short</th><th class="num">Drafts not sent</th><th>State</th><th></th></tr></thead>
+      <thead><tr><th>Month</th><th class="num">Programs</th><th class="num">Required seats held</th><th class="num">Short</th><th class="num">Drafts not sent</th><th>State</th><th>Steps</th><th></th></tr></thead>
       <tbody>
         {% for m in months %}
           <tr>
@@ -91,7 +49,21 @@
               {% else %}<span class="pill pill-quiet">not built</span>{% endif %}
               {% if m.plan.hand_planned %}<span class="sub">{% if m.plan.hand_planned == "satsang" %}Satsang was{% elif m.plan.hand_planned == "pc" %}Practice Correction was{% else %}Satsang and Practice Correction were{% endif %} already in the region's schedule</span>{% endif %}
             </td>
+            <td class="sub">
+              {% if not m.past and not m.plan.sent_at %}{% with s=m.steps %}
+                On calendars {% if s.made %}<span class="pill pill-ok">{{ s.made|date:"j M" }}</span>{% else %}{{ s.make_day|date:"j M" }}{% endif %}
+                &middot; opt-out {% if s.opened %}<span class="pill pill-ok">{{ s.opened|date:"j M" }}</span>{% else %}{{ s.open_day|date:"j M" }}{% endif %}
+                &middot; build {% if s.built %}<span class="pill pill-ok">{{ s.built|date:"j M" }}</span>{% else %}{{ s.build_day|date:"j M" }}{% endif %}
+                {% if s.no_hall %}<br><span class="pill pill-warn">{{ s.no_hall }} Practice Correction{{ s.no_hall|pluralize }} with no hall yet</span>{% endif %}
+              {% endwith %}{% endif %}
+            </td>
             <td class="num nowrap">
+              {% if not m.past and not m.steps.opened and not m.plan.built_at %}
+                <form method="post" action="{% url 'pt_open' %}" style="display:inline">
+                  {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ m.month|date:'Y-m' }}">
+                  <button class="btn btn-small" type="submit" title="Puts the month's dates on calendars and asks every part-timer to mark what they can't do. Build a week later.">Open opt-out week</button>
+                </form>
+              {% endif %}
               {% if not m.past %}
                 <form method="post" action="{% url 'pt_build' %}" style="display:inline">
                   {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ m.month|date:'Y-m' }}">
@@ -101,7 +73,7 @@
               {% if m.drafts %}
                 <form method="post" action="{% url 'pt_send' %}" style="display:inline">
                   {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ m.month|date:'Y-m' }}">
-                  <button class="btn btn-small btn-primary" type="submit" title="Puts everyone drafted in this month's quarter on their dates, one notice each. No reply needed.">Send quarter</button>
+                  <button class="btn btn-small btn-primary" type="submit" title="Puts everyone drafted on their dates, one notice each. No reply needed.">Send</button>
                 </form>
               {% endif %}
             </td>

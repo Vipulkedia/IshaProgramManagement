@@ -347,13 +347,24 @@ class Filled:
 def plan_programs(region, month, today=None):
     today = today or timezone.localdate()
     types = rules.types()
-    return list(
+    found = list(
         in_month(Program.objects.filter(region=region, program_type__in=types.values()), first_of(month))
         .filter(start_date__gt=today, part_of__isnull=True)
         .exclude(status__in=["cancelled", "completed"])
         .select_related("program_type", "centre", "language", "region")
         .order_by("start_date", "centre__name")
     )
+    return [program for program in found if not waits_for_hall(program)]
+
+
+def waits_for_hall(program):
+    """A Practice Correction whose centre has not confirmed a hall: not staffed yet."""
+    from .. import lifecycle
+
+    pc = rules.types().get(PC)
+    if pc is None or program.program_type_id != pc.pk or not rules.get("pt-pc-needs-hall", program.region_id):
+        return False
+    return not lifecycle.ticks(program)["venue"]
 
 
 def ie_seats(region, month, today=None):

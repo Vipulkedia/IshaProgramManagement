@@ -82,6 +82,7 @@ class PlanFixture(TestCase):
         cls.ekadashi = program_type("Ekadashi Sadhana", cls.sps, support=False)
         rules.put("pt-centres-satsang", f"{cls.gurugram.pk},{cls.dwarka.pk},{cls.south.pk}", region=cls.region)
         rules.put("pt-centres-pc", f"{cls.gurugram.pk}", region=cls.region)
+        rules.put("pt-pc-needs-hall", "0", region=cls.region)  # the hall rule: core/tests_pt_cycle.py
 
         coordinator = models.Person.objects.create(full_name="Pooja Coordinator", email="pooja@example.org")
         cls.pt_user = User.objects.create_user("pooja", coordinator.email, "pw")
@@ -522,7 +523,7 @@ class SendingTests(PlanFixture):
             done = alerts.run(self.today)
         refresh.assert_not_called()
         self.assertEqual(done["quarters built"], 0)
-        # The quarter rhythm itself: core/tests_pt_quarter.py
+        # The monthly cycle itself: core/tests_pt_cycle.py
 
     def test_an_automatic_send_holds_back_a_program_with_a_problem(self):
         short = self.satsang_at(self.dwarka, sunday(self.month, 1))  # nobody left for it

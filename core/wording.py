@@ -672,7 +672,7 @@ MESSAGES["quarter_dates"] = {
 
 MESSAGES["quarter_plan"] = {
     "label": "Quarter plan: your programs",
-    "audience": "A teacher, full or part time, with everything planned for them in the quarter",
+    "audience": "A full-time teacher, with every program planned for them in the quarter",
     "words": {
         **PERSON_WORDS,
         **QUARTER_WORDS,
@@ -722,41 +722,44 @@ MESSAGES["quarter_at_risk"] = {
     CHAT: ("", "⏳ {teacher} has not answered {count} in their {quarter} plan for {days_waiting} days."),
 }
 
-# The part-time quarter: the opt-out week before it is built (14 Dec 2026).
-MESSAGES["pt_quarter_open"] = {
-    "label": "Part-time quarter: mark what you can't do",
-    "audience": "Every part-timer, when the opt-out week opens before their quarter is planned",
+# The part-time month: the opt-out week before it is built (14 Dec 2026).
+MONTH_WORDS = {
+    "month": "The month, e.g. May 2027",
+    "link": "Their calendar",
+}
+
+MESSAGES["pt_month_open"] = {
+    "label": "Part-time month: mark what you can't do",
+    "audience": "Every part-timer, when the opt-out week opens the month before",
     "words": {
         **PERSON_WORDS,
-        **QUARTER_WORDS,
-        "by_day": "The last day to mark, e.g. Sun 7 Mar",
-        "build_day": "The day the quarter is planned, e.g. Mon 8 Mar",
+        **MONTH_WORDS,
+        "by_day": "The last day to mark, e.g. Wed 07 Apr",
+        "build_day": "The day the month is planned, e.g. Thu 08 Apr",
     },
     EMAIL: (
-        "{quarter}: please mark what you can't do by {by_day}",
-        "Namaskaram {name},\n\nWe plan {quarter} on {build_day}. Before then, please open your calendar and:\n"
-        "• mark the days you are away\n"
-        "• press \"I can't do this one\" on any date you can't do\n\n{link}\n\n"
-        "Nothing to mark? Then nothing to do. After {by_day} the plan is made with what you marked, "
-        "and you get one message with all your dates.\n\n" + SIGNATURE,
+        "{month}: please mark what you can't do by {by_day}",
+        "Namaskaram {name},\n\n{month}'s dates are on your calendar. We plan {month} on {build_day}. "
+        "If you are away, or can't do a date, please mark it by {by_day}:\n{link}\n\n"
+        "Nothing to mark? Then nothing to do. On {build_day} you get one message with your dates.\n\n" + SIGNATURE,
     ),
     CHAT: (
         "",
-        "🗓️ Namaskaram {name}, we plan {quarter} on {build_day}.\n"
-        "Away, or can't do a date? Please mark it on your calendar by {by_day}.",
+        "🗓️ Namaskaram {name}, {month}'s dates are on your calendar.\n"
+        "Away, or can't do a date? Please mark it by {by_day}.",
     ),
 }
 
-MESSAGES["pt_quarter_remind"] = {
-    "label": "Part-time quarter: last days to mark",
-    "audience": "Every part-timer, a few days before their quarter is planned",
-    "words": {**MESSAGES["pt_quarter_open"]["words"]},
+MESSAGES["pt_month_remind"] = {
+    "label": "Part-time month: last days to mark",
+    "audience": "Every part-timer, a few days before their month is planned (if switched on)",
+    "words": {**MESSAGES["pt_month_open"]["words"]},
     EMAIL: (
-        "Reminder: mark what you can't do in {quarter} by {by_day}",
-        "Namaskaram {name},\n\nWe plan {quarter} on {build_day}. If you are away, or can't do a date, "
+        "Reminder: mark what you can't do in {month} by {by_day}",
+        "Namaskaram {name},\n\nWe plan {month} on {build_day}. If you are away, or can't do a date, "
         "please mark it on your calendar by {by_day}:\n{link}\n\n" + SIGNATURE,
     ),
-    CHAT: ("", "🔔 Namaskaram {name}, last days: mark what you can't do in {quarter} by {by_day}."),
+    CHAT: ("", "🔔 Namaskaram {name}, last days: mark what you can't do in {month} by {by_day}."),
 }
 
 MESSAGES["job_reminder"] = {
@@ -778,18 +781,18 @@ MESSAGES["job_reminder"] = {
     CHAT: ("", "⏰ Your {seat} for {program} starts {starts_in} ({group_start})."),
 }
 
-MESSAGES["pt_quarter_on"] = {
-    "label": "Part-time quarter: your dates",
+MESSAGES["pt_month_dates"] = {
+    "label": "Part-time month: your dates",
     "audience": "A part-timer, put straight on their dates after the opt-out week (no reply needed)",
     "words": {
         **PERSON_WORDS,
-        **QUARTER_WORDS,
-        "count": "How many dates, e.g. 3 dates",
-        "programs": "The dates, one a line: Monthly Satsang, Noida, 04 Apr — conducting",
+        **MONTH_WORDS,
+        "count": "How many dates, e.g. 2 dates",
+        "programs": "The dates, one a line: Monthly Satsang, Noida, 02 May — conducting",
     },
     EMAIL: (
-        "Your {quarter} dates: {count}",
-        "Namaskaram {name},\n\nHere are your dates for {quarter}. You are on for these — no need to reply:\n"
+        "Your {month} dates: {count}",
+        "Namaskaram {name},\n\nHere are your dates for {month}. You are on for these — no need to reply:\n"
         "{programs}\n\n"
         "If something changes, open your calendar and press \"I can't\" on that date, with a few words why. "
         "The coordinator will find someone else:\n{link}\n\n"
@@ -797,7 +800,7 @@ MESSAGES["pt_quarter_on"] = {
     ),
     CHAT: (
         "",
-        "🙏 Namaskaram {name}, your {quarter} dates — you are on for these, no need to reply:\n\n{programs}\n\n"
+        "🙏 Namaskaram {name}, your {month} dates — you are on for these, no need to reply:\n\n{programs}\n\n"
         "Something changes? Press \"I can't\" on that date in your calendar.",
     ),
 }
@@ -860,7 +863,7 @@ MESSAGES["group_empty"] = {
 }
 
 for _kind in ("quarter_dates", "quarter_plan", "quarter_nudge", "quarter_at_risk", "opt_in_taken", "opt_in_empty", "group_empty",
-              "pt_quarter_open", "pt_quarter_remind", "pt_quarter_on", "job_reminder"):
+              "pt_month_open", "pt_month_remind", "pt_month_dates", "job_reminder"):
     for _word, _meaning in COMMON_WORDS.items():
         MESSAGES[_kind]["words"].setdefault(_word, _meaning)
 
@@ -1032,8 +1035,8 @@ def sample_context(kind):
         "text": "The plan for April 2027 has 31 programs and 52 people drafted. 2 programs are short.",
         "seat": "IE 4D practice correction support",
         "group_start": "Mon 16 Nov 2026",
-        "by_day": "Sun 7 Mar",
-        "build_day": "Mon 8 Mar",
+        "by_day": "Wed 07 Apr",
+        "build_day": "Thu 08 Apr",
     }
     if kind == "venue_reminder":
         sample["count"] = "2 programs"

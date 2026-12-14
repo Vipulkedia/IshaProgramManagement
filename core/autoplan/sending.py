@@ -1,7 +1,7 @@
 """Building a month, and sending it — by the coordinator's hand, or by itself.
 
-Since 14 Dec 2026 the plan runs a quarter at a time (:mod:`.quarters`): the months are
-built together after the opt-out week, and sent as one message per person.
+Since 14 Dec 2026 the daily run follows the monthly cycle in :mod:`.cycle`: dates two
+months ahead, an opt-out week, the build, then everyone put straight on their dates.
 
 **Agreed (Q3):** the coordinator looks over each new month and presses **Send**. A
 switch lets them make it automatic later. When it is automatic, a program with a
@@ -95,4 +95,4 @@ def send_month(region, month, *, by=None, hold_problems=False, today=None):
     return sent, held
 
 
-# The daily run builds a quarter at a time now: see :mod:`.quarters` (14 Dec 2026).
+# The daily run: see :mod:`.cycle` (14 Dec 2026).

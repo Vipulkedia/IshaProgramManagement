@@ -37,7 +37,7 @@
     {% if summary.drafts %}
       <form method="post" action="{% url 'pt_send' %}" style="display:inline">
         {% csrf_token %}<input type="hidden" name="region" value="{{ region.pk }}"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
-        <button class="btn btn-primary" type="submit" title="Puts everyone drafted in {{ quarter_label }} on their dates, and sends each person one notice. No reply needed.">Send {{ quarter_label }}</button>
+        <button class="btn btn-primary" type="submit" title="Puts everyone drafted on their dates, and sends each person one notice. No reply needed.">Send {{ month|date:"F" }}</button>
       </form>
     {% endif %}
     {% if kinds %}

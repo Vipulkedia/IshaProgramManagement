@@ -68,8 +68,9 @@ class Built:
     notes: list = field(default_factory=list)
 
 
-def _copy_from_last(program):
-    """A new satsang takes the hall and language its centre used last time."""
+def _copy_from_last(program, hall=True):
+    """A new satsang takes the hall and language its centre used last time. A Practice
+    Correction takes the language only: its hall is the centre's to confirm (14 Dec 2026)."""
     before = (
         Program.objects.filter(program_type=program.program_type, centre=program.centre, start_date__lt=program.start_date)
         .exclude(pk=program.pk)
@@ -79,7 +80,7 @@ def _copy_from_last(program):
     )
     changed = []
     if before is not None:
-        if before.venue_id and program.venue_id is None:
+        if hall and before.venue_id and program.venue_id is None:
             program.venue_id = before.venue_id
             changed.append("venue")
         if before.language_id and program.language_id is None:
@@ -97,13 +98,14 @@ def make_programs(region, month, today=None):
     built = Built(month=month)
     types = rules.types()
     plan, _ = PlanMonth.objects.get_or_create(region=region, month=month)
-    if plan.built_at is None and plan.opened_at is None:  # made by the opt-out week: ours
+    if plan.built_at is None and plan.made_at is None:  # the first time: what the region had
         plan.hand_planned = ",".join(
             kind
             for kind in (SATSANG, PC)
             if kind in types and in_month(Program.objects.filter(region=region, program_type=types[kind]), month).exists()
         )
-        plan.save(update_fields=["hand_planned"])
+        plan.made_at = timezone.now()
+        plan.save(update_fields=["hand_planned", "made_at"])
     by_hand = set(filter(None, plan.hand_planned.split(",")))
 
     for kind in (SATSANG, PC, EKADASHI):
@@ -136,7 +138,7 @@ def make_programs(region, month, today=None):
                 if venue is not None:
                     program.venue = venue
                     program.save(update_fields=["venue"])
-            _copy_from_last(program)
+            _copy_from_last(program, hall=not (kind == PC and rules.get("pt-pc-needs-hall", region)))
             built.created.append(program)
     return built
 

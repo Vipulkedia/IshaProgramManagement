@@ -17,7 +17,7 @@ Accept and Decline links already are:
 And on their own page (signed in): **I'm ready to conduct**.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -28,9 +28,9 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import access, inviting, models, quarterplan
+from . import access, inviting, models
 from .access import NURTURE, PTPLAN, STAFF
-from .autoplan import answers, calendar, months, people, picker, quarters, rules, sending
+from .autoplan import answers, calendar, cycle, months, people, picker, rules, sending
 from .autoplan.months import add_months, first_of
 
 
@@ -123,6 +123,7 @@ def month_summary(region, month, today):
         "short": short,
         "drafts": drafts,
         "past": month <= first_of(today),
+        "steps": cycle.steps(region, month, today),
     }
 
 
@@ -148,8 +149,6 @@ def pt_plan(request):
             "region": region,
             "regions": regions,
             "months": [month_summary(region, month, today) for month in shown],
-            "quarters": [quarter_summary(region, first, today) for first in (
-                quarterplan.quarter_of(today), quarters.next_quarter(today))],
             "ahead": ahead,
             "planning_on": rules.get("pt-planning-on", region),
             "auto_send": rules.get("pt-auto-send", region),
@@ -226,54 +225,26 @@ def pt_month(request, month):
             "states": SEAT_STATE,
             "previous": add_months(month, -1),
             "next": add_months(month, 1),
-            "quarter_label": quarterplan.label(quarterplan.quarter_of(month)),
         },
     )
 
 
-def quarter_summary(region, first, today):
-    """One quarter of the part-time plan: its days, and how far it has got."""
-    open_day, remind_day, _ = quarters.key_days(region, first)
-    return {
-        "first": first,
-        "label": quarterplan.label(first),
-        "open_day": open_day,
-        "remind_day": quarters.remind_on(region, first),
-        "build_day": quarters.build_on(region, first),
-        "opened": quarters.opened_on(region, first),
-        "built": quarters.built_on(region, first),
-        "drafts": quarters.drafts_in(region, first, today),
-        "bundles": models.QuarterBundle.objects.filter(region=region, first=first, part_time=True).count(),
-        "started": first <= today,
-    }
-
-
 @access.requires(PTPLAN)
 @require_POST
-def pt_quarter(request):
-    """The coordinator's hand on the quarter: open the opt-out week now, or build now."""
+def pt_open(request):
+    """Open a month's opt-out week now: its dates on calendars, everyone asked to mark
+    what they can't do; the build follows a week later."""
     region, _ = pt_region(request)
-    first = quarterplan.parse(request.POST.get("quarter"))
-    if region is None or first is None or quarterplan.last_day(first) < timezone.localdate():
-        messages.error(request, "That quarter has passed.")
+    month = parse_month(request.POST.get("month"))
+    if region is None or month <= first_of(timezone.localdate()):
+        messages.error(request, "That month has started.")
         return redirect("pt_plan")
-    label = quarterplan.label(first)
-    action = request.POST.get("action")
-    if action == "open":
-        made, asked = quarters.open_quarter(region, first)
-        messages.success(
-            request,
-            f"{label}: opt-out week open. {len(made)} program(s) made; {asked} part-timer(s) asked to mark what they can't do.",
-        )
-    elif action == "build":
-        calendar.refresh_if_stale()
-        made, notes, filled = quarters.build_quarter(region, first, by=person_of(request))
-        words = [f"{len(made)} program(s) made", f"{len(filled.placed)} people drafted"]
-        if filled.short:
-            words.append(f"{len(filled.short)} required seat(s) nobody could fill")
-        messages.success(request, f"{label}: " + ", ".join(words) + ". Nobody has been told yet.")
-        for note in notes + filled.notes:
-            messages.warning(request, note)
+    made, asked = cycle.open_month(region, month)
+    messages.success(
+        request,
+        f"{month:%B %Y}: opt-out week open. {len(made)} program(s) made; {asked} part-timer(s) asked to mark "
+        f"what they can't do by {cycle.build_on(region, month) - timedelta(days=1):%a %d %b}.",
+    )
     return redirect(f"{reverse('pt_plan')}?region={region.pk}")
 
 
@@ -331,13 +302,9 @@ def pt_send(request):
     month = parse_month(request.POST.get("month"))
     if region is None:
         raise Http404("No region.")
-    first = quarterplan.quarter_of(month)
-    bundles, _, skipped = quarters.send_quarter(region, first, by=person_of(request))
+    bundles, _, skipped = cycle.send_dates(region, month, by=person_of(request))
     placed = sum(bundle.invitations.count() for bundle in bundles)
-    messages.success(
-        request,
-        f"{quarterplan.label(first)}: {len(bundles)} people put on {placed} date(s), one notice each.",
-    )
+    messages.success(request, f"{month:%B %Y}: {len(bundles)} people put on {placed} date(s), one notice each.")
     for invitation, why in skipped:
         messages.warning(
             request,

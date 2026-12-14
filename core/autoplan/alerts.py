@@ -274,16 +274,16 @@ def ready_deadlines(today=None):
 
 def run(today=None, now=None):
     """Everything the part-time plan does each day. Called from the notification sweep."""
-    from . import quarters
+    from . import cycle
 
     now = now or timezone.now()
     today = today or timezone.localdate(now)
-    done = {"quarters opened": 0, "quarters built": 0, "quarters sent": 0}
+    done = {"months made": 0, "months opened": 0, "months built": 0, "months sent": 0}
     for region in Region.objects.filter(is_active=True):
         if not rules.get("pt-planning-on", region):
             continue
-        for key, n in quarters.run_for_region(region, today).items():
-            done[f"quarters {key}"] += n
+        for key, n in cycle.run_for_region(region, today).items():
+            done[f"months {key}"] += n
     done["reminders"] = queue_reminders(now)
     done["at risk"] = mark_at_risk(now)
     done["ready-to-conduct deadlines"] = ready_deadlines(today)

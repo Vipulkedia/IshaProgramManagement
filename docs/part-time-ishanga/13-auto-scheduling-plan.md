@@ -586,31 +586,28 @@ Not needed:
 
 Then the practice run: build January to March on a copy of the real data, look at it together, and fix what looks wrong.
 
-## 15. A quarter at a time (changed 14 Dec 2026)
+## 15. A month at a time, people put straight on (changed 14 Dec 2026)
 
-The plan no longer builds one month at a time. It follows the quarter, like the
-full-timers' quarter plan, and always plans the **next** quarter, a month early.
+Decided 14 Dec 2026, after trying a quarter at a time the same day: part-timers don't know
+three months ahead whether they are free, and a centre knows whether it has a hall for
+Practice Correction only 1–1.5 months ahead. So each month is built the month before.
+(The full-timers' IE quarter plan stays quarterly.)
 
-For April–June (all days are settings on the Part-time rules page):
+For May (all days are settings on the Part-time rules page):
 
 | When | What happens |
 |---|---|
-| **1 March** | The opt-out week opens. April–June's satsangs, practice corrections and Ekadashis are made, so they show on everyone's calendar. Every part-timer gets one message: mark your days away and "I can't do this one" by 7 March. |
-| **5 March** | A reminder. |
-| **8 March** | April–June is built in one go, with what everyone marked, as drafts. The coordinator is told it is ready. |
-| **Send** | The coordinator presses Send (or it goes by itself if "Send each quarter by itself" is on). Everyone is put **straight on** their dates — they already said what they can't do — and gets **one notice** listing them. No reply needed (user, 14 Dec 2026). Anyone who marked a day away or "I can't" since the build is left as a draft for the coordinator. |
-| **During the quarter** | Plans change: the person presses "I can't" on their calendar, with a reason. The seat opens, the coordinator is told at once and sees who to ask instead (a week or less before: an emergency). Everyone on a program is reminded 28, 14, 7, 3 and 1 days before; people on a support job 7 and 1 days before (`job-reminder-days`). Gaps filled later go out the same way, a small notice. |
+| **15 March** | May's dates appear on calendars (`pt-make-day`). A new Practice Correction has **no hall**: it no longer copies last time's. The centre representatives are asked for one by the usual "venue still needed" reminders. |
+| **1 April** | Opt-out week (`pt-optout-day`). Every part-timer gets one message: mark days away and "I can't do this one" by 7 April. A reminder is possible (`pt-optout-remind-day`, off to start). |
+| **8 April** | May is built (`pt-build-day`). A Practice Correction still without a hall is **cancelled** (`pt-pc-needs-hall`); it can be brought back from its program page. The coordinator is told. |
+| **Send** | The coordinator presses Send (or `pt-auto-send`). Everyone is put **straight on** their dates — they already said what they can't do — and gets **one notice** listing them. No reply needed. Anyone who marked a day away or "I can't" since the build is left as a draft for the coordinator. |
+| **During the month** | Plans change: the person presses "I can't" on their calendar, with a reason. The seat opens, the coordinator is told at once and sees who to ask instead (a week or less before: an emergency). Everyone on a program is reminded 28, 14, 7, 3 and 1 days before; people on a support job 7 and 1 days before (`job-reminder-days`). |
 
-Opened late (the switch turned on mid-month, or the coordinator pressed "Open opt-out
-week" late), the reminder and build move by the same number of days, but the build is
-always at least a week before the quarter starts.
+Opened late, the reminder and build move by the same number of days, but the build is
+always at least a week before the month starts.
 
-**Monthly limits stay as they were** (2 duties, 1 conducting, 1 Ekadashi a month; 2
-WhatsApp groups at once). A must-have seat may go over a limit only when nobody else is
-free; the coordinator sees a note. Nice-to-have seats never go over.
+**Monthly limits** stay: 2 duties, 1 conducting, 1 Ekadashi a month; 2 WhatsApp groups at
+once. A must-have seat may go over only when nobody else is free; the coordinator sees a note.
 
-**January–March 2027** is too close for the rhythm: plan it with Build and Send on the
-Part-time plan page. The first full cycle is April–June 2027, opt-out week 1–7 March.
-
-Code: `core/autoplan/quarters.py`. Settings: `pt-planning-on`, `pt-auto-send`,
-`pt-optout-day` (1), `pt-optout-remind-day` (5), `pt-build-day` (8).
+Code: `core/autoplan/cycle.py`. Messages: `pt_month_open`, `pt_month_remind`,
+`pt_month_dates`, `job_reminder`.

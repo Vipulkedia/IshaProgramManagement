@@ -327,7 +327,8 @@ class QuarterBundle(models.Model):
     sent_by = models.ForeignKey("core.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     at_risk_at = models.DateTimeField(null=True, blank=True, help_text="When the coordinators were told it has gone unanswered.")
     part_time = models.BooleanField(
-        default=False, help_text="A part-timer's quarter from the part-time plan (14 Dec 2026), not the full-timers' quarter plan."
+        default=False,
+        help_text="A part-timer's month from the part-time plan (14 Dec 2026): ``first`` is the month. Put straight on, no reply needed.",
     )
 
     class Meta:

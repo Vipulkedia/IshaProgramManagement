@@ -69,10 +69,15 @@ class PlanMonth(models.Model):
         blank=True,
         help_text="When sent automatically: the programs kept back for the coordinator, and why.",
     )
+    made_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the plan first made the month's programs, so they show on calendars (14 Dec 2026).",
+    )
     opened_at = models.DateTimeField(
         null=True,
         blank=True,
-        help_text="When the month's programs were made for the opt-out week, before it was built (14 Dec 2026).",
+        help_text="When part-timers were asked to mark what they can't do this month: the opt-out week.",
     )
     hand_planned = models.CharField(
         max_length=40,

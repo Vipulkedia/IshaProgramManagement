@@ -20,7 +20,7 @@ heading, and update "Where we are".
 | 4 | Clearer screens | large | **done 2026-12-14** |
 | 5 | Small security fixes and docs | small | **done 2026-12-14** |
 
-All five batches are built (14 Dec 2026, 896 tests). **Not committed yet**: commit when Praful says so.
+All five batches are built (14 Dec 2026, 896 tests). Committed as `e92f6f4` on `pt-auto-scheduling` (not pushed, not merged).
 
 **Left out on purpose (Praful, 14 Dec 2026):**
 - Merging `pt-auto-scheduling` into `main`: later.

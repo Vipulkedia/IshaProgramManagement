@@ -596,6 +596,12 @@ class Command(BaseCommand):
         """
         seats = program.create_slots_from_template() if upcoming else []
         order = len(seats)
+        if program.program_type.name.upper().startswith("IEO"):
+            # Online, conducted by IYC: an IEO has no seats of its own, only support
+            # jobs (user, 14 Dec 2026). A name in the sheet is not placed.
+            if row.conducting or row.supporting:
+                self.counts["IEO names not placed (IEO has no seats of its own)"] += 1
+            return
         # Upcoming and not yet confirmed: the names are a plan, not a promise, so they go
         # in as drafts the coordinator can send. Everything else really happened.
         as_draft = upcoming and self.staffing_unconfirmed(row)

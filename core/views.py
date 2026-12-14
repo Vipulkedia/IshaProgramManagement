@@ -1517,6 +1517,9 @@ def add_seat(request, pk):
     if not seats_can_change(program):
         messages.error(request, "This program is over or cancelled, so its seats stay as they are.")
         return redirect(back)
+    if support.is_ieo(program):
+        messages.error(request, "An IEO has no seats of its own: it is conducted by IYC. Add seats to its support jobs instead.")
+        return redirect(back)
     new_seat(program, role)
     messages.success(request, f"Added a {dict(models.TeacherSlot.Role.choices)[role].lower()} seat.")
     return redirect(back)

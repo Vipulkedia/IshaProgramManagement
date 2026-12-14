@@ -213,9 +213,9 @@ class Command(BaseCommand):
         seats = program.teacher_slots.filter(support_job__isnull=True)
         if support.is_ieo(program):
             # Online, conducted by IYC: only its support jobs are the region's. A seat
-            # somebody holds or was asked for stays, as a record.
+            # somebody holds now, or was asked for, stays until a coordinator moves them.
             for seat in seats:
-                if support.is_free(seat) and not seat.assignments.exists():
+                if support.is_free(seat) and not seat.assignments.filter(withdrawn_at__isnull=True).exists():
                     seat.delete()
                     self.counts["IEO seats removed (support jobs only)"] += 1
             return
